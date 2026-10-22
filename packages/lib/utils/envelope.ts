@@ -294,3 +294,27 @@ export const getEnvelopeItemPermissions = (
 export const removePdfExtension = (fileName: string) => {
   return fileName.replace(/\.pdf$/i, '');
 };
+
+type CopiedEnvelopeItemTitleOptions = {
+  customTitle?: string;
+  templateItemTitle: string;
+  envelopeTitle: string;
+};
+
+/**
+ * Picks the title of an envelope item copied from a template.
+ *
+ * A custom title is used as given. Template and envelope titles may still carry a `.pdf`
+ * extension, which is removed so the file isn't named `title.pdf.pdf` later. The envelope
+ * title is the last resort, so it is returned as-is rather than leaving an item without a title.
+ */
+export const getCopiedEnvelopeItemTitle = ({
+  customTitle,
+  templateItemTitle,
+  envelopeTitle,
+}: CopiedEnvelopeItemTitleOptions) => {
+  const title =
+    customTitle?.trim() || removePdfExtension(templateItemTitle).trim() || removePdfExtension(envelopeTitle).trim();
+
+  return title || envelopeTitle;
+};

@@ -4,7 +4,7 @@ import { nanoid } from '@documenso/lib/universal/id';
 import { prisma } from '@documenso/prisma';
 import { seedPendingDocument } from '@documenso/prisma/seed/documents';
 import { seedUser } from '@documenso/prisma/seed/users';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, type Request, test } from '@playwright/test';
 
 import { apiSignin } from '../fixtures/authentication';
 import {
@@ -79,6 +79,47 @@ const getEnvelopeWithItems = async (envelopeId: string) => {
   return await prisma.envelope.findFirstOrThrow({
     where: { id: envelopeId },
     include: { envelopeItems: true },
+  });
+};
+
+const isRenameRequest = (request: Request) =>
+  request.method() === 'POST' && request.url().includes('envelope.item.updateMany');
+
+/**
+ * Holds the next rename request until released, so the editor can be used while it is in flight.
+ */
+const holdNextRenameRequest = async (page: Page) => {
+  let release = () => {};
+
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  let isHeld = false;
+
+  await page.route('**/api/trpc/**', async (route) => {
+    if (isRenameRequest(route.request()) && !isHeld) {
+      isHeld = true;
+      await released;
+    }
+
+    await route.continue();
+  });
+
+  return release;
+};
+
+const failNextRenameRequest = async (page: Page) => {
+  let hasFailed = false;
+
+  await page.route('**/api/trpc/**', async (route) => {
+    if (isRenameRequest(route.request()) && !hasFailed) {
+      hasFailed = true;
+      await route.abort();
+      return;
+    }
+
+    await route.continue();
   });
 };
 
@@ -533,5 +574,97 @@ test.describe('pending envelope title editing', () => {
 
     expect(updatedEnvelope.title).toBe('Title Before Step Change');
     expect(updatedEnvelope.envelopeItems[0].title).toBe('Title Before Step Change');
+  });
+
+  test('a slow rename is saved before the upload step is shown again', async ({ page }) => {
+    const pendingDocument = await openPendingDocumentEditor(page);
+
+    await clickEnvelopeEditorStep(page, 'addFields');
+    await expect(page.getByText('Selected Recipient')).toBeVisible();
+
+    const releaseRename = await holdNextRenameRequest(page);
+
+    const envelopeTitleInput = page.locator('[data-testid="envelope-title-input"]');
+    await envelopeTitleInput.fill('Delayed Rename');
+    await envelopeTitleInput.press('Enter');
+
+    const matchTitlePrompt = page.getByRole('dialog', { name: 'Rename the file too?' });
+    const renameRequest = page.waitForRequest(isRenameRequest);
+
+    await matchTitlePrompt.getByRole('button', { name: 'Rename file' }).click();
+    await renameRequest;
+
+    // The step change waits for the held rename, so the upload step must not render yet.
+    await clickEnvelopeEditorStep(page, 'upload');
+    await page.waitForTimeout(500);
+    expect(await page.getByRole('heading', { name: 'Documents' }).isVisible()).toBe(false);
+
+    releaseRename();
+    await expect(page.getByRole('heading', { name: 'Documents' })).toBeVisible();
+
+    // Read the value without retrying: the list must already show the rename when the step renders.
+    expect(await getEnvelopeItemTitleInputs(page).first().inputValue()).toBe('Delayed Rename');
+    await expect(matchTitlePrompt).toBeHidden();
+
+    const updatedEnvelope = await getEnvelopeWithItems(pendingDocument.id);
+
+    expect(updatedEnvelope.envelopeItems[0].title).toBe('Delayed Rename');
+  });
+
+  test('a file name typed during a slow header rename is kept', async ({ page }) => {
+    const pendingDocument = await openPendingDocumentEditor(page);
+
+    const releaseRename = await holdNextRenameRequest(page);
+
+    const envelopeTitleInput = page.locator('[data-testid="envelope-title-input"]');
+    await envelopeTitleInput.fill('Header Rename');
+    await envelopeTitleInput.press('Enter');
+
+    const matchTitlePrompt = page.getByRole('dialog', { name: 'Rename the file too?' });
+    const renameRequest = page.waitForRequest(isRenameRequest);
+
+    await matchTitlePrompt.getByRole('button', { name: 'Rename file' }).click();
+    await renameRequest;
+
+    // Edit the file name while the header rename is still in flight.
+    const itemTitleInput = getEnvelopeItemTitleInputs(page).first();
+    await itemTitleInput.fill('Typed Later');
+
+    releaseRename();
+    await expect(matchTitlePrompt).toBeHidden();
+    await expect(itemTitleInput).toHaveValue('Typed Later');
+
+    // Wait for any queued save by navigating away.
+    await clickEnvelopeEditorStep(page, 'addFields');
+    await expect(page.getByText('Selected Recipient')).toBeVisible();
+
+    const updatedEnvelope = await getEnvelopeWithItems(pendingDocument.id);
+
+    expect(updatedEnvelope.envelopeItems[0].title).toBe('Typed Later');
+  });
+
+  test('a failed rename keeps the prompt open and can be retried', async ({ page }) => {
+    const pendingDocument = await openPendingDocumentEditor(page);
+
+    await failNextRenameRequest(page);
+
+    const envelopeTitleInput = page.locator('[data-testid="envelope-title-input"]');
+    await envelopeTitleInput.fill('Retried Title');
+    await envelopeTitleInput.press('Enter');
+
+    const matchTitlePrompt = page.getByRole('dialog', { name: 'Rename the file too?' });
+    await matchTitlePrompt.getByRole('button', { name: 'Rename file' }).click();
+
+    await expectToastTextToBeVisible(page, 'Failed to rename file');
+    await expect(matchTitlePrompt).toBeVisible();
+    await expect(getEnvelopeItemTitleInputs(page).first()).toHaveValue(pendingDocument.title);
+
+    await matchTitlePrompt.getByRole('button', { name: 'Rename file' }).click();
+    await expect(matchTitlePrompt).toBeHidden();
+    await expect(getEnvelopeItemTitleInputs(page).first()).toHaveValue('Retried Title');
+
+    const updatedEnvelope = await getEnvelopeWithItems(pendingDocument.id);
+
+    expect(updatedEnvelope.envelopeItems[0].title).toBe('Retried Title');
   });
 });

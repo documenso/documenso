@@ -1,7 +1,10 @@
 import { useLimits } from '@documenso/ee/server-only/limits/provider/client';
 import { useAnalytics } from '@documenso/lib/client-only/hooks/use-analytics';
 import { useEnvelopeAutosave } from '@documenso/lib/client-only/hooks/use-envelope-autosave';
-import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
+import {
+  type EnvelopeItemTitleUpdate,
+  useCurrentEnvelopeEditor,
+} from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { APP_DOCUMENT_UPLOAD_SIZE_LIMIT } from '@documenso/lib/constants/app';
 import type { TEditorEnvelope } from '@documenso/lib/types/envelope-editor';
@@ -22,7 +25,7 @@ import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { msg, plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { FileWarningIcon, GripVerticalIcon, Loader2Icon, PencilIcon, XIcon } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorCode as DropzoneErrorCode, type FileRejection, useDropzone } from 'react-dropzone';
 
 import { EnvelopeItemDeleteDialog } from '~/components/dialogs/envelope-item-delete-dialog';
@@ -407,21 +410,45 @@ export const EnvelopeEditorUploadPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const onEnvelopeItemTitleChange = useCallback(
-    (envelopeItemId: string, title: string) => {
-      const newLocalFilesValue = localFiles.map((uploadingFile) =>
-        uploadingFile.envelopeItemId === envelopeItemId ? { ...uploadingFile, title } : uploadingFile,
-      );
+  const onEnvelopeItemTitleChange = (envelopeItemId: string, title: string) => {
+    const newLocalFilesValue = localFiles.map((uploadingFile) =>
+      uploadingFile.envelopeItemId === envelopeItemId ? { ...uploadingFile, title } : uploadingFile,
+    );
 
-      setLocalFiles(newLocalFilesValue);
-      debouncedUpdateEnvelopeItems(newLocalFilesValue);
-    },
-    [localFiles, debouncedUpdateEnvelopeItems],
-  );
+    setLocalFiles(newLocalFilesValue);
+    debouncedUpdateEnvelopeItems(newLocalFilesValue);
+  };
+
+  const onEnvelopeItemTitleChangeRef = useRef(onEnvelopeItemTitleChange);
+  onEnvelopeItemTitleChangeRef.current = onEnvelopeItemTitleChange;
+
+  /**
+   * Header renames join this page's save queue, so a newer edit here can't be overwritten by a
+   * slower rename. A failed rename is undone as another edit, which also replaces it in the queue.
+   */
+  const onEnvelopeItemRename = async ({ envelopeItemId, title }: EnvelopeItemTitleUpdate) => {
+    const savedTitle = envelope.envelopeItems.find((item) => item.id === envelopeItemId)?.title;
+
+    onEnvelopeItemTitleChange(envelopeItemId, title);
+
+    try {
+      await flushUpdateEnvelopeItems();
+    } catch (error) {
+      // The list may have changed while saving, so the revert goes through the latest handler.
+      if (savedTitle !== undefined) {
+        onEnvelopeItemTitleChangeRef.current(envelopeItemId, savedTitle);
+      }
+
+      throw error;
+    }
+  };
+
+  const onEnvelopeItemRenameRef = useRef(onEnvelopeItemRename);
+  onEnvelopeItemRenameRef.current = onEnvelopeItemRename;
 
   useEffect(
-    () => registerEnvelopeItemTitleHandler(onEnvelopeItemTitleChange),
-    [registerEnvelopeItemTitleHandler, onEnvelopeItemTitleChange],
+    () => registerEnvelopeItemTitleHandler(async (update) => onEnvelopeItemRenameRef.current(update)),
+    [registerEnvelopeItemTitleHandler],
   );
 
   const dropzoneDisabledMessage = useMemo(() => {

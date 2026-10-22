@@ -46,7 +46,7 @@ import {
   extractDocumentAuthMethods,
 } from '../../utils/document-auth';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
-import { mapSecondaryIdToTemplateId, removePdfExtension } from '../../utils/envelope';
+import { getCopiedEnvelopeItemTitle, mapSecondaryIdToTemplateId } from '../../utils/envelope';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { incrementDocumentId } from '../envelope/increment-id';
@@ -80,7 +80,12 @@ export type CreateDocumentFromTemplateOptions = {
   prefillFields?: TFieldMetaPrefillFieldsSchema[];
 
   customDocumentData?: {
-    documentDataId: string;
+    /**
+     * The document data to copy instead of the template envelope item's PDF.
+     *
+     * If undefined, the template envelope item's current PDF is copied.
+     */
+    documentDataId?: string;
 
     /**
      * The envelope item ID which will be updated to use the custom document data.
@@ -90,7 +95,7 @@ export type CreateDocumentFromTemplateOptions = {
     envelopeItemId?: string;
 
     /**
-     * The title to use for the created envelope item, typically the uploaded file name.
+     * The title to use for the created envelope item, stored as given.
      *
      * If undefined, the template envelope item title is used.
      */
@@ -464,7 +469,8 @@ export const createDocumentFromTemplate = async ({
         return customDocumentDataItem.envelopeItemId === item.id;
       });
 
-      if (foundCustomDocumentData) {
+      // Only a missing ID falls back to the template PDF; an empty one still fails the lookup below.
+      if (foundCustomDocumentData?.documentDataId !== undefined) {
         documentDataIdToDuplicate = foundCustomDocumentData.documentDataId;
       }
 
@@ -482,7 +488,11 @@ export const createDocumentFromTemplate = async ({
 
       let buffer = await getFileServerSide(documentDataToDuplicate);
 
-      const titleToUse = foundCustomDocumentData?.title || item.title || finalEnvelopeTitle;
+      const titleToUse = getCopiedEnvelopeItemTitle({
+        customTitle: foundCustomDocumentData?.title,
+        templateItemTitle: item.title,
+        envelopeTitle: finalEnvelopeTitle,
+      });
 
       if (formValues) {
         // eslint-disable-next-line require-atomic-updates
@@ -512,7 +522,7 @@ export const createDocumentFromTemplate = async ({
 
       return {
         id: newEnvelopeItemId,
-        title: removePdfExtension(titleToUse),
+        title: titleToUse,
         documentDataId: newDocumentData.id,
         order: item.order !== undefined ? item.order : i + 1,
       };

@@ -33,7 +33,12 @@ export type EnvelopeEditorStep = 'upload' | 'addFields' | 'preview';
 
 type UpdateEnvelopePayload = Pick<TUpdateEnvelopeRequest, 'data' | 'meta'>;
 
-type EnvelopeItemTitleHandler = (envelopeItemId: string, title: string) => void;
+export type EnvelopeItemTitleUpdate = {
+  envelopeItemId: string;
+  title: string;
+};
+
+type EnvelopeItemTitleHandler = (update: EnvelopeItemTitleUpdate) => Promise<void>;
 
 type SetRecipientsPayload = (TSetEnvelopeRecipientsRequest['recipients'][number] & {
   /**
@@ -89,10 +94,11 @@ type EnvelopeEditorProviderValue = {
   registerPendingMutation: (promise: Promise<unknown>) => void;
 
   /**
-   * Renames an envelope item. While the upload step is mounted it keeps its own copy of the item
-   * titles, so the rename goes through its handler and autosave instead of being saved directly.
+   * Renames an envelope item and resolves once the rename is saved. While the upload step is
+   * mounted it owns item saves, so the rename joins its queue and a newer edit there still wins.
+   * Otherwise the rename is saved directly and tracked so step changes wait for it.
    */
-  updateEnvelopeItemTitle: (envelopeItemId: string, title: string) => Promise<void>;
+  updateEnvelopeItemTitle: (update: EnvelopeItemTitleUpdate) => Promise<void>;
   registerEnvelopeItemTitleHandler: (handler: EnvelopeItemTitleHandler) => () => void;
 
   organisationEmails?: { id: string; email: string }[];
@@ -591,12 +597,16 @@ export const EnvelopeEditorProvider = ({
     editorFields.resetForm(currentEnvelope.fields);
   };
 
-  const flushAutosave = async (): Promise<TEditorEnvelope> => {
+  const flushPendingSaves = async () => {
     await Promise.all([flushSetFields(), flushSetRecipients(), flushUpdateEnvelope()]);
 
     // Flush all registered external flushes (e.g., upload page's debounced item updates).
     const externalFlushes = Array.from(externalFlushCallbacksRef.current.values());
     await Promise.all(externalFlushes.map(async (flush) => flush()));
+  };
+
+  const flushAutosave = async (): Promise<TEditorEnvelope> => {
+    await flushPendingSaves();
 
     // Await all registered pending mutations (e.g., in-flight creates/deletes).
     // Use allSettled so a single failed mutation doesn't prevent awaiting the rest.
@@ -607,26 +617,36 @@ export const EnvelopeEditorProvider = ({
     return getEnvelope();
   };
 
-  const updateEnvelopeItemTitle = async (envelopeItemId: string, title: string) => {
+  const updateEnvelopeItemTitle = async ({ envelopeItemId, title }: EnvelopeItemTitleUpdate) => {
     const handler = envelopeItemTitleHandlerRef.current;
 
     if (handler) {
-      handler(envelopeItemId, title);
-    } else {
-      const latestEnvelope = await flushAutosave();
+      await handler({ envelopeItemId, title });
+      return;
+    }
+
+    const rename = (async () => {
+      // Pending edits are saved first so a queued save can't overwrite the rename. Other pending
+      // mutations aren't awaited, since this promise is registered as one of them below.
+      await flushPendingSaves();
 
       if (!isEmbedded) {
         await updateEnvelopeItemsMutation.mutateAsync({
-          envelopeId: latestEnvelope.id,
+          envelopeId: getEnvelope().id,
           data: [{ envelopeItemId, title }],
         });
       }
-    }
 
-    setEnvelope((prev) => ({
-      ...prev,
-      envelopeItems: prev.envelopeItems.map((item) => (item.id === envelopeItemId ? { ...item, title } : item)),
-    }));
+      setEnvelope((prev) => ({
+        ...prev,
+        envelopeItems: prev.envelopeItems.map((item) => (item.id === envelopeItemId ? { ...item, title } : item)),
+      }));
+    })();
+
+    // Step changes flush before switching pages, so the upload step mounts with the renamed item.
+    registerPendingMutation(rename);
+
+    await rename;
   };
 
   return (

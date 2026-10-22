@@ -39,7 +39,7 @@ import {
   createRecipientAuthOptions,
   extractDocumentAuthMethods,
 } from '../../utils/document-auth';
-import { mapSecondaryIdToTemplateId, removePdfExtension } from '../../utils/envelope';
+import { getCopiedEnvelopeItemTitle, mapSecondaryIdToTemplateId } from '../../utils/envelope';
 import { getRecipientsInActiveSigningStep } from '../../utils/recipient-groups';
 import {
   getRecipientsWithMissingFields,
@@ -359,7 +359,10 @@ export const createDocumentFromDirectTemplate = async ({
     directTemplateEnvelope.envelopeItems.map(async (item, i) => {
       const buffer = await getFileServerSide(item.documentData);
 
-      const titleToUse = item.title || directTemplateEnvelope.title;
+      const titleToUse = getCopiedEnvelopeItemTitle({
+        templateItemTitle: item.title,
+        envelopeTitle: directTemplateEnvelope.title,
+      });
 
       const { documentData: newDocumentData } = await putPdfFileServerSide({
         name: titleToUse,
@@ -373,7 +376,7 @@ export const createDocumentFromDirectTemplate = async ({
 
       return {
         id: newEnvelopeItemId,
-        title: removePdfExtension(titleToUse),
+        title: titleToUse,
         documentDataId: newDocumentData.id,
         order: item.order !== undefined ? item.order : i + 1,
       };

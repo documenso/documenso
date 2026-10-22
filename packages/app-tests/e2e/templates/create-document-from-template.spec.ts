@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { prisma } from '@documenso/prisma';
 import { seedTeam, seedTeamMember } from '@documenso/prisma/seed/teams';
@@ -11,6 +12,7 @@ import { apiSignin } from '../fixtures/authentication';
 
 const EXAMPLE_PDF_PATH = path.join(__dirname, '../../../../assets/example.pdf');
 const FIELD_ALIGNMENT_TEST_PDF_PATH = path.join(__dirname, '../../../../assets/field-font-alignment.pdf');
+const A4_PDF_PATH = path.join(__dirname, '../../../../assets/a4-size.pdf');
 
 /**
  * 1. Create a template with all settings filled out
@@ -385,6 +387,63 @@ test('[TEMPLATE]: should give the file the custom document name without a custom
   expect(document.title).toEqual('Wilson Agreement');
   expect(document.envelopeItems[0].title).toEqual('Wilson Agreement');
   expect(document.envelopeItems[0].documentData.initialData).toEqual(template.envelopeItems[0].documentData.data);
+});
+
+test('[TEMPLATE]: should copy the current template PDF when only a custom document name is given', async ({ page }) => {
+  const { team, template } = await openUseTemplateDialog(page);
+
+  // Another session replaces the template PDF while the dialog is open.
+  const replacementPdf = fs.readFileSync(A4_PDF_PATH).toString('base64');
+
+  const replacementDocumentData = await prisma.documentData.create({
+    data: { type: DocumentDataType.BYTES_64, data: replacementPdf, initialData: replacementPdf },
+  });
+
+  await prisma.envelopeItem.update({
+    where: { id: template.envelopeItems[0].id },
+    data: { documentDataId: replacementDocumentData.id },
+  });
+
+  await page.getByLabel('Enter custom document name').click();
+  await page.getByRole('textbox', { name: 'Custom document name' }).fill('Wilson Agreement');
+
+  await page.getByRole('button', { name: 'Create as draft' }).click();
+  await page.waitForURL(new RegExp(`/t/${team.url}/documents/envelope_.*`));
+
+  const document = await prisma.envelope.findFirstOrThrow({
+    where: { id: page.url().split('/').pop() },
+    include: { envelopeItems: { include: { documentData: true } } },
+  });
+
+  expect(document.envelopeItems[0].title).toEqual('Wilson Agreement');
+  expect(document.envelopeItems[0].documentData.initialData).toEqual(replacementPdf);
+});
+
+test('[TEMPLATE]: should keep a repeated .pdf extension when naming the file after the upload', async ({ page }) => {
+  const { team, template } = await openUseTemplateDialog(page);
+
+  await page.getByLabel('Upload custom document').check();
+
+  await page.locator(`#template-use-dialog-file-input-${template.envelopeItems[0].id}`).setInputFiles({
+    name: 'Contract.pdf.pdf',
+    mimeType: 'application/pdf',
+    buffer: fs.readFileSync(FIELD_ALIGNMENT_TEST_PDF_PATH),
+  });
+
+  await expect(page.getByText('Remove')).toBeVisible();
+
+  await page.getByLabel('Use uploaded file name').click();
+
+  await page.getByRole('button', { name: 'Create as draft' }).click();
+  await page.waitForURL(new RegExp(`/t/${team.url}/documents/envelope_.*`));
+
+  const document = await prisma.envelope.findFirstOrThrow({
+    where: { id: page.url().split('/').pop() },
+    include: { envelopeItems: true },
+  });
+
+  expect(document.title).toEqual('Contract.pdf');
+  expect(document.envelopeItems[0].title).toEqual('Contract.pdf');
 });
 
 /**

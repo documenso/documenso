@@ -7,6 +7,7 @@ import { DO_NOT_INVALIDATE_QUERY_ON_MUTATION, SKIP_QUERY_BATCH_META } from '@doc
 import { AppError } from '@documenso/lib/errors/app-error';
 import { type TRecipientLite, ZRecipientEmailSchema } from '@documenso/lib/types/recipient';
 import { putPdfFile } from '@documenso/lib/universal/upload/put-file';
+import { removePdfExtension } from '@documenso/lib/utils/envelope';
 import { trpc } from '@documenso/trpc/react';
 import { DOCUMENT_TITLE_MAX_LENGTH } from '@documenso/trpc/server/document-router/schema';
 import { cn } from '@documenso/ui/lib/utils';
@@ -209,21 +210,33 @@ export function TemplateUseDialog({
     return undefined;
   };
 
+  /**
+   * With a single file, a custom document name names the file too. File names never carry `.pdf`.
+   */
+  const getCustomFileTitle = (data: TAddRecipientsForNewDocumentSchema) => {
+    if (data.documentNameSource !== DOCUMENT_NAME_SOURCE.CUSTOM || envelopeItems.length !== 1) {
+      return undefined;
+    }
+
+    const fileTitle = removePdfExtension(data.customDocumentName).trim();
+
+    if (fileTitle.length === 0) {
+      return undefined;
+    }
+
+    return fileTitle;
+  };
+
   const onSubmit = async (data: TAddRecipientsForNewDocumentSchema) => {
     try {
       const documentTitle = getDocumentTitle(data);
+      const customFileTitle = getCustomFileTitle(data);
 
       const customFilesToUpload = (data.customDocumentData ?? []).filter(
         (item): item is typeof item & { data: File } => item.data !== undefined,
       );
 
-      // With a single file, a custom document name names the file too.
-      const customFileTitle =
-        data.documentNameSource === DOCUMENT_NAME_SOURCE.CUSTOM && envelopeItems.length === 1
-          ? documentTitle
-          : undefined;
-
-      const customDocumentData = await Promise.all(
+      const replacedDocumentData = await Promise.all(
         customFilesToUpload.map(async (item) => {
           const customDocumentData = await putPdfFile(item.data);
 
@@ -237,22 +250,17 @@ export function TemplateUseDialog({
         }),
       );
 
-      // Without a replacement PDF, send the template's own PDF so the file still gets the custom name.
-      if (customFileTitle && customDocumentData.length === 0) {
-        const [templateItem] = envelopeItems;
-
-        customDocumentData.push({
-          documentDataId: templateItem.documentData.id,
-          envelopeItemId: templateItem.id,
-          title: customFileTitle,
-        });
-      }
+      // Without a replacement PDF only the title is sent, and the server copies the template's current PDF.
+      const renamedDocumentData =
+        customFileTitle && replacedDocumentData.length === 0
+          ? [{ envelopeItemId: envelopeItems[0].id, title: customFileTitle }]
+          : [];
 
       const { envelopeId } = await createDocumentFromTemplate({
         templateId,
         recipients: data.recipients,
         distributeDocument: data.distributeDocument,
-        customDocumentData,
+        customDocumentData: [...replacedDocumentData, ...renamedDocumentData],
         ...(documentTitle ? { override: { title: documentTitle } } : {}),
       });
 

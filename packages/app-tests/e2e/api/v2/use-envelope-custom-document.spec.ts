@@ -1,17 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
-import { createApiToken } from '@documenso/lib/server-only/public-api/create-api-token';
 import { prefixedId } from '@documenso/lib/universal/id';
 import { prisma } from '@documenso/prisma';
 import { seedTemplate } from '@documenso/prisma/seed/templates';
-import { seedUser } from '@documenso/prisma/seed/users';
 import type {
   TUseEnvelopePayload,
   TUseEnvelopeResponse,
 } from '@documenso/trpc/server/envelope-router/use-envelope.types';
 import { type APIRequestContext, expect, test } from '@playwright/test';
 import { DocumentDataType } from '@prisma/client';
+
+import { apiCreateTestContext } from '../../fixtures/api-seeds';
 
 const WEBAPP_BASE_URL = NEXT_PUBLIC_WEBAPP_URL();
 const baseUrl = `${WEBAPP_BASE_URL}/api/v2-beta`;
@@ -25,14 +25,7 @@ test.describe.configure({
 });
 
 const seedTemplateWithApiToken = async () => {
-  const { user, team } = await seedUser();
-
-  const { token } = await createApiToken({
-    userId: user.id,
-    teamId: team.id,
-    tokenName: 'test',
-    expiresIn: null,
-  });
+  const { user, team, token } = await apiCreateTestContext();
 
   const template = await seedTemplate({
     title: TEMPLATE_ITEM_TITLE,
@@ -102,6 +95,59 @@ test.describe('API V2 envelope use with custom documents', () => {
     );
 
     expect(envelopeItem.title).toBe('Contract');
+  });
+
+  test('removes only the final .pdf extension from the uploaded file name', async ({ request }) => {
+    const { token, template } = await seedTemplateWithApiToken();
+
+    const [envelopeItem] = await useTemplate(
+      request,
+      token,
+      {
+        envelopeId: template.id,
+        customDocumentData: [{ identifier: 'Contract.pdf.pdf', envelopeItemId: template.envelopeItems[0].id }],
+      },
+      [new File([examplePdf], 'Contract.pdf.pdf', { type: 'application/pdf' })],
+    );
+
+    expect(envelopeItem.title).toBe('Contract.pdf');
+  });
+
+  test('keeps the template item title for a file named only .pdf', async ({ request }) => {
+    const { token, template } = await seedTemplateWithApiToken();
+
+    const [envelopeItem] = await useTemplate(
+      request,
+      token,
+      {
+        envelopeId: template.id,
+        customDocumentData: [{ identifier: '.pdf', envelopeItemId: template.envelopeItems[0].id }],
+      },
+      [new File([examplePdf], '.pdf', { type: 'application/pdf' })],
+    );
+
+    expect(envelopeItem.title).toBe(TEMPLATE_ITEM_TITLE);
+  });
+
+  test('falls back to the envelope title when the template item title is only an extension', async ({ request }) => {
+    const { token, template } = await seedTemplateWithApiToken();
+
+    await prisma.envelopeItem.update({
+      where: { id: template.envelopeItems[0].id },
+      data: { title: '.pdf' },
+    });
+
+    const [envelopeItem] = await useTemplate(
+      request,
+      token,
+      {
+        envelopeId: template.id,
+        customDocumentData: [{ identifier: 0, envelopeItemId: template.envelopeItems[0].id }],
+      },
+      [new Blob([examplePdf], { type: 'application/pdf' })],
+    );
+
+    expect(envelopeItem.title).toBe(template.title);
   });
 
   test('keeps the template item title for a nameless upload', async ({ request }) => {
