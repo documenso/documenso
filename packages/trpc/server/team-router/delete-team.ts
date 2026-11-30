@@ -44,10 +44,12 @@ export const deleteTeamRoute = authenticatedProcedure
     // The target cannot be the team being deleted either. Moving a team's documents to itself moves
     // nothing, and because a target was given orphanEnvelopes never runs, so the pending and
     // completed documents it would have kept are deleted together with the team.
-    if (transferTeam && (transferTeam.id === team.id || transferTeam.organisationId !== team.organisationId)) {
-      throw new AppError(AppErrorCode.INVALID_REQUEST, {
-        message: 'Invalid transfer team ID',
-      });
+    if (transferTeam) {
+      if (transferTeam.id === team.id || transferTeam.organisationId !== team.organisationId) {
+        throw new AppError(AppErrorCode.INVALID_REQUEST, {
+          message: 'Invalid transfer team ID',
+        });
+      }
     }
 
     if (transferTeam) {
