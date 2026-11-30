@@ -1,6 +1,7 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
 import { useOptionalSession } from '@documenso/lib/client-only/providers/session';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { findUserByProvidedEmail } from '@documenso/lib/server-only/user/find-user-by-provided-email';
 import { withReturnTo } from '@documenso/lib/utils/is-valid-return-to';
 import { formatOrganisationInvitePath } from '@documenso/lib/utils/organisations';
 import { prisma } from '@documenso/prisma';
@@ -62,18 +63,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     } as const;
   }
 
-  const user = await prisma.user.findFirst({
-    where: {
-      email: {
-        equals: organisationMemberInvite.email,
-        mode: 'insensitive',
-      },
-    },
-    select: {
-      id: true,
-      emailVerified: true,
-    },
-  });
+  const user = await findUserByProvidedEmail({ email: organisationMemberInvite.email });
 
   // Accepting requires a verified account, so send unverified users to confirm
   // their email first and bring them back here. Declining never needs an account.
