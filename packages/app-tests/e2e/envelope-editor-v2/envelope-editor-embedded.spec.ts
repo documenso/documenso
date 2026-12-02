@@ -437,7 +437,8 @@ test.describe('embedded edit - envelope version', () => {
 
     await page.goto(`/embed/v2/authoring/envelope/edit/${legacyDocument.id}?token=${encodeURIComponent(presignToken)}`);
 
-    await expect(page).toHaveURL(/\/embed\/v2\/authoring\/error\/not-found/);
+    await expect(page).toHaveURL(/\/embed\/v2\/authoring\/error\/version-mismatch/);
+    await expect(page.getByRole('heading', { name: 'Editor version mismatch' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Documents' })).not.toBeVisible();
   });
 });
