@@ -5,7 +5,9 @@ import { apiSeedPendingDocument } from '../fixtures/api-seeds';
 const PDF_PAGE_SELECTOR = 'img[data-page-number]';
 
 const LONG_NAME = 'Maximilian Montgomery-Fitzgerald';
+const VERY_LONG_NAME = 'Maximilian Montgomery-Fitzgerald-Van-Der-Berg-Constantine-Alexander-Bartholomew';
 const FULL_FONT_SIZE = 72;
+const MIN_FONT_SIZE = 24;
 
 test('[TYPED_SIGNATURE]: long names shrink to fit the type pad and short names stay large', async ({
   page,
@@ -28,6 +30,10 @@ test('[TYPED_SIGNATURE]: long names shrink to fit the type pad and short names s
   const getFontSize = () => input.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
 
   await expect(input).toHaveValue(LONG_NAME);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
   await expect.poll(getHiddenOverflow).toBe(0);
 
   const fontSizeBeforeResize = await getFontSize();
@@ -38,6 +44,11 @@ test('[TYPED_SIGNATURE]: long names shrink to fit the type pad and short names s
 
   await expect.poll(getFontSize).toBeLessThan(fontSizeBeforeResize);
   await expect.poll(getHiddenOverflow).toBe(0);
+
+  await input.fill(VERY_LONG_NAME);
+
+  await expect.poll(getFontSize).toBe(MIN_FONT_SIZE);
+  await expect.poll(getHiddenOverflow).toBeGreaterThan(0);
 
   await input.fill('Jo Doe');
 
