@@ -26,7 +26,7 @@ export const inboxSearchParams = {
  * Narrows the URL `status` param to a status supported by the inbox.
  *
  * Returns `undefined` when it is missing or not selectable, which shows every
- * non-draft document.
+ * document except drafts and cancelled ones.
  */
 export const resolveInboxStatus = (status: ExtendedDocumentStatus | null): TInboxStatus | undefined => {
   return INBOX_STATUSES.find((value) => value === status);
