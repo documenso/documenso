@@ -57,17 +57,12 @@ export const SignaturePadType = ({ className, value, defaultValue, onChange }: S
     const initialLayout = readLayout();
     setLayout(initialLayout);
 
-    const resizeObserver = new ResizeObserver(() => {
-      const next = readLayout();
-
-      setLayout((prev) =>
-        prev && prev.availableWidth === next.availableWidth && prev.font === next.font ? prev : next,
-      );
-    });
+    const resizeObserver = new ResizeObserver(() => setLayout(readLayout()));
 
     resizeObserver.observe(input);
 
-    // Text measured before the signature font has loaded uses the fallback font's metrics.
+    // Re-render once the signature font loads, even though the layout is unchanged:
+    // text measured before then used the fallback font's metrics.
     void document.fonts?.load(initialLayout.font).then(
       () => {
         if (isMounted) {
