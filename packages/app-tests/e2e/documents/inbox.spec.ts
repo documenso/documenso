@@ -222,12 +222,12 @@ test.describe('Inbox - Adversarial Access', () => {
     });
 
     // Draft, virtual and derived statuses are ignored, showing the unfiltered
-    // non-draft view. Kept to a handful of full page loads per test since each
-    // one is a fresh navigation.
+    // view, which hides drafts and cancelled documents. Kept to a handful of
+    // full page loads per test since each one is a fresh navigation.
     const expectUnfilteredView = async () => {
       await expect(page.getByTestId('documents-table-status-filter')).toHaveText('Status');
       await expect(inboxRow(page, 'Legit Pending Document')).toBeVisible();
-      await expect(inboxRow(page, 'Cancelled Document')).toBeVisible();
+      await expect(inboxRow(page, 'Cancelled Document')).not.toBeVisible();
       await expect(inboxRow(page, 'Unsent Draft Document')).not.toBeVisible();
     };
 
