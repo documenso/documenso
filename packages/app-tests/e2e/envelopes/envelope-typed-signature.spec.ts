@@ -45,6 +45,22 @@ test('[TYPED_SIGNATURE]: long names shrink to fit the type pad and short names s
   await expect.poll(getFontSize).toBeLessThan(fontSizeBeforeResize);
   await expect.poll(getHiddenOverflow).toBe(0);
 
+  const inkFits = await input.evaluate((element: HTMLInputElement) => {
+    const style = getComputedStyle(element);
+    const context = document.createElement('canvas').getContext('2d')!;
+
+    context.font = `${style.fontSize} ${style.fontFamily}`;
+    context.fontKerning = 'normal';
+    context.textAlign = 'center';
+
+    const ink = context.measureText(element.value);
+    const halfWidth = (element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) / 2;
+
+    return ink.actualBoundingBoxLeft <= halfWidth && ink.actualBoundingBoxRight <= halfWidth;
+  });
+
+  expect(inkFits).toBe(true);
+
   await input.fill(VERY_LONG_NAME);
 
   await expect.poll(getFontSize).toBe(MIN_FONT_SIZE);

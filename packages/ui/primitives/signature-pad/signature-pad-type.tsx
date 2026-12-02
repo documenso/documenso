@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clamp, once } from 'remeda';
 
 import { cn } from '../../lib/utils';
@@ -8,11 +8,6 @@ const MAX_FONT_SIZE = 72;
 
 // Names that still overflow at this size scroll instead of shrinking further, to keep them legible.
 const MIN_FONT_SIZE = 24;
-
-type InputLayout = {
-  availableWidth: number;
-  font: string;
-};
 
 export type SignaturePadTypeProps = {
   className?: string;
@@ -27,7 +22,7 @@ export const SignaturePadType = ({ className, value, defaultValue, onChange }: S
   const $input = useRef<HTMLInputElement>(null);
   const $isDirty = useRef(false);
 
-  const [layout, setLayout] = useState<InputLayout | null>(null);
+  const [fontSize, setFontSize] = useState(MAX_FONT_SIZE);
 
   useEffect(() => {
     if (!$isDirty.current && !value && defaultValue) {
@@ -36,6 +31,21 @@ export const SignaturePadType = ({ className, value, defaultValue, onChange }: S
     }
   }, [defaultValue, value, onChange]);
 
+  const fitSignature = useCallback(() => {
+    const input = $input.current;
+
+    if (!input) {
+      return;
+    }
+
+    const style = getComputedStyle(input);
+    const availableWidth = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+
+    setFontSize(getFittedFontSize(input.value, availableWidth, getMeasurementFont(style)));
+  }, []);
+
+  useLayoutEffect(fitSignature, [fitSignature, value]);
+
   useLayoutEffect(() => {
     const input = $input.current;
 
@@ -43,42 +53,16 @@ export const SignaturePadType = ({ className, value, defaultValue, onChange }: S
       return;
     }
 
-    let isMounted = true;
+    const observer = new ResizeObserver(fitSignature);
+    observer.observe(input);
 
-    const readLayout = (): InputLayout => {
-      const style = getComputedStyle(input);
-
-      return {
-        availableWidth: input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
-        font: getMeasurementFont(style),
-      };
-    };
-
-    const initialLayout = readLayout();
-    setLayout(initialLayout);
-
-    const resizeObserver = new ResizeObserver(() => setLayout(readLayout()));
-
-    resizeObserver.observe(input);
-
-    // Re-render once the signature font loads, even though the layout is unchanged:
-    // text measured before then used the fallback font's metrics.
-    void document.fonts?.load(initialLayout.font).then(
-      () => {
-        if (isMounted) {
-          setLayout(readLayout());
-        }
-      },
-      () => {},
-    );
+    document.fonts.addEventListener('loadingdone', fitSignature);
 
     return () => {
-      isMounted = false;
-      resizeObserver.disconnect();
+      observer.disconnect();
+      document.fonts.removeEventListener('loadingdone', fitSignature);
     };
-  }, []);
-
-  const fontSize = layout ? getFittedFontSize(value, layout.availableWidth, layout.font) : MAX_FONT_SIZE;
+  }, [fitSignature]);
 
   return (
     <input
