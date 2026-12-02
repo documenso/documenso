@@ -1,4 +1,4 @@
-import { getReturnToFromRequest } from '@documenso/lib/utils/is-valid-return-to';
+import { isValidReturnTo, normalizeReturnTo } from '@documenso/lib/utils/is-valid-return-to';
 import { Trans } from '@lingui/react/macro';
 import { Mails } from 'lucide-react';
 
@@ -7,8 +7,12 @@ import { SendConfirmationEmailForm } from '~/components/forms/send-confirmation-
 import type { Route } from './+types/unverified-account';
 
 export const loader = ({ request }: Route.LoaderArgs) => {
+  let returnTo = new URL(request.url).searchParams.get('returnTo') ?? undefined;
+
+  returnTo = isValidReturnTo(returnTo) ? normalizeReturnTo(returnTo) : undefined;
+
   return {
-    returnTo: getReturnToFromRequest(request),
+    returnTo,
   };
 };
 

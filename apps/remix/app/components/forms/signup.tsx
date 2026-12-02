@@ -9,7 +9,6 @@ import {
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { ZNameSchema } from '@documenso/lib/types/name';
 import { env } from '@documenso/lib/utils/env';
-import { withReturnTo } from '@documenso/lib/utils/is-valid-return-to';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { ZPasswordSchema } from '@documenso/trpc/server/auth-router/schema';
 import { cn } from '@documenso/ui/lib/utils';
@@ -144,7 +143,7 @@ export const SignUpForm = ({
         captchaToken: token ?? undefined,
       });
 
-      await navigate(withReturnTo('/unverified-account', returnTo));
+      await navigate(returnTo ? `/unverified-account?returnTo=${encodeURIComponent(returnTo)}` : '/unverified-account');
 
       toast({
         title: _(msg`Registration Successful`),
@@ -409,7 +408,7 @@ export const SignUpForm = ({
                 <Trans>
                   Already have an account?{' '}
                   <Link
-                    to={withReturnTo('/signin', returnTo)}
+                    to={returnTo ? `/signin?returnTo=${encodeURIComponent(returnTo)}` : '/signin'}
                     className="text-documenso-700 duration-200 hover:opacity-70"
                   >
                     Sign in instead

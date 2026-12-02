@@ -7,7 +7,7 @@ import { createElement } from 'react';
 import { getI18nInstance } from '../../client-only/providers/i18n-server';
 import { NEXT_PUBLIC_WEBAPP_URL } from '../../constants/app';
 import { DOCUMENSO_INTERNAL_EMAIL, USER_SIGNUP_VERIFICATION_TOKEN_IDENTIFIER } from '../../constants/email';
-import { getValidReturnTo } from '../../utils/is-valid-return-to';
+import { isValidReturnTo, normalizeReturnTo } from '../../utils/is-valid-return-to';
 import { renderEmailWithI18N } from '../../utils/render-email-with-i18n';
 
 export type SendConfirmationEmailProps = {
@@ -45,10 +45,10 @@ export const sendConfirmationEmail = async ({ userId, returnTo }: SendConfirmati
   const assetBaseUrl = NEXT_PUBLIC_WEBAPP_URL() || 'http://localhost:3000';
   const confirmationUrl = new URL(`${assetBaseUrl}/verify-email/${verificationToken.token}`);
 
-  const validReturnTo = getValidReturnTo(returnTo);
+  const normalizedReturnTo = isValidReturnTo(returnTo) ? normalizeReturnTo(returnTo) : undefined;
 
-  if (validReturnTo) {
-    confirmationUrl.searchParams.set('returnTo', validReturnTo);
+  if (normalizedReturnTo) {
+    confirmationUrl.searchParams.set('returnTo', normalizedReturnTo);
   }
 
   const confirmationTemplate = createElement(ConfirmEmailTemplate, {

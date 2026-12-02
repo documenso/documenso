@@ -2,7 +2,6 @@ import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session
 import { useOptionalSession } from '@documenso/lib/client-only/providers/session';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { findUserByProvidedEmail } from '@documenso/lib/server-only/user/find-user-by-provided-email';
-import { withReturnTo } from '@documenso/lib/utils/is-valid-return-to';
 import { formatOrganisationInvitePath } from '@documenso/lib/utils/organisations';
 import { prisma } from '@documenso/prisma';
 import { trpc } from '@documenso/trpc/react';
@@ -68,7 +67,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   // Accepting requires a verified account, so send unverified users to confirm
   // their email first and bring them back here. Declining never needs an account.
   if (user && !user.emailVerified && !isDeclineAction) {
-    throw redirect(withReturnTo('/unverified-account', formatOrganisationInvitePath(token)));
+    throw redirect(`/unverified-account?returnTo=${encodeURIComponent(formatOrganisationInvitePath(token))}`);
   }
 
   return {
@@ -267,7 +266,7 @@ const PendingInvitation = ({
 
           <Button asChild>
             <Link
-              to={`${withReturnTo('/signup', formatOrganisationInvitePath(token))}#email=${encodeURIComponent(email)}`}
+              to={`/signup?returnTo=${encodeURIComponent(formatOrganisationInvitePath(token))}#email=${encodeURIComponent(email)}`}
             >
               <Trans>Create account</Trans>
             </Link>

@@ -12,7 +12,7 @@ import { onCreateUserHook } from '@documenso/lib/server-only/user/create-user';
 import { findUserByProvidedEmail } from '@documenso/lib/server-only/user/find-user-by-provided-email';
 import { deletedServiceAccountEmail } from '@documenso/lib/server-only/user/service-accounts/deleted-account';
 import { legacyServiceAccountEmail } from '@documenso/lib/server-only/user/service-accounts/legacy-service-account';
-import { getValidReturnTo } from '@documenso/lib/utils/is-valid-return-to';
+import { isValidReturnTo, normalizeReturnTo } from '@documenso/lib/utils/is-valid-return-to';
 import { logger } from '@documenso/lib/utils/logger';
 import { OAUTH_PROVIDER_AUTH_METHODS } from '@documenso/lib/utils/user-auth-methods';
 import { prisma } from '@documenso/prisma';
@@ -247,13 +247,21 @@ export const validateOauth = async (options: HandleOAuthCallbackUrlOptions) => {
     });
   }
 
-  const [redirectState, storedPath] = storedRedirectPath.split(' ');
+  // eslint-disable-next-line prefer-const
+  let [redirectState, redirectPath] = storedRedirectPath.split(' ');
 
-  const storedReturnTo = redirectState === storedState ? storedPath : undefined;
+  // The sub-path aware root, e.g. "/" or "/ESign/".
+  const defaultRedirectPath = formatPath('/');
 
-  // The embed flow completes through `/api/auth/embed/complete`, so API routes are allowed here.
-  // `c.redirect` sends the path verbatim, so re-apply the sub-path the validator stripped.
-  const redirectPath = formatPath(getValidReturnTo(storedReturnTo, { allowApiRoutes: true }) ?? '/');
+  if (redirectState !== storedState || !redirectPath) {
+    redirectPath = defaultRedirectPath;
+  }
+
+  if (!isValidReturnTo(redirectPath)) {
+    redirectPath = defaultRedirectPath;
+  }
+
+  redirectPath = normalizeReturnTo(redirectPath) || defaultRedirectPath;
 
   const tokens = await oAuthClient.validateAuthorizationCode(token_endpoint, code, storedCodeVerifier);
 

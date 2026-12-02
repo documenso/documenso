@@ -1,7 +1,7 @@
 import { authClient } from '@documenso/auth/client';
 import { useOptionalSession } from '@documenso/lib/client-only/providers/session';
 import { EMAIL_VERIFICATION_STATE } from '@documenso/lib/constants/email';
-import { getReturnToFromRequest, withReturnTo } from '@documenso/lib/utils/is-valid-return-to';
+import { isValidReturnTo, normalizeReturnTo } from '@documenso/lib/utils/is-valid-return-to';
 import { Button } from '@documenso/ui/primitives/button';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { msg } from '@lingui/core/macro';
@@ -21,9 +21,13 @@ export const loader = ({ params, request }: Route.LoaderArgs) => {
     throw redirect('/verify-email');
   }
 
+  let returnTo = new URL(request.url).searchParams.get('returnTo') ?? undefined;
+
+  returnTo = isValidReturnTo(returnTo) ? normalizeReturnTo(returnTo) : undefined;
+
   return {
     token,
-    returnTo: getReturnToFromRequest(request),
+    returnTo,
   };
 };
 
@@ -148,10 +152,17 @@ export default function VerifyEmailPage({ loaderData }: Route.ComponentProps) {
               <Trans>Your email has been successfully confirmed! You can now use all features of Documenso.</Trans>
             </p>
 
+            {/* `normalizeReturnTo` keeps the sub-path, so a router `<Link>` would prefix it twice. */}
             <Button className="mt-4" asChild>
-              <Link to={returnTo ?? '/'}>
-                <Trans>Continue</Trans>
-              </Link>
+              {returnTo ? (
+                <a href={returnTo}>
+                  <Trans>Continue</Trans>
+                </a>
+              ) : (
+                <Link to="/">
+                  <Trans>Continue</Trans>
+                </Link>
+              )}
             </Button>
           </div>
         </div>
@@ -179,7 +190,7 @@ export default function VerifyEmailPage({ loaderData }: Route.ComponentProps) {
              */}
             {returnTo ? (
               <Button className="mt-4" asChild>
-                <Link to={withReturnTo('/signin', returnTo)}>
+                <Link to={`/signin?returnTo=${encodeURIComponent(returnTo)}`}>
                   <Trans>Continue</Trans>
                 </Link>
               </Button>
