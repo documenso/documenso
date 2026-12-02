@@ -253,4 +253,125 @@ test.describe('V2 envelope field insertion during signing', () => {
       expect(dbEnvelope.status).toBe(DocumentStatus.COMPLETED);
     }).toPass();
   });
+
+  test('inserted text fields can be edited and removed', async ({ page, request }) => {
+    const { envelope, distributeResult } = await apiSeedPendingDocument(request, {
+      recipients: [{ email: 'signer-text-edit@test.documenso.com', name: 'Text Signer' }],
+      fieldsPerRecipient: [
+        [
+          { type: FieldType.TEXT, page: 1, positionX: 5, positionY: 5, width: 20, height: 5 },
+          { type: FieldType.SIGNATURE, page: 1, positionX: 5, positionY: 15, width: 5, height: 5 },
+        ],
+      ],
+    });
+
+    const { token } = distributeResult.recipients[0];
+
+    const textField = envelope.fields.find((f) => f.type === FieldType.TEXT);
+
+    if (!textField) {
+      throw new Error('Text field not found');
+    }
+
+    await page.goto(`/sign/${token}`);
+
+    // wait for PDF to be visible
+    await expect(page.locator(PDF_PAGE_SELECTOR).first()).toBeVisible({ timeout: 30_000 });
+
+    // Wait for the Konva canvas to be ready.
+    const canvas = page.locator('.konva-container canvas').first();
+    await expect(canvas).toBeVisible({ timeout: 30_000 });
+
+    const canvasBox = await canvas.boundingBox();
+
+    if (!canvasBox) {
+      throw new Error('Canvas bounding box not found');
+    }
+
+    const textFieldPosition = {
+      x:
+        (Number(textField.positionX) / 100) * canvasBox.width + ((Number(textField.width) / 100) * canvasBox.width) / 2,
+      y:
+        (Number(textField.positionY) / 100) * canvasBox.height +
+        ((Number(textField.height) / 100) * canvasBox.height) / 2,
+    };
+
+    const dialog = page.getByRole('dialog');
+    const textInput = dialog.locator('#custom-text');
+
+    /**
+     * Clicks the text field and waits for the dialog to open with the expected text.
+     *
+     * Retried since the canvas may not have rerendered the field with its latest value yet.
+     */
+    const openTextDialog = async (expectedText: string) => {
+      await expect(async () => {
+        if (await dialog.isVisible()) {
+          await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+        }
+
+        await canvas.click({ position: textFieldPosition });
+
+        await expect(textInput).toHaveValue(expectedText, { timeout: 2_000 });
+      }).toPass({ timeout: 15_000 });
+    };
+
+    const submitTextDialog = async (buttonName: 'Enter' | 'Save' | 'Remove') => {
+      const signFieldResponse = page.waitForResponse((response) => response.url().includes('envelope.field.sign'));
+
+      await dialog.getByRole('button', { name: buttonName, exact: true }).click();
+
+      await signFieldResponse;
+      await expect(dialog).not.toBeVisible();
+    };
+
+    const expectTextFieldState = async (expected: { inserted: boolean; customText: string }) => {
+      await expect(async () => {
+        const dbTextField = await prisma.field.findFirstOrThrow({
+          where: {
+            envelopeId: envelope.id,
+            type: FieldType.TEXT,
+          },
+        });
+
+        expect(dbTextField).toMatchObject(expected);
+      }).toPass();
+    };
+
+    // Insert the text field. There is nothing to remove yet.
+    await openTextDialog('');
+    await expect(dialog.getByRole('button', { name: 'Remove', exact: true })).not.toBeVisible();
+
+    await textInput.fill('Initial text');
+    await submitTextDialog('Enter');
+    await expectTextFieldState({ inserted: true, customText: 'Initial text' });
+
+    // Clicking the inserted field opens the dialog with its text instead of removing it.
+    await openTextDialog('Initial text');
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    await expectTextFieldState({ inserted: true, customText: 'Initial text' });
+
+    // Edit the inserted text.
+    await openTextDialog('Initial text');
+    await textInput.fill('Updated text');
+    await submitTextDialog('Save');
+    await expectTextFieldState({ inserted: true, customText: 'Updated text' });
+
+    // Saving blank text removes the inserted text.
+    await openTextDialog('Updated text');
+    await textInput.fill('');
+    await submitTextDialog('Save');
+    await expectTextFieldState({ inserted: false, customText: '' });
+
+    // Reinsert the text, then remove it with the remove button.
+    await openTextDialog('');
+    await textInput.fill('Reinserted text');
+    await submitTextDialog('Enter');
+    await expectTextFieldState({ inserted: true, customText: 'Reinserted text' });
+
+    await openTextDialog('Reinserted text');
+    await submitTextDialog('Remove');
+    await expectTextFieldState({ inserted: false, customText: '' });
+  });
 });

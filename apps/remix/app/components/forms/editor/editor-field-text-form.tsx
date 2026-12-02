@@ -4,6 +4,7 @@ import {
   FIELD_DEFAULT_GENERIC_VERTICAL_ALIGN,
   FIELD_DEFAULT_LETTER_SPACING,
   FIELD_DEFAULT_LINE_HEIGHT,
+  FIELD_TEXT_META_DEFAULT_VALUES,
   type TTextFieldMeta as TextFieldMeta,
   ZTextFieldMeta,
 } from '@documenso/lib/types/field-meta';
@@ -20,6 +21,7 @@ import {
   EditorGenericFontSizeField,
   EditorGenericLetterSpacingField,
   EditorGenericLineHeightField,
+  EditorGenericOverflowField,
   EditorGenericReadOnlyField,
   EditorGenericRequiredField,
   EditorGenericTextAlignField,
@@ -36,6 +38,7 @@ const ZTextFieldFormSchema = ZTextFieldMeta.pick({
   lineHeight: true,
   letterSpacing: true,
   verticalAlign: true,
+  overflow: true,
   required: true,
   readOnly: true,
 }).refine(
@@ -52,7 +55,7 @@ const ZTextFieldFormSchema = ZTextFieldMeta.pick({
 type TTextFieldFormSchema = z.infer<typeof ZTextFieldFormSchema>;
 
 type EditorFieldTextFormProps = {
-  value: TextFieldMeta | undefined;
+  value: z.input<typeof ZTextFieldMeta> | undefined;
   onValueChange: (value: TextFieldMeta) => void;
 };
 
@@ -77,6 +80,7 @@ export const EditorFieldTextForm = ({
       lineHeight: value.lineHeight ?? FIELD_DEFAULT_LINE_HEIGHT,
       letterSpacing: value.letterSpacing ?? FIELD_DEFAULT_LETTER_SPACING,
       verticalAlign: value.verticalAlign ?? FIELD_DEFAULT_GENERIC_VERTICAL_ALIGN,
+      overflow: value.overflow || FIELD_TEXT_META_DEFAULT_VALUES.overflow,
       required: value.required || false,
       readOnly: value.readOnly || false,
     },
@@ -115,6 +119,8 @@ export const EditorFieldTextForm = ({
 
             <EditorGenericVerticalAlignField className="w-full" formControl={form.control} />
           </div>
+
+          <EditorGenericOverflowField className="w-full" formControl={form.control} />
 
           <FormField
             control={form.control}

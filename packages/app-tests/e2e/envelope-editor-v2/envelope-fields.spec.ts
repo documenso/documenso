@@ -199,6 +199,10 @@ const assertFieldsPersistedInDatabase = async ({
 
   expect(getFieldMetaType(signatureField?.fieldMeta)).toBe('signature');
   expect(getFieldMetaType(textField?.fieldMeta)).toBe('text');
+
+  // New text fields in the V2 editor default to 'auto' overflow.
+  const textFieldMeta = textField?.fieldMeta;
+  expect(isRecord(textFieldMeta) ? textFieldMeta.overflow : null).toBe('auto');
 };
 
 // --- Multi-recipient field flow ---
@@ -362,8 +366,11 @@ const runAllFieldTypesFlow = async (surface: TEnvelopeEditorSurface): Promise<TA
   await root.locator('[data-testid="field-form-textAlign"]').click();
   await root.getByRole('option', { name: 'Center' }).click();
 
-  // 6. Text: place and configure label, placeholder, text, characterLimit, required.
+  // 6. Text: place and configure overflow, label, placeholder, text, characterLimit, required.
   await placeFieldOnPdf(root, 'Text', { x: 120, y: 300 });
+  await expect(root.locator('[data-testid="field-form-overflow"]')).toHaveText('Auto');
+  await root.locator('[data-testid="field-form-overflow"]').click();
+  await root.getByRole('option', { name: 'Vertical' }).click();
   await root.locator('[data-testid="field-form-label"]').fill('Test Label');
   await root.locator('[data-testid="field-form-placeholder"]').fill('Enter text here');
   await root.locator('[data-testid="field-form-text"]').fill('Default text value');
@@ -508,6 +515,7 @@ const assertAllFieldTypesPersistedInDatabase = async ({
   expect(meta(FieldType.TEXT).text).toBe('Default text value');
   expect(meta(FieldType.TEXT).characterLimit).toBe(100);
   expect(meta(FieldType.TEXT).required).toBe(true);
+  expect(meta(FieldType.TEXT).overflow).toBe('vertical');
 
   // NUMBER
   expect(meta(FieldType.NUMBER).type).toBe('number');

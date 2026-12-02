@@ -19,6 +19,7 @@ export const DEFAULT_FIELD_FONT_SIZE = 12;
 export const DEFAULT_SIGNATURE_OVERFLOW_MODE = 'auto';
 export const DEFAULT_DATE_OVERFLOW_MODE = 'auto';
 export const DEFAULT_EMAIL_OVERFLOW_MODE = 'auto';
+export const DEFAULT_TEXT_OVERFLOW_MODE = 'auto';
 
 /**
  * The overflow mode for a field.
@@ -122,6 +123,7 @@ export const ZTextFieldMeta = ZBaseFieldMeta.extend({
   lineHeight: ZFieldMetaLineHeight.nullish(),
   letterSpacing: ZFieldMetaLetterSpacing.nullish(),
   verticalAlign: ZFieldMetaVerticalAlign.nullish(),
+  overflow: ZFieldOverflowMode.optional().default(DEFAULT_TEXT_OVERFLOW_MODE),
 });
 
 export type TTextFieldMeta = z.infer<typeof ZTextFieldMeta>;
@@ -324,6 +326,7 @@ export const FIELD_TEXT_META_DEFAULT_VALUES: TTextFieldMeta = {
   text: '',
   required: false,
   readOnly: false,
+  overflow: DEFAULT_TEXT_OVERFLOW_MODE,
 };
 
 export const FIELD_NUMBER_META_DEFAULT_VALUES: TNumberFieldMeta = {

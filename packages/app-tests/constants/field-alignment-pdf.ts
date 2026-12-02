@@ -188,6 +188,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
       fontSize: 10,
       textAlign: 'left',
       type: 'text',
+      overflow: 'crop',
     },
     page: 1,
     ...calculatePositionPageOne(3, 0),
@@ -198,6 +199,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
     fieldMeta: {
       textAlign: 'center',
       type: 'text',
+      overflow: 'crop',
     },
     page: 1,
     ...calculatePositionPageOne(3, 1),
@@ -209,6 +211,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
       fontSize: 20,
       textAlign: 'right',
       type: 'text',
+      overflow: 'crop',
     },
     page: 1,
     ...calculatePositionPageOne(3, 2),
@@ -464,6 +467,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
     fieldMeta: {
       textAlign: 'left',
       type: 'text',
+      overflow: 'crop',
       verticalAlign: 'top',
     },
     page: 2,
@@ -475,6 +479,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
     fieldMeta: {
       textAlign: 'center',
       type: 'text',
+      overflow: 'crop',
       verticalAlign: 'top',
     },
     page: 2,
@@ -486,6 +491,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
     fieldMeta: {
       textAlign: 'right',
       type: 'text',
+      overflow: 'crop',
       verticalAlign: 'top',
     },
     page: 2,
@@ -498,6 +504,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
     fieldMeta: {
       textAlign: 'left',
       type: 'text',
+      overflow: 'crop',
       verticalAlign: 'middle',
     },
     page: 2,
@@ -509,6 +516,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
     fieldMeta: {
       textAlign: 'center',
       type: 'text',
+      overflow: 'crop',
       verticalAlign: 'middle',
     },
     page: 2,
@@ -520,6 +528,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
     fieldMeta: {
       textAlign: 'right',
       type: 'text',
+      overflow: 'crop',
       verticalAlign: 'middle',
     },
     page: 2,
@@ -532,6 +541,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
     fieldMeta: {
       textAlign: 'left',
       type: 'text',
+      overflow: 'crop',
       verticalAlign: 'bottom',
     },
     page: 2,
@@ -543,6 +553,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
     fieldMeta: {
       textAlign: 'center',
       type: 'text',
+      overflow: 'crop',
       verticalAlign: 'bottom',
     },
     page: 2,
@@ -554,6 +565,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
     fieldMeta: {
       textAlign: 'right',
       type: 'text',
+      overflow: 'crop',
       verticalAlign: 'bottom',
     },
     page: 2,
@@ -667,6 +679,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
     type: FieldType.TEXT,
     fieldMeta: {
       type: 'text',
+      overflow: 'crop',
       verticalAlign: 'middle',
       letterSpacing: 32,
       characterLimit: 9,
@@ -706,6 +719,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
       textAlign: 'left',
       lineHeight: 2.24,
       type: 'text',
+      overflow: 'crop',
     },
     page: 3,
     ...calculatePositionPageThree(0, 0, 'full', 3),
@@ -719,6 +733,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
       textAlign: 'center',
       lineHeight: 2.24,
       type: 'text',
+      overflow: 'crop',
     },
     page: 3,
     ...calculatePositionPageThree(3, 0, 'full', 3),
@@ -732,6 +747,7 @@ export const ALIGNMENT_TEST_FIELDS: FieldTestData[] = [
       textAlign: 'right',
       lineHeight: 2.24,
       type: 'text',
+      overflow: 'crop',
     },
     page: 3,
     ...calculatePositionPageThree(6, 0, 'full', 3),

@@ -20,6 +20,10 @@ export const upsertFieldGroup = (field: FieldToRender, options: RenderFieldEleme
       name: 'field-group',
     });
 
+  // Reset any bounds override from a previous render, since the group is reused
+  // when the field type changes. See `constrainFieldGroupBoundsToFieldRect`.
+  fieldGroup.getClientRect = Konva.Group.prototype.getClientRect;
+
   const maxXPosition = (pageWidth - fieldWidth) * scale;
   const maxYPosition = (pageHeight - fieldHeight) * scale;
 
@@ -39,6 +43,40 @@ export const upsertFieldGroup = (field: FieldToRender, options: RenderFieldEleme
   } satisfies Partial<Konva.GroupConfig>);
 
   return fieldGroup;
+};
+
+/**
+ * Constrains the bounding box of a field group to its field rect.
+ *
+ * By default a Konva group's client rect is the union of all of its children. When the text
+ * of a field overflows (see `calculateOverflowLayout`), the text node is expanded towards
+ * the page edges, which would make the group's bounds include the overflowing text.
+ *
+ * Anything relying on the group's bounds should only see the actual field size, such as:
+ * - The transformer used for selecting/resizing fields
+ * - Calculating the field position and size after dragging/resizing
+ * - Marquee selection and snapping guides
+ */
+export const constrainFieldGroupBoundsToFieldRect = (fieldGroup: Konva.Group) => {
+  fieldGroup.getClientRect = (config = {}) => {
+    const fieldRect = fieldGroup.findOne('.field-rect');
+
+    if (!fieldRect) {
+      return Konva.Group.prototype.getClientRect.call(fieldGroup, config);
+    }
+
+    // Mirror how a container measures its children when skipping its own transform,
+    // which is how the transformer measures nodes.
+    if (config.skipTransform) {
+      return fieldRect.getClientRect({
+        ...config,
+        skipTransform: false,
+        relativeTo: fieldGroup,
+      });
+    }
+
+    return fieldRect.getClientRect(config);
+  };
 };
 
 export const upsertFieldRect = (field: FieldToRender, options: RenderFieldElementOptions): Konva.Rect => {

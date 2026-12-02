@@ -69,6 +69,7 @@ test.describe('Template Field Prefill API v1', () => {
         inserted: false,
         fieldMeta: {
           type: 'text',
+          overflow: 'auto',
           label: 'Text Field',
         },
       },
@@ -427,6 +428,7 @@ test.describe('Template Field Prefill API v1', () => {
         inserted: false,
         fieldMeta: {
           type: 'text',
+          overflow: 'auto',
           label: 'Default Text Field',
         },
       },

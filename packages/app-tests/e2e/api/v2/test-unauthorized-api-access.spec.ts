@@ -413,7 +413,7 @@ test.describe('Document API V2', () => {
           height: 1,
           customText: '',
           inserted: false,
-          fieldMeta: { type: 'text', label: 'Test' },
+          fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
         },
       });
 
@@ -450,7 +450,7 @@ test.describe('Document API V2', () => {
           height: 1,
           customText: '',
           inserted: false,
-          fieldMeta: { type: 'text', label: 'Test' },
+          fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
         },
       });
 
@@ -634,7 +634,7 @@ test.describe('Document API V2', () => {
           height: 1,
           customText: '',
           inserted: false,
-          fieldMeta: { type: 'text', label: 'A text field' },
+          fieldMeta: { type: 'text', overflow: 'auto', label: 'A text field' },
         },
       });
 
@@ -676,7 +676,7 @@ test.describe('Document API V2', () => {
           height: 1,
           customText: '',
           inserted: false,
-          fieldMeta: { type: 'text', label: 'A text field' },
+          fieldMeta: { type: 'text', overflow: 'auto', label: 'A text field' },
         },
       });
 
@@ -721,7 +721,7 @@ test.describe('Document API V2', () => {
             height: 1,
             customText: '',
             inserted: false,
-            fieldMeta: { type: 'text', label: 'Test' },
+            fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
           },
           {
             envelopeId: doc.id,
@@ -735,7 +735,7 @@ test.describe('Document API V2', () => {
             height: 1,
             customText: '',
             inserted: false,
-            fieldMeta: { type: 'text', label: 'Test' },
+            fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
           },
         ],
       });
@@ -786,7 +786,7 @@ test.describe('Document API V2', () => {
             height: 1,
             customText: '',
             inserted: false,
-            fieldMeta: { type: 'text', label: 'Test' },
+            fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
           },
           {
             envelopeId: doc.id,
@@ -800,7 +800,7 @@ test.describe('Document API V2', () => {
             height: 1,
             customText: '',
             inserted: false,
-            fieldMeta: { type: 'text', label: 'Test' },
+            fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
           },
         ],
       });
@@ -852,7 +852,7 @@ test.describe('Document API V2', () => {
           height: 1,
           customText: '',
           inserted: false,
-          fieldMeta: { type: 'text', label: 'Test' },
+          fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
         },
       });
 
@@ -887,7 +887,7 @@ test.describe('Document API V2', () => {
           height: 1,
           customText: '',
           inserted: false,
-          fieldMeta: { type: 'text', label: 'Test' },
+          fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
         },
       });
 
@@ -1007,7 +1007,7 @@ test.describe('Document API V2', () => {
           height: 122.23,
           customText: '',
           inserted: false,
-          fieldMeta: { type: 'text', label: 'New test field' },
+          fieldMeta: { type: 'text', overflow: 'auto', label: 'New test field' },
         },
       });
 
@@ -1048,7 +1048,7 @@ test.describe('Document API V2', () => {
           height: 122.23,
           customText: '',
           inserted: false,
-          fieldMeta: { type: 'text', label: 'New test field' },
+          fieldMeta: { type: 'text', overflow: 'auto', label: 'New test field' },
         },
       });
 
@@ -1217,7 +1217,7 @@ test.describe('Document API V2', () => {
           height: 1,
           customText: '',
           inserted: false,
-          fieldMeta: { type: 'text', label: 'Test field to update' },
+          fieldMeta: { type: 'text', overflow: 'auto', label: 'Test field to update' },
         },
       });
 
@@ -1266,7 +1266,7 @@ test.describe('Document API V2', () => {
           height: 1,
           customText: '',
           inserted: false,
-          fieldMeta: { type: 'text', label: 'Test field to update' },
+          fieldMeta: { type: 'text', overflow: 'auto', label: 'Test field to update' },
         },
       });
 
@@ -1318,7 +1318,7 @@ test.describe('Document API V2', () => {
             height: 1,
             customText: '',
             inserted: false,
-            fieldMeta: { type: 'text', label: 'Test field to update' },
+            fieldMeta: { type: 'text', overflow: 'auto', label: 'Test field to update' },
           },
           {
             envelopeId: template.id,
@@ -1390,7 +1390,7 @@ test.describe('Document API V2', () => {
             height: 1,
             customText: '',
             inserted: false,
-            fieldMeta: { type: 'text', label: 'Test field to update' },
+            fieldMeta: { type: 'text', overflow: 'auto', label: 'Test field to update' },
           },
           {
             envelopeId: template.id,
@@ -1463,7 +1463,7 @@ test.describe('Document API V2', () => {
           height: 1,
           customText: '',
           inserted: false,
-          fieldMeta: { type: 'text', label: 'Test field to delete' },
+          fieldMeta: { type: 'text', overflow: 'auto', label: 'Test field to delete' },
         },
       });
 
@@ -1505,7 +1505,7 @@ test.describe('Document API V2', () => {
           height: 1,
           customText: '',
           inserted: false,
-          fieldMeta: { type: 'text', label: 'Test field to delete' },
+          fieldMeta: { type: 'text', overflow: 'auto', label: 'Test field to delete' },
         },
       });
 
@@ -3786,7 +3786,7 @@ test.describe('Document API V2', () => {
             height: 1,
             customText: '',
             inserted: false,
-            fieldMeta: { type: 'text', label: 'Test' },
+            fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
           },
         });
 
@@ -3823,7 +3823,7 @@ test.describe('Document API V2', () => {
             height: 1,
             customText: '',
             inserted: false,
-            fieldMeta: { type: 'text', label: 'Test' },
+            fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
           },
         });
 
@@ -3950,7 +3950,7 @@ test.describe('Document API V2', () => {
               height: 1,
               customText: '',
               inserted: false,
-              fieldMeta: { type: 'text', label: 'Test' },
+              fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
             },
             {
               envelopeId: doc.id,
@@ -3964,7 +3964,7 @@ test.describe('Document API V2', () => {
               height: 1,
               customText: '',
               inserted: false,
-              fieldMeta: { type: 'text', label: 'Test' },
+              fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
             },
           ],
         });
@@ -4015,7 +4015,7 @@ test.describe('Document API V2', () => {
               height: 1,
               customText: '',
               inserted: false,
-              fieldMeta: { type: 'text', label: 'Test' },
+              fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
             },
             {
               envelopeId: doc.id,
@@ -4029,7 +4029,7 @@ test.describe('Document API V2', () => {
               height: 1,
               customText: '',
               inserted: false,
-              fieldMeta: { type: 'text', label: 'Test' },
+              fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
             },
           ],
         });
@@ -4081,7 +4081,7 @@ test.describe('Document API V2', () => {
             height: 1,
             customText: '',
             inserted: false,
-            fieldMeta: { type: 'text', label: 'Test' },
+            fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
           },
         });
 
@@ -4116,7 +4116,7 @@ test.describe('Document API V2', () => {
             height: 1,
             customText: '',
             inserted: false,
-            fieldMeta: { type: 'text', label: 'Test' },
+            fieldMeta: { type: 'text', overflow: 'auto', label: 'Test' },
           },
         });
 

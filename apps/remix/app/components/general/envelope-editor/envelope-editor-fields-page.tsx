@@ -18,6 +18,7 @@ import {
   type TRadioFieldMeta,
   type TSignatureFieldMeta,
   type TTextFieldMeta,
+  ZFieldMetaSchema,
 } from '@documenso/lib/types/field-meta';
 import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
 import { getOverlappingFieldPairs } from '@documenso/lib/utils/fields-overlap';
@@ -199,11 +200,19 @@ export const EnvelopeEditorFieldsPage = () => {
       return;
     }
 
-    const isMetaSame = isDeepEqual(selectedField.fieldMeta, fieldMeta);
+    // The forms only emit the keys they expose, so merge to keep anything set
+    // elsewhere, such as an overflow mode set via the API on a field type whose
+    // form has no control for it.
+    const mergedFieldMeta = ZFieldMetaSchema.parse({
+      ...selectedField.fieldMeta,
+      ...fieldMeta,
+    });
+
+    const isMetaSame = isDeepEqual(selectedField.fieldMeta, mergedFieldMeta);
 
     if (!isMetaSame) {
       editorFields.updateFieldByFormId(selectedField.formId, {
-        fieldMeta,
+        fieldMeta: mergedFieldMeta,
       });
     }
   };

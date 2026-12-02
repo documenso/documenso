@@ -1,5 +1,5 @@
 import { validateTextField } from '@documenso/lib/advanced-fields-validation/validate-text';
-import type { TTextFieldMeta as TextFieldMeta } from '@documenso/lib/types/field-meta';
+import { DEFAULT_TEXT_OVERFLOW_MODE, type TTextFieldMeta as TextFieldMeta } from '@documenso/lib/types/field-meta';
 import { Input } from '@documenso/ui/primitives/input';
 import { Label } from '@documenso/ui/primitives/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@documenso/ui/primitives/select';
@@ -32,6 +32,7 @@ export const TextFieldAdvancedSettings = ({
       readOnly,
       required,
       fontSize,
+      overflow: fieldState.overflow ?? DEFAULT_TEXT_OVERFLOW_MODE,
       type: 'text',
     });
 

@@ -11,6 +11,7 @@ import {
 } from '../../types/field-meta';
 import { calculateOverflowLayout } from './calculate-overflow-layout';
 import {
+  constrainFieldGroupBoundsToFieldRect,
   createFieldHoverInteraction,
   konvaTextFill,
   konvaTextFontFamily,
@@ -187,36 +188,20 @@ export const renderGenericTextFieldElement = (field: FieldToRender, options: Ren
   fieldGroup.add(fieldRect);
   fieldGroup.add(fieldText);
 
+  // Ensure overflowing text doesn't affect the field bounds (e.g. transformer, drag positions).
+  constrainFieldGroupBoundsToFieldRect(fieldGroup);
+
+  // The transformer resizes by scaling the group, so the text is counter-scaled and laid out
+  // at the visual field size. Positions are divided by the scale since they are in the group's
+  // scaled coordinate space, otherwise the padding grows with the scale and the text drifts.
   fieldGroup.on('transform', () => {
     const groupScaleX = fieldGroup.scaleX();
     const groupScaleY = fieldGroup.scaleY();
 
-    // Adjust text scale so it doesn't change while group is resized.
-    fieldText.scaleX(1 / groupScaleX);
-    fieldText.scaleY(1 / groupScaleY);
-
     const rectWidth = fieldRect.width() * groupScaleX;
     const rectHeight = fieldRect.height() * groupScaleY;
 
-    // During active transform, use crop dimensions (field bounds only).
-    fieldText.x(DEFAULT_TEXT_X_PADDING);
-    fieldText.y(0);
-    fieldText.width(rectWidth - DEFAULT_TEXT_X_PADDING * 2);
-    fieldText.height(rectHeight);
-    fieldText.wrap('word');
-
-    fieldGroup.getLayer()?.batchDraw();
-  });
-
-  fieldGroup.on('transformend', () => {
-    fieldText.scaleX(1);
-    fieldText.scaleY(1);
-
-    const rectWidth = fieldRect.width();
-    const rectHeight = fieldRect.height();
-
-    // Recalculate overflow layout with new field dimensions.
-    const newOverflowLayout = calculateOverflowLayout({
+    const overflowLayout = calculateOverflowLayout({
       overflowMode: resolveFieldOverflowMode(fieldMeta),
       isLabel,
       textToRender,
@@ -236,12 +221,17 @@ export const renderGenericTextFieldElement = (field: FieldToRender, options: Ren
       pageHeight,
     });
 
-    fieldText.x(newOverflowLayout.x);
-    fieldText.y(newOverflowLayout.y);
-    fieldText.width(newOverflowLayout.width);
-    fieldText.height(newOverflowLayout.height);
-    fieldText.wrap(newOverflowLayout.wrap);
-    fieldText.verticalAlign(newOverflowLayout.verticalAlign);
+    fieldText.setAttrs({
+      scaleX: 1 / groupScaleX,
+      scaleY: 1 / groupScaleY,
+      x: overflowLayout.x / groupScaleX,
+      y: overflowLayout.y / groupScaleY,
+      width: overflowLayout.width,
+      height: overflowLayout.height,
+      wrap: overflowLayout.wrap,
+      align: overflowLayout.textAlign,
+      verticalAlign: overflowLayout.verticalAlign,
+    } satisfies Partial<Konva.TextConfig>);
 
     fieldGroup.getLayer()?.batchDraw();
   });

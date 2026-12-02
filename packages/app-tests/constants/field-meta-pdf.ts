@@ -77,6 +77,7 @@ export const FIELD_META_TEST_FIELDS: FieldTestData[] = [
     type: FieldType.TEXT,
     fieldMeta: {
       type: 'text',
+      overflow: 'crop',
     },
     page: 3,
     ...calculatePosition(0, 0, 'full'),
@@ -86,6 +87,7 @@ export const FIELD_META_TEST_FIELDS: FieldTestData[] = [
     type: FieldType.TEXT,
     fieldMeta: {
       type: 'text',
+      overflow: 'crop',
     },
     page: 3,
     ...calculatePosition(1, 0),
@@ -95,6 +97,7 @@ export const FIELD_META_TEST_FIELDS: FieldTestData[] = [
     type: FieldType.TEXT,
     fieldMeta: {
       type: 'text',
+      overflow: 'crop',
       characterLimit: 5,
     },
     page: 3,
@@ -105,6 +108,7 @@ export const FIELD_META_TEST_FIELDS: FieldTestData[] = [
     type: FieldType.TEXT,
     fieldMeta: {
       type: 'text',
+      overflow: 'crop',
       placeholder: 'Demo Placeholder',
     },
     page: 3,
@@ -115,6 +119,7 @@ export const FIELD_META_TEST_FIELDS: FieldTestData[] = [
     type: FieldType.TEXT,
     fieldMeta: {
       type: 'text',
+      overflow: 'crop',
       label: 'Demo Label',
     },
     page: 3,
@@ -125,6 +130,7 @@ export const FIELD_META_TEST_FIELDS: FieldTestData[] = [
     type: FieldType.TEXT,
     fieldMeta: {
       type: 'text',
+      overflow: 'crop',
       text: 'Prefilled text',
     },
     page: 3,
@@ -135,6 +141,7 @@ export const FIELD_META_TEST_FIELDS: FieldTestData[] = [
     type: FieldType.TEXT,
     fieldMeta: {
       type: 'text',
+      overflow: 'crop',
       required: true,
     },
     page: 3,
@@ -145,6 +152,7 @@ export const FIELD_META_TEST_FIELDS: FieldTestData[] = [
     type: FieldType.TEXT,
     fieldMeta: {
       type: 'text',
+      overflow: 'crop',
       readOnly: true,
       text: 'Some Readonly Value',
     },

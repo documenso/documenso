@@ -735,6 +735,7 @@ test.describe('Document Access API V1', () => {
           inserted: false,
           fieldMeta: {
             type: 'text',
+            overflow: 'auto',
             label: 'Default Text Field',
           },
         },
@@ -799,6 +800,7 @@ test.describe('Document Access API V1', () => {
           inserted: false,
           fieldMeta: {
             type: 'text',
+            overflow: 'auto',
             label: 'Default Text Field',
           },
         },
