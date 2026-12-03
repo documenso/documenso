@@ -21,13 +21,11 @@ export const loader = ({ params, request }: Route.LoaderArgs) => {
     throw redirect('/verify-email');
   }
 
-  let returnTo = new URL(request.url).searchParams.get('returnTo') ?? undefined;
-
-  returnTo = isValidReturnTo(returnTo) ? normalizeReturnTo(returnTo) : undefined;
+  const returnTo = new URL(request.url).searchParams.get('returnTo') ?? undefined;
 
   return {
     token,
-    returnTo,
+    returnTo: isValidReturnTo(returnTo) ? normalizeReturnTo(returnTo) : undefined,
   };
 };
 
@@ -184,23 +182,18 @@ export default function VerifyEmailPage({ loaderData }: Route.ComponentProps) {
               <Trans>Your email has already been confirmed. You can now use all features of Documenso.</Trans>
             </p>
 
-            {/*
-             * Verifying signs the user in, but an already verified token does
-             * not, so the destination has to go through sign in first.
-             */}
-            {returnTo ? (
-              <Button className="mt-4" asChild>
-                <Link to={`/signin?returnTo=${encodeURIComponent(returnTo)}`}>
+            {/* An already used link does not sign the user in, so pages that need a session send them to sign in. */}
+            <Button className="mt-4" asChild>
+              {returnTo ? (
+                <a href={returnTo}>
                   <Trans>Continue</Trans>
-                </Link>
-              </Button>
-            ) : (
-              <Button className="mt-4" asChild>
+                </a>
+              ) : (
                 <Link to="/">
                   <Trans>Go back home</Trans>
                 </Link>
-              </Button>
-            )}
+              )}
+            </Button>
           </div>
         </div>
       </div>

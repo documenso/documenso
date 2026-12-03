@@ -65,3 +65,11 @@ export const normalizeReturnTo = (returnTo?: string) => {
     return undefined;
   }
 };
+
+export const withReturnTo = (path: string, returnTo?: string) => {
+  if (!returnTo) {
+    return path;
+  }
+
+  return `${path}?returnTo=${encodeURIComponent(returnTo)}`;
+};

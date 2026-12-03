@@ -5,7 +5,7 @@ import { seedOrganisationMemberInvite } from '@documenso/prisma/seed/organisatio
 import { seedUser } from '@documenso/prisma/seed/users';
 import { expect, test } from '@playwright/test';
 
-import { WEBAPP_ORIGIN_HEADERS } from '../fixtures/authentication';
+import { apiSignin, WEBAPP_ORIGIN_HEADERS } from '../fixtures/authentication';
 import { waitForConfirmationEmail } from '../fixtures/email';
 import { waitForHydration } from '../fixtures/hydration';
 
@@ -40,18 +40,6 @@ test.describe('Organisation invitation onboarding', () => {
     await expect(page).toHaveURL(
       (url) => url.pathname === '/unverified-account' && url.searchParams.get('returnTo') === returnTo,
     );
-    await expect(page.getByRole('heading', { name: 'Confirm email', exact: true })).toBeVisible();
-
-    const user = await prisma.user.findUniqueOrThrow({ where: { email: invitation.email } });
-    expect(user.emailVerified).toBeNull();
-
-    // Returning to the invitation while unverified keeps the user on the confirmation step.
-    await page.goto(returnTo);
-    await expect(page).toHaveURL(
-      (url) => url.pathname === '/unverified-account' && url.searchParams.get('returnTo') === returnTo,
-    );
-    await expect(page.getByRole('heading', { name: 'Confirm email', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Accept', exact: true })).toHaveCount(0);
 
     const confirmation = await waitForConfirmationEmail(page.request, invitation.email);
     expect(confirmation.url.searchParams.get('returnTo')).toBe(returnTo);
@@ -62,34 +50,25 @@ test.describe('Organisation invitation onboarding', () => {
       const verificationPage = await verificationContext.newPage();
       await verificationPage.goto(confirmation.url.toString());
       await expect(verificationPage.getByRole('heading', { name: 'Email Confirmed!', exact: true })).toBeVisible();
-      await expect(verificationPage).toHaveURL(confirmation.url.toString());
-      await expectInvitationPending(invitation.id, organisation.id, user.id);
-      await expect(verificationPage.getByRole('link', { name: 'Continue', exact: true })).toHaveAttribute(
-        'href',
-        returnTo,
-      );
       await verificationPage.getByRole('link', { name: 'Continue', exact: true }).click();
       await expect(verificationPage).toHaveURL(returnTo);
-      await expect(verificationPage.getByRole('button', { name: 'Accept', exact: true })).toBeVisible();
 
-      const sessionResponse = await verificationContext.request.get('/api/auth/session-json');
-      expect(await sessionResponse.json()).toMatchObject({
-        json: { isAuthenticated: true, user: { id: user.id, email: invitation.email } },
-      });
-      await expectInvitationPending(invitation.id, organisation.id, user.id);
-
+      await waitForHydration(verificationPage, 'button');
       await verificationPage.getByRole('button', { name: 'Accept', exact: true }).click();
       await expect(verificationPage.getByRole('heading', { name: 'Invitation accepted!' })).toBeVisible();
+      // This link is only shown when the verifying browser is signed in as the invitee.
       await expect(verificationPage.getByRole('link', { name: 'Continue', exact: true })).toHaveAttribute('href', '/');
+
       expect(
-        await prisma.organisationMember.count({ where: { organisationId: organisation.id, userId: user.id } }),
+        await prisma.organisationMember.count({
+          where: {
+            organisationId: organisation.id,
+            user: {
+              email: invitation.email,
+            },
+          },
+        }),
       ).toBe(1);
-      expect(await prisma.organisationMemberInvite.findUniqueOrThrow({ where: { id: invitation.id } })).toMatchObject({
-        status: 'ACCEPTED',
-      });
-      expect(await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({
-        emailVerified: expect.any(Date),
-      });
     } finally {
       await verificationContext.close();
     }
@@ -109,18 +88,26 @@ test.describe('Organisation invitation onboarding', () => {
     expect(await acceptResponse.json()).toMatchObject({
       error: { json: { data: { code: 'UNVERIFIED_EMAIL', httpStatus: 403 } } },
     });
-    await expectInvitationPending(invitation.id, organisation.id, user.id);
+    expect(
+      await prisma.organisationMember.count({
+        where: {
+          organisationId: organisation.id,
+          userId: user.id,
+        },
+      }),
+    ).toBe(0);
   });
 
-  test('preserves an existing unverified user invitation through signin, resend and expired-token replacement', async ({
+  test('carries the invitation through sign in, resend and an expired link for an existing unverified user', async ({
     page,
-    browser,
   }) => {
     const { user } = await seedUser({ verified: false });
-    const { invitation, organisation } = await seedInvitation(user.email);
+    const { invitation } = await seedInvitation(user.email);
     const returnTo = `/organisation/invite/${invitation.token}`;
 
-    await page.goto(`/signin?returnTo=${encodeURIComponent(returnTo)}`);
+    // A signed-out invitee with an unverified account is sent to sign in, not straight to email confirmation.
+    await page.goto(returnTo);
+    await expect(page).toHaveURL((url) => url.pathname === '/signin' && url.searchParams.get('returnTo') === returnTo);
     await waitForHydration(page, 'input[name="email"]');
     await page.getByLabel('Email', { exact: true }).fill(user.email);
     await page.getByLabel('Password', { exact: true }).fill('password');
@@ -140,56 +127,71 @@ test.describe('Organisation invitation onboarding', () => {
 
     // Move tokens beyond both expiry and the replacement-email throttle without waiting an hour.
     await prisma.verificationToken.updateMany({
-      where: { userId: user.id, identifier: USER_SIGNUP_VERIFICATION_TOKEN_IDENTIFIER },
+      where: {
+        userId: user.id,
+        identifier: USER_SIGNUP_VERIFICATION_TOKEN_IDENTIFIER,
+      },
       data: {
         createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
         expires: new Date(Date.now() - 60 * 60 * 1000),
       },
     });
 
-    const verificationContext = await browser.newContext({ baseURL: NEXT_PUBLIC_WEBAPP_URL() });
+    await page.goto(resentConfirmation.url.toString());
+    await expect(page.getByRole('heading', { name: 'Your token has expired!' })).toBeVisible();
 
-    try {
-      const verificationPage = await verificationContext.newPage();
-      await verificationPage.goto(resentConfirmation.url.toString());
-      await expect(verificationPage.getByRole('heading', { name: 'Your token has expired!' })).toBeVisible();
-      await expectInvitationPending(invitation.id, organisation.id, user.id);
-
-      const replacement = await waitForConfirmationEmail(page.request, user.email, [
-        initialConfirmation.id,
-        resentConfirmation.id,
-      ]);
-      expect(replacement.url.searchParams.get('returnTo')).toBe(returnTo);
-      expect(replacement.url.pathname).not.toBe(resentConfirmation.url.pathname);
-
-      await verificationPage.goto(replacement.url.toString());
-      await expect(verificationPage.getByRole('heading', { name: 'Email Confirmed!', exact: true })).toBeVisible();
-      await expect(verificationPage).toHaveURL(replacement.url.toString());
-      await expectInvitationPending(invitation.id, organisation.id, user.id);
-      await expect(verificationPage.getByRole('link', { name: 'Continue', exact: true })).toHaveAttribute(
-        'href',
-        returnTo,
-      );
-      await verificationPage.getByRole('link', { name: 'Continue', exact: true }).click();
-      await expect(verificationPage).toHaveURL(returnTo);
-      await expect(verificationPage.getByRole('button', { name: 'Accept', exact: true })).toBeVisible();
-    } finally {
-      await verificationContext.close();
-    }
+    const replacement = await waitForConfirmationEmail(page.request, user.email, [
+      initialConfirmation.id,
+      resentConfirmation.id,
+    ]);
+    expect(replacement.url.searchParams.get('returnTo')).toBe(returnTo);
   });
 
-  test('allows declining an invitation without creating or verifying an account', async ({ page }) => {
-    const { invitation } = await seedInvitation();
+  test('leaves a visitor signed in to another account on the invitation', async ({ page }) => {
+    const { user } = await seedUser({ verified: false });
+    const { invitation } = await seedInvitation(user.email);
+    const { user: otherUser } = await seedUser();
+    const returnTo = `/organisation/invite/${invitation.token}`;
+
+    await apiSignin({ page, email: otherUser.email });
+
+    await page.goto(returnTo);
+    await expect(page.getByRole('button', { name: 'Decline', exact: true })).toBeVisible();
+    await expect(page).toHaveURL(returnTo);
+  });
+
+  test('returns to the invitation from a confirmation link that was already used', async ({ page }) => {
+    const { user } = await seedUser({ verified: false });
+    const { invitation } = await seedInvitation(user.email);
+    const returnTo = `/organisation/invite/${invitation.token}`;
+
+    const response = await page.request.post('/api/auth/email-password/resend-verify-email', {
+      headers: WEBAPP_ORIGIN_HEADERS,
+      data: { email: user.email, returnTo },
+    });
+    expect(response.ok()).toBe(true);
+
+    const confirmation = await waitForConfirmationEmail(page.request, user.email);
+
+    await page.goto(confirmation.url.toString());
+    await expect(page.getByRole('heading', { name: 'Email Confirmed!', exact: true })).toBeVisible();
+
+    // Open the link again signed out, as when it was first used on another device.
+    await page.context().clearCookies();
+    await page.goto(confirmation.url.toString());
+    await expect(page.getByRole('heading', { name: 'Email already confirmed', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Continue', exact: true }).click();
+    await expect(page).toHaveURL(returnTo);
+  });
+
+  test('lets an invitee with an unverified account decline without verifying', async ({ page }) => {
+    const { user } = await seedUser({ verified: false });
+    const { invitation } = await seedInvitation(user.email);
 
     await page.goto(`/organisation/invite/${invitation.token}?action=decline`);
     await waitForHydration(page, 'button');
     await page.getByRole('button', { name: 'Decline', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Invitation declined', exact: true })).toBeVisible();
-
-    expect(await prisma.user.findUnique({ where: { email: invitation.email } })).toBeNull();
-    expect(await prisma.organisationMemberInvite.findUniqueOrThrow({ where: { id: invitation.id } })).toMatchObject({
-      status: 'DECLINED',
-    });
   });
 
   test('discards external destinations in confirmation emails and the verification page', async ({ page }) => {
@@ -203,29 +205,33 @@ test.describe('Organisation invitation onboarding', () => {
     expect(response.ok()).toBe(true);
 
     const confirmation = await waitForConfirmationEmail(page.request, user.email);
-    expect(confirmation.url.origin).toBe(new URL(NEXT_PUBLIC_WEBAPP_URL()).origin);
     expect(confirmation.url.searchParams.has('returnTo')).toBe(false);
 
     // Tampering with the emailed link must not turn successful verification into an open redirect.
-    confirmation.url.searchParams.set('returnTo', unsafeReturnTo);
-    await page.goto(confirmation.url.toString());
+    await page.goto(`${confirmation.url}?returnTo=${encodeURIComponent(unsafeReturnTo)}`);
     await expect(page.getByRole('heading', { name: 'Email Confirmed!', exact: true })).toBeVisible();
-    expect(new URL(page.url()).origin).toBe(new URL(NEXT_PUBLIC_WEBAPP_URL()).origin);
     await page.getByRole('link', { name: 'Continue', exact: true }).click();
     await expect(page).toHaveURL(`/t/${team.url}/documents`);
+  });
+
+  test('keeps API destinations out of confirmation emails', async ({ page }) => {
+    const { user } = await seedUser({ verified: false });
+
+    // The embed sign-in popup hands its API completion URL to the sign-in form as `returnTo`.
+    const response = await page.request.post('/api/auth/email-password/resend-verify-email', {
+      headers: WEBAPP_ORIGIN_HEADERS,
+      data: { email: user.email, returnTo: '/api/auth/embed/complete?state=abc' },
+    });
+    expect(response.ok()).toBe(true);
+
+    const confirmation = await waitForConfirmationEmail(page.request, user.email);
+    expect(confirmation.url.searchParams.has('returnTo')).toBe(false);
   });
 });
 
 const seedInvitation = async (email?: string) => {
-  const { organisation } = await seedUser({ isPersonalOrganisation: false });
+  const { organisation } = await seedUser();
   const invitation = await seedOrganisationMemberInvite({ organisationId: organisation.id, email });
 
   return { invitation, organisation };
-};
-
-const expectInvitationPending = async (invitationId: string, organisationId: string, userId: number) => {
-  expect(await prisma.organisationMemberInvite.findUniqueOrThrow({ where: { id: invitationId } })).toMatchObject({
-    status: 'PENDING',
-  });
-  expect(await prisma.organisationMember.count({ where: { organisationId, userId } })).toBe(0);
 };

@@ -3,6 +3,7 @@ import { AuthenticationErrorCode } from '@documenso/auth/server/lib/errors/error
 import { formatPath } from '@documenso/lib/constants/app';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { env } from '@documenso/lib/utils/env';
+import { withReturnTo } from '@documenso/lib/utils/is-valid-return-to';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { trpc } from '@documenso/trpc/react';
 import { ZCurrentPasswordSchema } from '@documenso/trpc/server/auth-router/schema';
@@ -251,9 +252,7 @@ export const SignInForm = ({
           return;
         }
 
-        await navigate(
-          returnTo ? `/unverified-account?returnTo=${encodeURIComponent(returnTo)}` : '/unverified-account',
-        );
+        await navigate(withReturnTo('/unverified-account', returnTo));
 
         toast({
           title: _(msg`Unable to sign in`),

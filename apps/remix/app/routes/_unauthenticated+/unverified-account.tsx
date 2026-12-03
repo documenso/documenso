@@ -1,23 +1,11 @@
-import { isValidReturnTo, normalizeReturnTo } from '@documenso/lib/utils/is-valid-return-to';
 import { Trans } from '@lingui/react/macro';
 import { Mails } from 'lucide-react';
+import { useSearchParams } from 'react-router';
 
 import { SendConfirmationEmailForm } from '~/components/forms/send-confirmation-email';
 
-import type { Route } from './+types/unverified-account';
-
-export const loader = ({ request }: Route.LoaderArgs) => {
-  let returnTo = new URL(request.url).searchParams.get('returnTo') ?? undefined;
-
-  returnTo = isValidReturnTo(returnTo) ? normalizeReturnTo(returnTo) : undefined;
-
-  return {
-    returnTo,
-  };
-};
-
-export default function UnverifiedAccount({ loaderData }: Route.ComponentProps) {
-  const { returnTo } = loaderData;
+export default function UnverifiedAccount() {
+  const [searchParams] = useSearchParams();
 
   return (
     <div className="w-screen max-w-lg px-4">
@@ -41,7 +29,7 @@ export default function UnverifiedAccount({ loaderData }: Route.ComponentProps) 
             <Trans>If you don't find the confirmation link in your inbox, you can request a new one below.</Trans>
           </p>
 
-          <SendConfirmationEmailForm returnTo={returnTo} />
+          <SendConfirmationEmailForm returnTo={searchParams.get('returnTo') ?? undefined} />
         </div>
       </div>
     </div>

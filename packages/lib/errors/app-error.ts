@@ -353,13 +353,7 @@ export class AppError extends Error {
         () => 400 as const,
       )
       .with(AppErrorCode.UNAUTHORIZED, () => 401 as const)
-      .with(
-        AppErrorCode.FORBIDDEN,
-        AppErrorCode.UNVERIFIED_EMAIL,
-        AppErrorCode.SENDER_DISABLED,
-        AppErrorCode.CSC_UNLICENSED,
-        () => 403 as const,
-      )
+      .with(AppErrorCode.FORBIDDEN, AppErrorCode.SENDER_DISABLED, AppErrorCode.CSC_UNLICENSED, () => 403 as const)
       .with(AppErrorCode.NOT_FOUND, () => 404 as const)
       .with(AppErrorCode.NOT_IMPLEMENTED, () => 501 as const)
       .otherwise(() => 500 as const);
