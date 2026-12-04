@@ -1,5 +1,6 @@
 import { authClient } from '@documenso/auth/client';
 import { useOptionalSession } from '@documenso/lib/client-only/providers/session';
+import { formatPath } from '@documenso/lib/constants/app';
 import { EMAIL_VERIFICATION_STATE } from '@documenso/lib/constants/email';
 import { isValidReturnTo, normalizeReturnTo } from '@documenso/lib/utils/is-valid-return-to';
 import { Button } from '@documenso/ui/primitives/button';
@@ -25,6 +26,7 @@ export const loader = ({ params, request }: Route.LoaderArgs) => {
 
   return {
     token,
+    // Keeps the sub-path, so it is rendered with a plain anchor rather than a router <Link>.
     returnTo: isValidReturnTo(returnTo) ? normalizeReturnTo(returnTo) : undefined,
   };
 };
@@ -150,17 +152,10 @@ export default function VerifyEmailPage({ loaderData }: Route.ComponentProps) {
               <Trans>Your email has been successfully confirmed! You can now use all features of Documenso.</Trans>
             </p>
 
-            {/* `normalizeReturnTo` keeps the sub-path, so a router `<Link>` would prefix it twice. */}
             <Button className="mt-4" asChild>
-              {returnTo ? (
-                <a href={returnTo}>
-                  <Trans>Continue</Trans>
-                </a>
-              ) : (
-                <Link to="/">
-                  <Trans>Continue</Trans>
-                </Link>
-              )}
+              <a href={returnTo ?? formatPath('/')}>
+                <Trans>Continue</Trans>
+              </a>
             </Button>
           </div>
         </div>
@@ -182,17 +177,10 @@ export default function VerifyEmailPage({ loaderData }: Route.ComponentProps) {
               <Trans>Your email has already been confirmed. You can now use all features of Documenso.</Trans>
             </p>
 
-            {/* An already used link does not sign the user in, so pages that need a session send them to sign in. */}
             <Button className="mt-4" asChild>
-              {returnTo ? (
-                <a href={returnTo}>
-                  <Trans>Continue</Trans>
-                </a>
-              ) : (
-                <Link to="/">
-                  <Trans>Go back home</Trans>
-                </Link>
-              )}
+              <a href={returnTo ?? formatPath('/')}>
+                {returnTo ? <Trans>Continue</Trans> : <Trans>Go back home</Trans>}
+              </a>
             </Button>
           </div>
         </div>

@@ -41,7 +41,7 @@ test.describe('Organisation invitation onboarding', () => {
       (url) => url.pathname === '/unverified-account' && url.searchParams.get('returnTo') === returnTo,
     );
 
-    const confirmation = await waitForConfirmationEmail(page.request, invitation.email);
+    const confirmation = await waitForConfirmationEmail({ request: page.request, email: invitation.email });
     expect(confirmation.url.searchParams.get('returnTo')).toBe(returnTo);
 
     const verificationContext = await browser.newContext({ baseURL: NEXT_PUBLIC_WEBAPP_URL() });
@@ -117,12 +117,16 @@ test.describe('Organisation invitation onboarding', () => {
     );
 
     // A first sign-in with no outstanding token sends a confirmation email carrying the invitation.
-    const initialConfirmation = await waitForConfirmationEmail(page.request, user.email);
+    const initialConfirmation = await waitForConfirmationEmail({ request: page.request, email: user.email });
     expect(initialConfirmation.url.searchParams.get('returnTo')).toBe(returnTo);
 
     await page.getByLabel('Email address', { exact: true }).fill(user.email);
     await page.getByRole('button', { name: 'Send confirmation email', exact: true }).click();
-    const resentConfirmation = await waitForConfirmationEmail(page.request, user.email, [initialConfirmation.id]);
+    const resentConfirmation = await waitForConfirmationEmail({
+      request: page.request,
+      email: user.email,
+      excludedMessageIds: [initialConfirmation.id],
+    });
     expect(resentConfirmation.url.searchParams.get('returnTo')).toBe(returnTo);
 
     // Move tokens beyond both expiry and the replacement-email throttle without waiting an hour.
@@ -140,10 +144,11 @@ test.describe('Organisation invitation onboarding', () => {
     await page.goto(resentConfirmation.url.toString());
     await expect(page.getByRole('heading', { name: 'Your token has expired!' })).toBeVisible();
 
-    const replacement = await waitForConfirmationEmail(page.request, user.email, [
-      initialConfirmation.id,
-      resentConfirmation.id,
-    ]);
+    const replacement = await waitForConfirmationEmail({
+      request: page.request,
+      email: user.email,
+      excludedMessageIds: [initialConfirmation.id, resentConfirmation.id],
+    });
     expect(replacement.url.searchParams.get('returnTo')).toBe(returnTo);
   });
 
@@ -171,7 +176,7 @@ test.describe('Organisation invitation onboarding', () => {
     });
     expect(response.ok()).toBe(true);
 
-    const confirmation = await waitForConfirmationEmail(page.request, user.email);
+    const confirmation = await waitForConfirmationEmail({ request: page.request, email: user.email });
 
     await page.goto(confirmation.url.toString());
     await expect(page.getByRole('heading', { name: 'Email Confirmed!', exact: true })).toBeVisible();
@@ -204,7 +209,7 @@ test.describe('Organisation invitation onboarding', () => {
     });
     expect(response.ok()).toBe(true);
 
-    const confirmation = await waitForConfirmationEmail(page.request, user.email);
+    const confirmation = await waitForConfirmationEmail({ request: page.request, email: user.email });
     expect(confirmation.url.searchParams.has('returnTo')).toBe(false);
 
     // Tampering with the emailed link must not turn successful verification into an open redirect.
@@ -224,7 +229,7 @@ test.describe('Organisation invitation onboarding', () => {
     });
     expect(response.ok()).toBe(true);
 
-    const confirmation = await waitForConfirmationEmail(page.request, user.email);
+    const confirmation = await waitForConfirmationEmail({ request: page.request, email: user.email });
     expect(confirmation.url.searchParams.has('returnTo')).toBe(false);
   });
 });

@@ -1,50 +1,58 @@
 import { type APIRequestContext, expect } from '@playwright/test';
 
-export type DeliveredConfirmationEmail = {
+type DeliveredConfirmationEmail = {
   id: string;
   url: URL;
 };
 
-// Inbucket ships with both the development and testing compose files. The env
-// var is only a local override; CI relies on the default.
-// biome-ignore lint/nursery/noUndeclaredEnvVars: Local override for the Playwright runner, not a Turbo task input.
-const inbucketUrl = process.env.E2E_INBUCKET_URL ?? 'http://localhost:9000';
+type InbucketMessageSummary = {
+  id: string;
+};
 
-const getMailboxUrl = (email: string) => `${inbucketUrl}/api/v1/mailbox/${encodeURIComponent(email.split('@')[0])}`;
+type InbucketMessage = {
+  body: {
+    html: string;
+  };
+};
 
-/**
- * Find the most recent email in the Inbucket mailbox that carries a
- * `/verify-email/<token>` link, skipping any message IDs already consumed.
- */
-const findConfirmationEmail = async (
-  request: APIRequestContext,
-  email: string,
-  excludedMessageIds: string[],
-): Promise<DeliveredConfirmationEmail | undefined> => {
+type FindConfirmationEmailOptions = {
+  request: APIRequestContext;
+  email: string;
+  excludedMessageIds?: string[];
+};
+
+// Inbucket is the mail server in both the development and testing compose files.
+const INBUCKET_URL = 'http://localhost:9000';
+
+const getMailboxUrl = (email: string) => `${INBUCKET_URL}/api/v1/mailbox/${encodeURIComponent(email.split('@')[0])}`;
+
+const findConfirmationEmail = async ({
+  request,
+  email,
+  excludedMessageIds = [],
+}: FindConfirmationEmailOptions): Promise<DeliveredConfirmationEmail | undefined> => {
   const mailboxUrl = getMailboxUrl(email);
 
   const listResponse = await request.get(mailboxUrl);
-  expect(listResponse.ok(), `Unable to read the Inbucket mailbox at ${inbucketUrl}`).toBe(true);
+  expect(listResponse.ok(), `Unable to read the Inbucket mailbox at ${INBUCKET_URL}`).toBe(true);
 
-  const messages: { id: string }[] = await listResponse.json();
+  const summaries: InbucketMessageSummary[] = await listResponse.json();
 
-  for (const message of messages) {
-    if (excludedMessageIds.includes(message.id)) {
-      continue;
-    }
+  const confirmations = await Promise.all(
+    summaries
+      .filter((summary) => !excludedMessageIds.includes(summary.id))
+      .map(async (summary) => {
+        const messageResponse = await request.get(`${mailboxUrl}/${encodeURIComponent(summary.id)}`);
+        expect(messageResponse.ok()).toBe(true);
 
-    const messageResponse = await request.get(`${mailboxUrl}/${encodeURIComponent(message.id)}`);
-    expect(messageResponse.ok()).toBe(true);
+        const message: InbucketMessage = await messageResponse.json();
+        const href = message.body.html.match(/href="([^"]+\/verify-email\/[^"]+)"/)?.[1];
 
-    const deliveredEmail: { body: { html: string } } = await messageResponse.json();
-    const href = deliveredEmail.body.html.match(/href="([^"]+\/verify-email\/[^"]+)"/)?.[1];
+        return href ? { id: summary.id, url: new URL(href.replaceAll('&amp;', '&')) } : undefined;
+      }),
+  );
 
-    if (href) {
-      return { id: message.id, url: new URL(href.replaceAll('&amp;', '&')) };
-    }
-  }
-
-  return undefined;
+  return confirmations.find((confirmation) => confirmation !== undefined);
 };
 
 /**
@@ -52,19 +60,19 @@ const findConfirmationEmail = async (
  * verification link. Pass previously returned IDs in `excludedMessageIds` to
  * wait for a *new* email rather than matching an earlier one again.
  */
-export const waitForConfirmationEmail = async (
-  request: APIRequestContext,
-  email: string,
-  excludedMessageIds: string[] = [],
-): Promise<DeliveredConfirmationEmail> => {
+export const waitForConfirmationEmail = async ({
+  request,
+  email,
+  excludedMessageIds = [],
+}: FindConfirmationEmailOptions): Promise<DeliveredConfirmationEmail> => {
   await expect
-    .poll(async () => (await findConfirmationEmail(request, email, excludedMessageIds)) !== undefined, {
+    .poll(async () => (await findConfirmationEmail({ request, email, excludedMessageIds })) !== undefined, {
       message: `Waiting for a delivered confirmation email for ${email}`,
       timeout: 30_000,
     })
     .toBe(true);
 
-  const confirmation = await findConfirmationEmail(request, email, excludedMessageIds);
+  const confirmation = await findConfirmationEmail({ request, email, excludedMessageIds });
 
   if (!confirmation) {
     throw new Error(`Confirmation email for ${email} disappeared between polling and reading it`);

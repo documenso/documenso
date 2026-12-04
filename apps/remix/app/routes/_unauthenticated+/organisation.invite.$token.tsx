@@ -64,12 +64,12 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
   const user = await findUserByProvidedEmail({ email: organisationMemberInvite.email });
 
-  const actionIsDecline = new URL(request.url).searchParams.get('action') === 'decline';
+  const isDeclineAction = new URL(request.url).searchParams.get('action') === 'decline';
 
   // Accepting needs a verified email, declining doesn't. Signed-out visitors go through sign in:
   // confirming the email from here would also confirm a password someone else may have set.
   // Unverified accounts cannot sign in, so a signed-in visitor is someone else; leave them on the invite.
-  if (user && !user.emailVerified && !actionIsDecline && !session.user) {
+  if (user && !user.emailVerified && !isDeclineAction && !session.user) {
     throw redirect(withReturnTo('/signin', formatOrganisationInvitePath(token)));
   }
 
@@ -171,7 +171,7 @@ const PendingInvitation = ({
   const { refreshSession } = useOptionalSession();
 
   const [searchParams] = useSearchParams();
-  const actionIsDecline = searchParams.get('action') === 'decline';
+  const isDeclineAction = searchParams.get('action') === 'decline';
 
   const [result, setResult] = useState<InvitationResult>('idle');
   const [acceptFailureReason, setAcceptFailureReason] = useState<AcceptFailureReason | null>(null);
@@ -248,7 +248,7 @@ const PendingInvitation = ({
 
   // Accepting requires an account (acceptance keys off the invited email).
   // Declining does not, so we only gate account creation on the accept flow.
-  if (!actionIsDecline && !userExists) {
+  if (!isDeclineAction && !userExists) {
     return (
       <div className="w-screen max-w-lg px-4">
         <div className="w-full">
@@ -328,7 +328,7 @@ const PendingInvitation = ({
             <Trans>Decline</Trans>
           </Button>
 
-          {!actionIsDecline && (
+          {!isDeclineAction && (
             <Button
               onClick={async () => acceptInvitation.mutateAsync({ token })}
               loading={acceptInvitation.isPending}
