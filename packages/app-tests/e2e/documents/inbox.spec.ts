@@ -53,7 +53,7 @@ const selectInboxStatus = async (page: Page, status: InboxStatus) => {
 // ─── Behaviour ───────────────────────────────────────────────────────────────
 
 test.describe('Inbox - Search & Status Filter', () => {
-  test('should show every non-draft document by default', async ({ page }) => {
+  test('should hide drafts and cancelled documents by default', async ({ page }) => {
     const { user: sender, team: senderTeam } = await seedUser();
     const { user: recipient } = await seedUser();
 
@@ -81,7 +81,7 @@ test.describe('Inbox - Search & Status Filter', () => {
 
     await expect(inboxRow(page, 'Inbox Pending Document')).toBeVisible();
     await expect(inboxRow(page, 'Inbox Completed Document')).toBeVisible();
-    await expect(inboxRow(page, 'Inbox Cancelled Document')).toBeVisible();
+    await expect(inboxRow(page, 'Inbox Cancelled Document')).not.toBeVisible();
     await expect(inboxRow(page, 'Inbox Draft Document')).not.toBeVisible();
 
     await selectInboxStatus(page, DocumentStatus.COMPLETED);
@@ -97,7 +97,7 @@ test.describe('Inbox - Search & Status Filter', () => {
     await expect(inboxRow(page, 'Inbox Pending Document')).not.toBeVisible();
     await expect(inboxRow(page, 'Inbox Completed Document')).not.toBeVisible();
 
-    // Clearing the filter returns to every non-draft document.
+    // Clearing the filter hides cancelled documents again.
     await page.getByTestId('documents-table-status-filter').click();
     await page.getByRole('option', { name: 'Clear' }).click();
     await page.waitForURL((url) => url.searchParams.get('status') === null);
@@ -105,7 +105,7 @@ test.describe('Inbox - Search & Status Filter', () => {
     await expect(page.getByTestId('documents-table-status-filter')).toHaveText('Status');
     await expect(inboxRow(page, 'Inbox Pending Document')).toBeVisible();
     await expect(inboxRow(page, 'Inbox Completed Document')).toBeVisible();
-    await expect(inboxRow(page, 'Inbox Cancelled Document')).toBeVisible();
+    await expect(inboxRow(page, 'Inbox Cancelled Document')).not.toBeVisible();
     await expect(inboxRow(page, 'Inbox Draft Document')).not.toBeVisible();
   });
 
@@ -222,12 +222,12 @@ test.describe('Inbox - Adversarial Access', () => {
     });
 
     // Draft, virtual and derived statuses are ignored, showing the unfiltered
-    // non-draft view. Kept to a handful of full page loads per test since each
-    // one is a fresh navigation.
+    // view, which hides drafts and cancelled documents. Kept to a handful of
+    // full page loads per test since each one is a fresh navigation.
     const expectUnfilteredView = async () => {
       await expect(page.getByTestId('documents-table-status-filter')).toHaveText('Status');
       await expect(inboxRow(page, 'Legit Pending Document')).toBeVisible();
-      await expect(inboxRow(page, 'Cancelled Document')).toBeVisible();
+      await expect(inboxRow(page, 'Cancelled Document')).not.toBeVisible();
       await expect(inboxRow(page, 'Unsent Draft Document')).not.toBeVisible();
     };
 
