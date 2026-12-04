@@ -5,15 +5,17 @@ import { msg } from '@lingui/core/macro';
 import { createElement } from 'react';
 
 import { getI18nInstance } from '../../client-only/providers/i18n-server';
-import { NEXT_PUBLIC_WEBAPP_URL } from '../../constants/app';
+import { formatPath, NEXT_PUBLIC_WEBAPP_URL } from '../../constants/app';
 import { DOCUMENSO_INTERNAL_EMAIL, USER_SIGNUP_VERIFICATION_TOKEN_IDENTIFIER } from '../../constants/email';
+import { isValidReturnTo, normalizeReturnTo, withReturnTo } from '../../utils/is-valid-return-to';
 import { renderEmailWithI18N } from '../../utils/render-email-with-i18n';
 
-export interface SendConfirmationEmailProps {
+export type SendConfirmationEmailProps = {
   userId: number;
-}
+  returnTo?: string;
+};
 
-export const sendConfirmationEmail = async ({ userId }: SendConfirmationEmailProps) => {
+export const sendConfirmationEmail = async ({ userId, returnTo }: SendConfirmationEmailProps) => {
   const user = await prisma.user.findFirstOrThrow({
     where: {
       id: userId,
@@ -38,7 +40,13 @@ export const sendConfirmationEmail = async ({ userId }: SendConfirmationEmailPro
   }
 
   const assetBaseUrl = NEXT_PUBLIC_WEBAPP_URL() || 'http://localhost:3000';
-  const confirmationLink = `${assetBaseUrl}/verify-email/${verificationToken.token}`;
+  const normalizedReturnTo = isValidReturnTo(returnTo) ? normalizeReturnTo(returnTo) : undefined;
+
+  // The embed sign-in popup hands its API completion URL to the sign-in form as `returnTo`.
+  // That is not a page, so it must not become the Continue link after verification.
+  const pageReturnTo = normalizedReturnTo?.startsWith(formatPath('/api/')) ? undefined : normalizedReturnTo;
+
+  const confirmationLink = withReturnTo(`${assetBaseUrl}/verify-email/${verificationToken.token}`, pageReturnTo);
 
   const confirmationTemplate = createElement(ConfirmEmailTemplate, {
     assetBaseUrl,

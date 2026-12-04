@@ -1,9 +1,12 @@
 import { Trans } from '@lingui/react/macro';
 import { Mails } from 'lucide-react';
+import { useSearchParams } from 'react-router';
 
 import { SendConfirmationEmailForm } from '~/components/forms/send-confirmation-email';
 
 export default function UnverifiedAccount() {
+  const [searchParams] = useSearchParams();
+
   return (
     <div className="w-screen max-w-lg px-4">
       <div className="flex items-start">
@@ -26,7 +29,7 @@ export default function UnverifiedAccount() {
             <Trans>If you don't find the confirmation link in your inbox, you can request a new one below.</Trans>
           </p>
 
-          <SendConfirmationEmailForm />
+          <SendConfirmationEmailForm returnTo={searchParams.get('returnTo') ?? undefined} />
         </div>
       </div>
     </div>

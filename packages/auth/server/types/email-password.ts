@@ -11,6 +11,7 @@ export const ZSignInSchema = z.object({
   backupCode: z.string().trim().optional(),
   csrfToken: z.string().trim(),
   captchaToken: z.string().trim().optional(),
+  returnTo: z.string().optional(),
 });
 
 export type TSignInSchema = z.infer<typeof ZSignInSchema>;
@@ -38,6 +39,7 @@ export const ZSignUpSchema = z.object({
   password: ZPasswordSchema,
   signature: z.string().nullish(),
   captchaToken: z.string().trim().optional(),
+  returnTo: z.string().optional(),
 });
 
 export type TSignUpSchema = z.infer<typeof ZSignUpSchema>;
@@ -57,12 +59,14 @@ export type TResetPasswordSchema = z.infer<typeof ZResetPasswordSchema>;
 
 export const ZVerifyEmailSchema = z.object({
   token: z.string().min(1),
+  returnTo: z.string().optional(),
 });
 
 export type TVerifyEmailSchema = z.infer<typeof ZVerifyEmailSchema>;
 
 export const ZResendVerifyEmailSchema = z.object({
   email: zEmail().min(1),
+  returnTo: z.string().optional(),
 });
 
 export type TResendVerifyEmailSchema = z.infer<typeof ZResendVerifyEmailSchema>;
