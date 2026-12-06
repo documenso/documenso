@@ -25,17 +25,23 @@ tsRestHonoApp
   .all('/zapier/subscribe', async (c) => subscribeHandler(c.req.raw))
   .all('/zapier/unsubscribe', async (c) => unsubscribeHandler(c.req.raw));
 
-tsRestHonoApp.mount('/', async (request) => {
-  return fetchRequestHandler({
-    request,
-    contract: ApiContractV1,
-    router: ApiContractV1Implementation,
-    options: {
-      errorHandler: (err) => {
-        if (err instanceof TsRestHttpError && err.statusCode === 500) {
-          console.error(err);
-        }
+// The contract paths include `/api/v1`, so the request must reach ts-rest unmodified.
+// Since hono 4.13.16, `mount()` strips the full routed prefix by default.
+tsRestHonoApp.mount(
+  '/',
+  async (request) => {
+    return fetchRequestHandler({
+      request,
+      contract: ApiContractV1,
+      router: ApiContractV1Implementation,
+      options: {
+        errorHandler: (err) => {
+          if (err instanceof TsRestHttpError && err.statusCode === 500) {
+            console.error(err);
+          }
+        },
       },
-    },
-  });
-});
+    });
+  },
+  { replaceRequest: false },
+);
