@@ -25,8 +25,8 @@ tsRestHonoApp
   .all('/zapier/subscribe', async (c) => subscribeHandler(c.req.raw))
   .all('/zapier/unsubscribe', async (c) => unsubscribeHandler(c.req.raw));
 
-// The contract paths include `/api/v1`, so the request must reach ts-rest unmodified.
-// Since hono 4.13.16, `mount()` strips the full routed prefix by default.
+// Contract paths include `/api/v1`, which `mount()` would strip. ts-rest also needs a real
+// `Request`, not @hono/node-server's lightweight one.
 tsRestHonoApp.mount(
   '/',
   async (request) => {
@@ -43,5 +43,5 @@ tsRestHonoApp.mount(
       },
     });
   },
-  { replaceRequest: false },
+  { replaceRequest: (request) => new Request(request.url, request) },
 );
