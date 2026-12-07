@@ -1,4 +1,5 @@
 import { prisma } from '@documenso/prisma';
+import { Prisma } from '@prisma/client';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 
 export interface CreateAdminUserOptions {
@@ -25,19 +26,34 @@ export const createAdminUser = async ({ name, email }: CreateAdminUserOptions) =
   if (userExists) {
     throw new AppError(AppErrorCode.ALREADY_EXISTS, {
       message: 'User with this email already exists',
+      statusCode: 400,
     });
   }
 
-  const user = await prisma.user.create({
-    data: {
-      name,
-      email: email.toLowerCase(),
-      password: null,
-      // Verifying the email here instead of the password reset flow to reduce the
-      // attack surface. This route is only called by admins.
-      emailVerified: new Date(),
-    },
-  });
+  const user = await prisma.user
+    .create({
+      data: {
+        name,
+        email: email.toLowerCase(),
+        password: null,
+        // Verifying the email here instead of the password reset flow to reduce the
+        // attack surface. This route is only called by admins.
+        emailVerified: new Date(),
+      },
+    })
+    .catch((err) => {
+      // The pre-check above is not atomic: a concurrent request can insert the
+      // same email between the check and the insert. The unique constraint is
+      // the source of truth, so surface its violation as the same error.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new AppError(AppErrorCode.ALREADY_EXISTS, {
+          message: 'User with this email already exists',
+          statusCode: 400,
+        });
+      }
+
+      throw err;
+    });
 
   return user;
 };
