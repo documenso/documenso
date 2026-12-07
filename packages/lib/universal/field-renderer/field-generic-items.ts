@@ -12,6 +12,8 @@ export const konvaTextFill = 'black';
 export const FIELD_SPINNER_NAME = 'loading-spinner-group';
 export const FIELD_GROUP_HIGHLIGHT_NAME = 'group-highlight';
 
+const FIELD_REQUIRED_MARKER_NAME = 'required-marker';
+
 const FIELD_GROUP_HIGHLIGHT_FADE_SECONDS = 0.3;
 const FIELD_GROUP_HIGHLIGHT_TWEEN_ATTR = 'groupHighlightTween';
 
@@ -155,6 +157,40 @@ export const syncFieldSpinner = (fieldGroup: Konva.Group, isSigning: boolean) =>
       fieldHeight: fieldRect ? fieldRect.height() : fieldGroup.height(),
     }),
   );
+};
+
+/**
+ * Shows or hides the red asterisk which marks a field the recipient must fill in.
+ */
+export const syncFieldRequiredMarker = (fieldGroup: Konva.Group, isRequired: boolean) => {
+  const existingMarker = fieldGroup.findOne(`.${FIELD_REQUIRED_MARKER_NAME}`);
+
+  if (!isRequired) {
+    existingMarker?.destroy();
+    return;
+  }
+
+  const fieldRect = fieldGroup.findOne('.field-rect');
+
+  if (existingMarker || !fieldRect) {
+    return;
+  }
+
+  // Konva measures text when the node is made. The font is not always loaded at that time, so a
+  // measured width can come from a fallback font and put the asterisk over the border.
+  const marker = new Konva.Text({
+    name: FIELD_REQUIRED_MARKER_NAME,
+    text: '*',
+    x: fieldRect.width() - 11,
+    y: 3,
+    fontSize: 14,
+    fontStyle: 'bold',
+    fontFamily: konvaTextFontFamily,
+    fill: '#dc2626',
+    listening: false,
+  });
+
+  fieldGroup.add(marker);
 };
 
 /**

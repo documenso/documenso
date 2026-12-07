@@ -305,6 +305,33 @@ export const hasKonvaFieldSpinner = async (page: Page, pageNumber: number, field
 };
 
 /**
+ * Whether a field on the signing page canvas currently shows the red asterisk which marks
+ * it as remaining.
+ */
+export const hasKonvaFieldRequiredMarker = async (
+  page: Page,
+  pageNumber: number,
+  fieldId: number,
+): Promise<boolean> => {
+  return await page.evaluate(
+    ({ pageNumber, fieldId }) => {
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+      const konva: typeof Konva = (window as unknown as { Konva: typeof Konva }).Konva;
+
+      const stage = konva.stages.find((stage) => stage.attrs.id === `page-${pageNumber}`);
+      const fieldGroup = stage?.findOne(`#${fieldId}`);
+
+      if (!fieldGroup || !(fieldGroup instanceof konva.Group)) {
+        return false;
+      }
+
+      return fieldGroup.findOne('.required-marker') !== undefined;
+    },
+    { pageNumber, fieldId },
+  );
+};
+
+/**
  * The on-screen box of a checkbox or radio option's input, relative to its page canvas.
  */
 export const getKonvaFieldOptionInputRect = async (

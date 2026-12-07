@@ -20,6 +20,7 @@ import {
   FIELD_SPINNER_NAME,
   type FieldGroupHighlightLevel,
   syncFieldGroupHighlight,
+  syncFieldRequiredMarker,
   syncFieldSpinner,
 } from '@documenso/lib/universal/field-renderer/field-generic-items';
 import { renderField } from '@documenso/lib/universal/field-renderer/render-field';
@@ -64,6 +65,7 @@ type GenericLocalField = TEnvelope['fields'][number] & {
  * What a field was last drawn from. The field is only redrawn when one of these changes.
  */
 type CachedRenderField = Pick<Field, 'inserted' | 'customText'> & {
+  isRemaining: boolean;
   isHighlightedAsPending: boolean;
 };
 
@@ -83,6 +85,7 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
     recipient,
     recipientFields,
     pendingRecipientSigningItems,
+    recipientFieldsRemaining,
     signingFieldIds,
     showPendingFieldTooltip,
     signField: signFieldInternal,
@@ -155,6 +158,11 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
   const pendingFieldIds = useMemo(
     () => new Set(pendingRecipientSigningItems.flatMap((item) => item.fields.map((field) => field.id))),
     [pendingRecipientSigningItems],
+  );
+
+  const remainingFieldIds = useMemo(
+    () => new Set(recipientFieldsRemaining.map((field) => field.id)),
+    [recipientFieldsRemaining],
   );
 
   const nextPendingSigningItem = pendingRecipientSigningItems[0];
@@ -304,6 +312,7 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
       fieldCanvasStyleCache,
     });
 
+    syncFieldRequiredMarker(fieldGroup, remainingFieldIds.has(fieldToRender.id));
     syncFieldSpinner(fieldGroup, signingFieldIds.has(fieldToRender.id));
     syncFieldGroupHighlight(fieldGroup, groupHighlightLevelsRef.current.get(fieldToRender.id) ?? null, {
       isAnimated: false,
@@ -539,6 +548,7 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
     for (const field of localPageFields) {
       const existingCachedField = cachedRenderFields.current.get(field.id);
       const isFieldCurrentlyRendered = pageLayer.current.findOne(`#${field.id}`);
+      const isRemaining = remainingFieldIds.has(field.id);
       const isHighlightedAsPending = isFieldHighlightedAsPending(field.id);
 
       if (
@@ -546,6 +556,7 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
         !existingCachedField ||
         existingCachedField.inserted !== field.inserted ||
         existingCachedField.customText !== field.customText ||
+        existingCachedField.isRemaining !== isRemaining ||
         existingCachedField.isHighlightedAsPending !== isHighlightedAsPending
       ) {
         renderFieldOnLayer(field, fieldCanvasStyleCache);
@@ -553,6 +564,7 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
         cachedRenderFields.current.set(field.id, {
           inserted: field.inserted,
           customText: field.customText,
+          isRemaining,
           isHighlightedAsPending,
         });
       }
@@ -701,7 +713,7 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
     renderFields();
 
     pageLayer.current.batchDraw();
-  }, [localPageFields, showPendingFieldTooltip, pendingFieldIds]);
+  }, [localPageFields, showPendingFieldTooltip, pendingFieldIds, remainingFieldIds]);
 
   /**
    * Spinners and highlights don't change the cached field data, so sync them directly
