@@ -164,7 +164,9 @@ export const emailPasswordRoute = new Hono<HonoAuthContext>()
         userId: user.id,
       });
 
+      // An earlier confirmation email may not link back to `returnTo`, so send one that does.
       if (
+        returnTo ||
         !mostRecentToken ||
         mostRecentToken.expires.valueOf() <= Date.now() ||
         DateTime.fromJSDate(mostRecentToken.createdAt).diffNow('minutes').minutes > -5

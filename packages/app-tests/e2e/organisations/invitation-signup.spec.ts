@@ -105,6 +105,25 @@ test.describe('Organisation invitation onboarding', () => {
     const { invitation } = await seedInvitation(user.email);
     const returnTo = `/organisation/invite/${invitation.token}`;
 
+    // A confirmation link from ten minutes ago: still valid, but it doesn't carry the invitation.
+    const earlierResponse = await page.request.post('/api/auth/email-password/resend-verify-email', {
+      headers: WEBAPP_ORIGIN_HEADERS,
+      data: { email: user.email },
+    });
+    expect(earlierResponse.ok()).toBe(true);
+
+    const earlierConfirmation = await waitForConfirmationEmail({ request: page.request, email: user.email });
+
+    await prisma.verificationToken.updateMany({
+      where: {
+        userId: user.id,
+        identifier: USER_SIGNUP_VERIFICATION_TOKEN_IDENTIFIER,
+      },
+      data: {
+        createdAt: new Date(Date.now() - 10 * 60 * 1000),
+      },
+    });
+
     // A signed-out invitee with an unverified account is sent to sign in, not straight to email confirmation.
     await page.goto(returnTo);
     await expect(page).toHaveURL((url) => url.pathname === '/signin' && url.searchParams.get('returnTo') === returnTo);
@@ -116,16 +135,19 @@ test.describe('Organisation invitation onboarding', () => {
       (url) => url.pathname === '/unverified-account' && url.searchParams.get('returnTo') === returnTo,
     );
 
-    // A first sign-in with no outstanding token sends a confirmation email carrying the invitation.
-    const initialConfirmation = await waitForConfirmationEmail({ request: page.request, email: user.email });
-    expect(initialConfirmation.url.searchParams.get('returnTo')).toBe(returnTo);
+    const signInConfirmation = await waitForConfirmationEmail({
+      request: page.request,
+      email: user.email,
+      excludedMessageIds: [earlierConfirmation.id],
+    });
+    expect(signInConfirmation.url.searchParams.get('returnTo')).toBe(returnTo);
 
     await page.getByLabel('Email address', { exact: true }).fill(user.email);
     await page.getByRole('button', { name: 'Send confirmation email', exact: true }).click();
     const resentConfirmation = await waitForConfirmationEmail({
       request: page.request,
       email: user.email,
-      excludedMessageIds: [initialConfirmation.id],
+      excludedMessageIds: [earlierConfirmation.id, signInConfirmation.id],
     });
     expect(resentConfirmation.url.searchParams.get('returnTo')).toBe(returnTo);
 
@@ -147,7 +169,7 @@ test.describe('Organisation invitation onboarding', () => {
     const replacement = await waitForConfirmationEmail({
       request: page.request,
       email: user.email,
-      excludedMessageIds: [initialConfirmation.id, resentConfirmation.id],
+      excludedMessageIds: [earlierConfirmation.id, signInConfirmation.id, resentConfirmation.id],
     });
     expect(replacement.url.searchParams.get('returnTo')).toBe(returnTo);
   });
