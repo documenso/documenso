@@ -1,22 +1,16 @@
 version: 2
-
 updates:
-  - package-ecosystem: 'github-actions'
-    directory: '/'
+  - package-ecosystem: docker
+    directory: /compose/documenso
+  - package-ecosystem: docker
+    directory: /compose/postgres
     schedule:
-      interval: 'weekly'
-    target-branch: 'main'
-    labels:
-      - 'ci dependencies'
-      - 'ci'
-    open-pull-requests-limit: 0
-
-  - package-ecosystem: 'npm'
-    directory: '/apps/web'
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
     schedule:
-      interval: 'weekly'
-    target-branch: 'main'
-    labels:
-      - 'npm dependencies'
-      - 'frontend'
-    open-pull-requests-limit: 0
+      interval: weekly
+  - package-ecosystem: terraform
+    directory: /terraform/base/aws
+    schedule:
+      interval: weekly

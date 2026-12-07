@@ -1,0 +1,127 @@
+name: Terraform Deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+        default: "main"
+      working-directory:
+        required: true
+        type: string
+        default: "terraform/base/aws"
+      apply-enabled:
+        required: false
+        type: string
+        default: "false"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        type: string
+        default: "main"
+      working-directory:
+        description: "Terraform working directory"
+        required: true
+        type: choice
+        options:
+          - terraform/base/aws
+      apply-enabled:
+        description: "Run terraform apply?"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "true"
+          - "false"
+
+permissions:
+  contents: read
+
+jobs:
+  terraform-deploy:
+    name: Terraform Init → Plan → Apply
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'main' }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory || 'terraform/base/aws' }}
+
+    env:
+      TF_VAR_documenso_nextauth_secret: ${{ secrets.DOCUMENSO_NEXTAUTH_SECRET }}
+      TF_VAR_documenso_encryption_key: ${{ secrets.DOCUMENSO_ENCRYPTION_KEY }}
+      TF_VAR_documenso_encryption_secondary_key: ${{ secrets.DOCUMENSO_ENCRYPTION_SECONDARY_KEY }}
+      TF_VAR_documenso_database_url: ${{ secrets.DOCUMENSO_DATABASE_URL }}
+      TF_VAR_documenso_direct_database_url: ${{ secrets.DOCUMENSO_DIRECT_DATABASE_URL }}
+      TF_VAR_documenso_postgres_password: ${{ secrets.DOCUMENSO_POSTGRES_PASSWORD }}
+      TF_VAR_documenso_smtp_username: ${{ secrets.DOCUMENSO_SMTP_USERNAME }}
+      TF_VAR_documenso_smtp_password: ${{ secrets.DOCUMENSO_SMTP_PASSWORD }}
+      TF_VAR_documenso_signing_passphrase: ${{ secrets.DOCUMENSO_SIGNING_PASSPHRASE }}
+      TF_VAR_documenso_signing_certificate: ${{ secrets.DOCUMENSO_SIGNING_CERTIFICATE }}
+      TF_VAR_documenso_oidc_client_secret: ${{ secrets.DOCUMENSO_OIDC_CLIENT_SECRET }}
+
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ vars.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: v0.50.3
+
+      - name: Terraform Init
+        run: terraform init
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive
+
+      - name: Run TFLint
+        run: tflint --init && tflint
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Require Documenso runtime settings
+        run: |
+          set -euo pipefail
+          missing=0
+          require() {
+            if [ -z "$2" ]; then
+              echo "$1 is empty." >&2
+              missing=1
+            fi
+          }
+          require DOCUMENSO_NEXTAUTH_SECRET "$TF_VAR_documenso_nextauth_secret"
+          require DOCUMENSO_ENCRYPTION_KEY "$TF_VAR_documenso_encryption_key"
+          require DOCUMENSO_ENCRYPTION_SECONDARY_KEY "$TF_VAR_documenso_encryption_secondary_key"
+          require DOCUMENSO_DATABASE_URL "$TF_VAR_documenso_database_url"
+          require DOCUMENSO_DIRECT_DATABASE_URL "$TF_VAR_documenso_direct_database_url"
+          require DOCUMENSO_POSTGRES_PASSWORD "$TF_VAR_documenso_postgres_password"
+          require DOCUMENSO_SMTP_USERNAME "$TF_VAR_documenso_smtp_username"
+          require DOCUMENSO_SMTP_PASSWORD "$TF_VAR_documenso_smtp_password"
+          require DOCUMENSO_OIDC_CLIENT_SECRET "$TF_VAR_documenso_oidc_client_secret"
+          if [ "$missing" -ne 0 ]; then
+            echo "Refusing to plan until the GitHub environment main has these settings." >&2
+            exit 1
+          fi
+
+      - name: Terraform Plan
+        run: terraform plan -out=tfplan -var-file="terraform.tfvars"
+
+      - name: Terraform Apply
+        if: ${{ inputs['apply-enabled'] == 'true' }}
+        run: terraform apply -auto-approve tfplan

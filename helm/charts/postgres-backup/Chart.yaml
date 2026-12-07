@@ -1,0 +1,6 @@
+apiVersion: v2
+name: postgres-backup
+description: Scheduled PostgreSQL dumps for Documenso
+type: application
+version: 0.1.0
+appVersion: "17"

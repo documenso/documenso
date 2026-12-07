@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+
+
+### View backups.
+###
+### Usage:
+###     $ docker compose -f <environment>.yml (exec |run --rm) postgres backups
+
+
+set -o errexit
+set -o pipefail
+set -o nounset
+
+
+working_dir="$(dirname ${0})"
+source "${working_dir}/constants.sh"
+source "${working_dir}/messages.sh"
+
+
+message_welcome "These are the backups you have got:"
+
+if [[ -n "${DOCUMENSO_AWS_STORAGE_BUCKET_NAME:-}" ]]; then
+    message_info "S3 Backups:"
+    aws s3 ls "s3://${DOCUMENSO_AWS_STORAGE_BUCKET_NAME}/${BACKUP_DIR_PATH}/" --human-readable
+else
+    message_info "Local Backups:"
+    ls -lht "${BACKUP_DIR_PATH}"
+fi

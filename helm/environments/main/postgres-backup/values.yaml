@@ -1,0 +1,17 @@
+placement:
+  enabled: true
+  workerGroup: documenso
+
+backup:
+  suspend: true
+  image:
+    repository: "782595374266.dkr.ecr.eu-west-1.amazonaws.com/augend-base-documenso/postgres"
+    digest: ""
+  env:
+    POSTGRES_HOST: documenso-postgres
+    POSTGRES_PORT: "5432"
+    POSTGRES_DB: documenso
+    POSTGRES_USER: documenso
+    BACKUP_DIR_PATH: documenso/main/backups
+    BACKUP_FILE_PREFIX: documenso_main_backup
+    DOCUMENSO_AWS_STORAGE_BUCKET_NAME: augend-ireland-documenso

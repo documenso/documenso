@@ -1,0 +1,66 @@
+replicaCount: 1
+
+image:
+  repository: 782595374266.dkr.ecr.eu-west-1.amazonaws.com/augend-base-documenso/documenso
+  tag: documenso
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# Node placement: label worker-group=<workerGroup>, taint worker-group=<workerGroup>:NoSchedule.
+workerGroup: documenso
+nodeSelector: {}
+tolerations: []
+
+serviceAccount:
+  create: true
+  name: ""
+
+service:
+  type: ClusterIP
+  port: 3000
+
+ingress:
+  className: traefik-platform
+  host: documenso.augend.io
+  path: /
+
+config:
+  NEXT_PUBLIC_WEBAPP_URL: https://documenso.augend.io
+  NEXT_PRIVATE_INTERNAL_WEBAPP_URL: http://127.0.0.1:3000
+  NEXT_PRIVATE_SMTP_TRANSPORT: smtp-auth
+  NEXT_PRIVATE_SMTP_HOST: ""
+  NEXT_PRIVATE_SMTP_PORT: "587"
+  NEXT_PRIVATE_SMTP_FROM_NAME: Documenso
+  NEXT_PRIVATE_SMTP_FROM_ADDRESS: noreply@documenso.augend.io
+  NEXT_PUBLIC_UPLOAD_TRANSPORT: database
+  NEXT_PRIVATE_SIGNING_TRANSPORT: local
+  NEXT_PRIVATE_OIDC_WELL_KNOWN: https://auth-platform.augend.io/realms/augend-platform/.well-known/openid-configuration
+  NEXT_PRIVATE_OIDC_CLIENT_ID: documenso
+  NEXT_PRIVATE_OIDC_PROVIDER_LABEL: Augend
+  NEXT_PUBLIC_DISABLE_EMAIL_PASSWORD_SIGNIN: "true"
+  NEXT_PUBLIC_DISABLE_EMAIL_PASSWORD_SIGNUP: "true"
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 1Gi
+
+externalSecret:
+  secretStoreName: aws-secretsmanager-eu-west-1
+  refreshInterval: 1h
+  # JSON secret written by this repo from the GitHub environment.
+  remoteKey: /augend-k3s-base/documenso/app
+  keys:
+    - NEXTAUTH_SECRET
+    - NEXT_PRIVATE_ENCRYPTION_KEY
+    - NEXT_PRIVATE_ENCRYPTION_SECONDARY_KEY
+    - NEXT_PRIVATE_DATABASE_URL
+    - NEXT_PRIVATE_DIRECT_DATABASE_URL
+    - NEXT_PRIVATE_SMTP_USERNAME
+    - NEXT_PRIVATE_SMTP_PASSWORD
+    - NEXT_PRIVATE_SIGNING_PASSPHRASE
+    - NEXT_PRIVATE_SIGNING_LOCAL_FILE_CONTENTS
+    - NEXT_PRIVATE_OIDC_CLIENT_SECRET

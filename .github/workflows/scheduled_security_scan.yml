@@ -1,0 +1,55 @@
+name: Scheduled Security Scan
+
+on:
+  schedule:
+    - cron: '0 2 * * *'   # 02:00 UTC daily
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environment to scan"
+        required: true
+        type: choice
+        options:
+          - main
+        default: main
+      update_repo_reports:
+        description: "Commit reports back to the repo"
+        required: false
+        type: boolean
+        default: true
+      reports_branch:
+        description: "Branch to commit reports to"
+        required: false
+        type: string
+        default: main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scheduled-security-scan-${{ inputs.environment || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  scan_documenso:
+    uses: ./.github/workflows/scan_image.yml
+    with:
+      service: documenso
+      environment: ${{ inputs.environment || 'main' }}
+    secrets: inherit
+
+  scan_postgres:
+    uses: ./.github/workflows/scan_image.yml
+    with:
+      service: postgres
+      environment: ${{ inputs.environment || 'main' }}
+    secrets: inherit
+
+  commit_reports:
+    needs: [scan_documenso, scan_postgres]
+    if: always() && (github.event_name == 'schedule' || inputs.update_repo_reports)
+    uses: ./.github/workflows/commit_reports.yml
+    with:
+      environment: ${{ inputs.environment || 'main' }}
+      reports_branch: ${{ inputs.reports_branch || 'main' }}
+    secrets: inherit

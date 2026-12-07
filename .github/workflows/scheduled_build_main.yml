@@ -1,0 +1,19 @@
+name: Scheduled build main
+
+on:
+  schedule:
+    - cron: '0 5 * * 1'   # 05:00 UTC Monday
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start build_all on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run build_all.yml --ref main

@@ -1,21 +1,14 @@
-'apps: web':
-  - apps/remix/**
+docs:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/*.md'
 
-'type: documentation':
-  - apps/docs/**
-
-'version bump 👀':
-  - '**/package.json'
-  - '**/package-lock.json'
-
-'🚨 migrations 🚨':
-  - packages/prisma/migrations/**/migration.sql
-
-'🚨 e2e changes 🚨':
-  - packages/app-tests/e2e/**
-
-'🚨 .env changes 🚨':
-  - .env.example
-
-'pkg: ee changes':
-  - packages/ee/**
+chore:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '.github/**'
+          - 'compose/**'
+          - 'helm/**'
+          - 'terraform/**'
+          - 'trivy-license.yaml'
+          - '.gitignore'

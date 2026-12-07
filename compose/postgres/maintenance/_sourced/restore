@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+
+### Restore database from a backup.
+###
+### Parameters:
+###     <1> filename of an existing backup.
+###
+### Usage:
+###     $ docker compose -f <environment>.yml (exec |run --rm) postgres restore <1>
+
+
+set -o errexit
+set -o pipefail
+set -o nounset
+
+
+working_dir="$(dirname ${0})"
+source "${working_dir}/constants.sh"
+source "${working_dir}/messages.sh"
+
+
+if [[ -z ${1+x} ]]; then
+    message_error "Backup filename is not specified yet it is a required parameter. Make sure you provide one and try again."
+    exit 1
+fi
+
+backup_filename="${1}"
+
+message_welcome "Restoring the '${POSTGRES_DB}' database from the '${backup_filename}' backup..."
+
+if [[ "${POSTGRES_USER}" == "postgres" ]]; then
+    message_error "Restoring as 'postgres' user is not supported. Assign 'POSTGRES_USER' env with another one and try again."
+    exit 1
+fi
+
+export PGHOST="${POSTGRES_HOST}"
+export PGPORT="${POSTGRES_PORT}"
+export PGUSER="${POSTGRES_USER}"
+export PGPASSWORD="${POSTGRES_PASSWORD}"
+export PGDATABASE="${POSTGRES_DB}"
+
+S3_BUCKET="${DOCUMENSO_AWS_STORAGE_BUCKET_NAME:-}"
+
+# Download backup from S3 or use local file
+if [[ -n "${S3_BUCKET}" ]]; then
+    s3_backup_path="s3://${S3_BUCKET}/${BACKUP_DIR_PATH#/}/${backup_filename}"
+    local_backup_path="/tmp/${backup_filename}"
+
+    message_info "Downloading backup from S3: ${s3_backup_path}"
+    echo "DEBUG: s3_backup_path=${s3_backup_path}"
+    aws s3 ls "${s3_backup_path}"
+
+    # Check if backup exists in S3
+    if ! aws s3 ls "${s3_backup_path}" > /dev/null 2>&1; then
+        message_error "No backup with the specified filename found in S3. Check out the 'backups' maintenance script output to see available backups and try again."
+        exit 1
+    fi
+
+    # Download from S3
+    aws s3 cp "${s3_backup_path}" "${local_backup_path}"
+    backup_file_path="${local_backup_path}"
+else
+    # Use local backup file
+    backup_file_path="${BACKUP_DIR_PATH}/${backup_filename}"
+    if [[ ! -f "${backup_file_path}" ]]; then
+        message_error "No backup with the specified filename found. Check out the 'backups' maintenance script output to see if there is one and try again."
+        exit 1
+    fi
+fi
+
+message_info "Dropping the database..."
+dropdb "${PGDATABASE}"
+
+message_info "Creating a new database..."
+createdb --owner="${POSTGRES_USER}"
+
+message_info "Applying the backup to the new database..."
+gunzip -c "${backup_file_path}" | psql "${POSTGRES_DB}"
+
+# Clean up downloaded S3 file
+if [[ -n "${DOCUMENSO_AWS_STORAGE_BUCKET_NAME:-}" ]]; then
+    message_info "Cleaning up temporary backup file..."
+    rm "${local_backup_path}"
+fi
+
+message_success "The '${POSTGRES_DB}' database has been restored from the '${backup_filename}' backup."

@@ -1,0 +1,195 @@
+name: Build, Scan, and Push Postgres to ECR
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      type:
+        required: true
+        type: string
+      action:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  ECR_REGISTRY: 782595374266.dkr.ecr.eu-west-1.amazonaws.com
+  ECR_REPOSITORY: augend-base-documenso/postgres
+  S3_REPORT_PREFIX: s3://augend-ireland-trivy-reports/augend-base-documenso
+
+jobs:
+  build-scan-push:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Lint Dockerfile with Hadolint
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: ./compose/postgres/Dockerfile
+          ignore: DL3008,DL3018,DL3047,DL3013,DL3003,DL4006,SC2046,SC1091,DL3007
+
+      - name: Set up QEMU (for multi-platform builds)
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ vars.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.ECR_REGISTRY }}
+          username: ${{ vars.AWS_ACCESS_KEY_ID }}
+          password: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+
+      - name: Build Postgres image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./compose/postgres
+          file: ./compose/postgres/Dockerfile
+          push: false
+          load: true
+          platforms: linux/arm64
+          tags: augend/postgres:base
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=postgres
+          cache-to: ${{ github.ref_name == 'main' && 'type=gha,scope=postgres,mode=min,ignore-error=true' || '' }}
+
+      - name: Scan Postgres image for vulnerabilities (Trivy)
+        id: trivy-scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: augend/postgres:base
+          format: "table"
+          output: trivy-cde-postgres.txt
+          exit-code: "0"
+          severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+
+      - name: Print Trivy CDE report
+        if: always()
+        run: |
+          echo "===== Trivy CDE Report for postgres ====="
+          cat trivy-cde-postgres.txt
+
+      - name: Scan image for licenses with Trivy
+        if: steps.trivy-scan.conclusion == 'success'
+        id: trivy-license-scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: augend/postgres:base
+          trivy-config: trivy-license.yaml
+          output: trivy-license-postgres.txt
+          exit-code: "1"
+
+      - name: Print Trivy license report
+        if: failure() && steps.trivy-license-scan.outcome != 'skipped'
+        run: |
+          echo "===== Trivy License Report for postgres ====="
+          cat trivy-license-postgres.txt
+
+      - name: Generate SBOM (CycloneDX) with Trivy
+        id: trivy-sbom
+        if: inputs.action == 'push' && steps.trivy-license-scan.conclusion == 'success'
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: augend/postgres:base
+          format: "cyclonedx"
+          output: sbom-postgres.cyclonedx.json
+          ignore-unfixed: true
+
+      - name: Set S3 run folder
+        if: always() && inputs.action == 'push'
+        run: echo "S3_RUN_FOLDER=$(date -u +%Y-%m-%d)-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ID}-${{ inputs.type }}" >> "$GITHUB_ENV"
+
+      - name: Upload Trivy CDE report to S3
+        if: always() && inputs.action == 'push'
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          aws s3 cp trivy-cde-postgres.txt \
+            "${{ env.S3_REPORT_PREFIX }}/main/postgres/${{ env.S3_RUN_FOLDER }}/trivy-cde-postgres-${SHORT_SHA}.txt"
+
+      - name: Upload Trivy license report to S3
+        if: inputs.action == 'push' && steps.trivy-license-scan.conclusion == 'success'
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          aws s3 cp trivy-license-postgres.txt \
+            "${{ env.S3_REPORT_PREFIX }}/main/postgres/${{ env.S3_RUN_FOLDER }}/trivy-license-postgres-${SHORT_SHA}.txt"
+
+      - name: Upload SBOM to S3
+        if: inputs.action == 'push' && steps.trivy-sbom.conclusion == 'success'
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          DOCKERFILE="compose/postgres/Dockerfile"
+          RUNTIME_FROM="$(
+            awk '
+              toupper($1) == "FROM" {
+                image = $2
+                as_name = ""
+                if (image ~ /^--/) {
+                  image = $3
+                  if (toupper($4) == "AS") {
+                    as_name = $5
+                  }
+                } else if (toupper($3) == "AS") {
+                  as_name = $4
+                }
+                if (image in stages) {
+                  image = stages[image]
+                }
+                if (as_name != "") {
+                  stages[as_name] = image
+                }
+                runtime = image
+              }
+              END { print runtime }
+            ' "$DOCKERFILE"
+          )"
+          if [ -z "${RUNTIME_FROM}" ]; then
+            echo "No runtime FROM in ${DOCKERFILE}" >&2
+            exit 1
+          fi
+          BUILD_CONTEXT="build-context-postgres-${SHORT_SHA}.txt"
+          {
+            echo "repository=${GITHUB_REPOSITORY}"
+            echo "commit=${GITHUB_SHA}"
+            echo "dockerfile=${DOCKERFILE}"
+            echo "from=${RUNTIME_FROM}"
+            echo "dependency="
+          } > "${BUILD_CONTEXT}"
+          aws s3 cp sbom-postgres.cyclonedx.json \
+            "${{ env.S3_REPORT_PREFIX }}/main/postgres/${{ env.S3_RUN_FOLDER }}/sbom-postgres-${SHORT_SHA}.cyclonedx.json"
+          aws s3 cp "${BUILD_CONTEXT}" \
+            "${{ env.S3_REPORT_PREFIX }}/main/postgres/${{ env.S3_RUN_FOLDER }}/${BUILD_CONTEXT}"
+
+      - name: Tag and push Postgres to ECR
+        if: inputs.action == 'push' && steps.trivy-license-scan.conclusion == 'success'
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA::7}"
+          VERSION_SUFFIX="${GITHUB_RUN_ID}-${SHORT_SHA}-main"
+          LOCAL_IMAGE="augend/postgres:base"
+          ECR_BASE="${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}"
+          ECR_IMAGE_MUTABLE="${ECR_BASE}:postgres"
+          ECR_IMAGE_VERSIONED="${ECR_BASE}:postgres-${VERSION_SUFFIX}"
+
+          docker tag "$LOCAL_IMAGE" "$ECR_IMAGE_MUTABLE"
+          docker push "$ECR_IMAGE_MUTABLE"
+
+          docker tag "$LOCAL_IMAGE" "$ECR_IMAGE_VERSIONED"
+          docker push "$ECR_IMAGE_VERSIONED"

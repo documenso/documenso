@@ -1,0 +1,361 @@
+name: Detect Changes - main
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'trivy_reports/**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: read
+  actions: write
+
+jobs:
+  ensure-labels:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    outputs:
+      pr_labels_json: ${{ steps.read-pr-labels.outputs.pr_labels_json || '[]' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Apply path-based labels
+        if: github.event_name == 'pull_request'
+        uses: actions/labeler@v7
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          configuration-path: .github/labeler.yml
+          sync-labels: false
+      - name: Read PR labels after labeler
+        id: read-pr-labels
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const prNum = context.payload.pull_request.number;
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prNum,
+            });
+            const labels = (pr.labels || []).map(l => l.name).filter(Boolean);
+            core.info(`ensure-labels resolved PR labels: ${labels.join(',') || '(none)'}`);
+            core.setOutput('pr_labels_json', JSON.stringify(labels));
+      - name: No-op on push
+        if: github.event_name == 'push'
+        run: echo "No labeling on push"
+
+  detect-changes:
+    needs: [ensure-labels]
+    runs-on: ubuntu-latest
+    outputs:
+      documenso_changed: ${{ steps.check.outputs.documenso_changed }}
+      postgres_changed: ${{ steps.check.outputs.postgres_changed }}
+      terraform_changed: ${{ steps.check.outputs.terraform_changed }}
+      workflows_changed: ${{ steps.check.outputs.workflows_changed }}
+      build_type: ${{ steps.check.outputs.build_type }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+
+      - name: Check changes in multiple folders
+        id: check
+        uses: actions/github-script@v9
+        env:
+          PR_LABELS_FROM_ENSURE: ${{ needs.ensure-labels.outputs.pr_labels_json }}
+        with:
+          script: |
+            const event = context.eventName;
+            let baseSha, headSha;
+
+            if (event === 'pull_request') {
+              baseSha = context.payload.pull_request.base.sha;
+              headSha = context.payload.pull_request.head.sha;
+            } else {
+              baseSha = context.payload.before;
+              headSha = context.sha;
+            }
+
+            const isInitialPush = !baseSha || /^0+$/.test(baseSha);
+
+            async function listAllFiles(ref) {
+              const tree = await github.rest.git.getTree({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                tree_sha: ref,
+                recursive: 'true'
+              });
+              return tree.data.tree
+                .filter(t => t.type === 'blob')
+                .map(t => t.path);
+            }
+
+            let files = [];
+            if (isInitialPush) {
+              core.info('Initial push detected; treating all files as changed.');
+              files = await listAllFiles(headSha);
+            } else {
+              try {
+                const diff = await github.rest.repos.compareCommits({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  base: baseSha,
+                  head: headSha,
+                });
+                files = diff.data.files.map(f => f.filename);
+              } catch (err) {
+                core.warning(`compareCommits failed (${err.status || 'no status'}). Falling back to full file list.`);
+                files = await listAllFiles(headSha);
+              }
+            }
+
+            async function getLatestPrLabels(prNum) {
+              const merged = new Set();
+              try {
+                const { data: pr } = await github.rest.pulls.get({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  pull_number: prNum,
+                });
+                for (const label of pr.labels || []) {
+                  if (label?.name) merged.add(label.name);
+                }
+              } catch (err) {
+                core.warning(`pulls.get label lookup failed: ${err.message}`);
+              }
+
+              try {
+                const { data: issueLabels } = await github.rest.issues.listLabelsOnIssue({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: prNum,
+                  per_page: 100,
+                });
+                for (const label of issueLabels || []) {
+                  if (label?.name) merged.add(label.name);
+                }
+              } catch (err) {
+                core.warning(`issues.listLabelsOnIssue lookup failed: ${err.message}`);
+              }
+
+              return [...merged];
+            }
+
+            let labelsFromEnsure = [];
+            try {
+              labelsFromEnsure = JSON.parse(process.env.PR_LABELS_FROM_ENSURE || '[]');
+              if (!Array.isArray(labelsFromEnsure)) labelsFromEnsure = [];
+            } catch (err) {
+              core.warning(`Failed to parse PR_LABELS_FROM_ENSURE: ${err.message}`);
+              labelsFromEnsure = [];
+            }
+
+            let labels = [];
+            if (event === 'pull_request') {
+              const prNum = context.payload.pull_request.number;
+              labels = [
+                ...(context.payload.pull_request.labels || []).map(l => l.name),
+                ...labelsFromEnsure
+              ]
+                .filter(Boolean);
+              labels = [...new Set(labels)];
+
+              core.info(`Initial PR labels before API retry: ${labels.join(',') || '(none)'}`);
+
+              const maxAttempts = 10;
+              const waitMs = 3000;
+              for (let attempt = 1; labels.length === 0 && attempt <= maxAttempts; attempt++) {
+                labels = await getLatestPrLabels(prNum);
+                core.info(`Label fetch attempt ${attempt}/${maxAttempts} for PR #${prNum}: found ${labels.length} label(s).`);
+                if (labels.length === 0 && attempt < maxAttempts) {
+                  core.info(`No PR labels found yet; waiting ${waitMs / 1000} seconds...`);
+                  await new Promise(resolve => setTimeout(resolve, waitMs));
+                }
+              }
+            } else if (event === 'push') {
+              try {
+                const branch = (context.ref || '').replace('refs/heads/', '');
+                const prsResp = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  commit_sha: context.sha
+                });
+                const prs = prsResp.data || [];
+                const sameBaseBranch = prs.filter(pr => pr.base?.ref === branch);
+                const chosenPr =
+                  sameBaseBranch.find(pr => pr.merged_at) ||
+                  sameBaseBranch[0] ||
+                  prs.find(pr => pr.merged_at) ||
+                  prs[0];
+                labels = (chosenPr?.labels || []).map(l => l.name);
+              } catch (err) {
+                core.warning(`PR label lookup failed for push: ${err.message}`);
+              }
+            }
+
+            const normalized = labels.map(l => String(l).toLowerCase());
+            const payloadPrLabels = (context.payload.pull_request?.labels || [])
+              .map(l => String(l.name).toLowerCase())
+              .filter(Boolean);
+            core.info(`Label debug => event=${event}; payload_pr_labels=${payloadPrLabels.join(',') || '(none)'}; resolved_labels=${normalized.join(',') || '(none)'}`);
+            const allowedLabels = ['security', 'enhancement', 'feature', 'bugfix', 'docs', 'refactor', 'chore'];
+            let buildType = 'Non-PR event';
+            if (normalized.includes('security')) {
+              buildType = 'security';
+            } else if (normalized.includes('enhancement')) {
+              buildType = 'enhancement';
+            } else if (normalized.includes('feature')) {
+              buildType = 'feature';
+            } else if (normalized.includes('bugfix')) {
+              buildType = 'bugfix';
+            } else if (normalized.includes('docs')) {
+              buildType = 'docs';
+            } else if (normalized.includes('refactor')) {
+              buildType = 'refactor';
+            } else if (normalized.includes('chore')) {
+              buildType = 'chore';
+            }
+
+            if (event === 'pull_request') {
+              if (labels.length === 0) {
+                core.setFailed('Pull request has no labels. Add one of: security, enhancement, feature, bugfix, docs, refactor, chore.');
+                return;
+              }
+              const hasAllowedLabel = allowedLabels.some(l => normalized.includes(l));
+              if (!hasAllowedLabel) {
+                core.setFailed('Pull request must have one of: security, enhancement, feature, bugfix, docs, refactor, chore.');
+                return;
+              }
+              core.info('PR labels: ' + normalized.join(','));
+            }
+
+            const has = p => files.some(f => f.startsWith(p));
+            const isFile = p => files.includes(p);
+            const documensoChanged =
+              has('compose/documenso/') ||
+              has('apps/') ||
+              has('packages/') ||
+              has('patches/') ||
+              isFile('package.json') ||
+              isFile('package-lock.json') ||
+              isFile('turbo.json') ||
+              isFile('lingui.config.ts') ||
+              isFile('trivy-license.yaml') ||
+              isFile('.github/workflows/build_documenso.yml') ||
+              isFile('.github/workflows/ci.yml') ||
+              isFile('.github/workflows/e2e-tests.yml') ||
+              has('.github/actions/');
+            const terraformChanged = has('terraform/') || has('.github/workflows/');
+            const postgresChanged =
+              has('compose/postgres/') ||
+              isFile('.github/workflows/build_postgres.yml');
+            core.setOutput('documenso_changed', documensoChanged);
+            core.setOutput('postgres_changed', postgresChanged);
+            core.setOutput('terraform_changed', terraformChanged);
+            core.setOutput('workflows_changed', has('.github/workflows/'));
+            core.setOutput('build_type', buildType);
+
+  call-e2e-tests:
+    needs: [detect-changes]
+    if: ${{ needs.detect-changes.outputs.documenso_changed == 'true' }}
+    uses: ./.github/workflows/e2e-tests.yml
+
+  call-ci:
+    needs: [detect-changes]
+    if: ${{ needs.detect-changes.outputs.documenso_changed == 'true' }}
+    uses: ./.github/workflows/ci.yml
+
+  call-build-documenso:
+    needs: [detect-changes, call-e2e-tests, call-ci, call-validate-actions]
+    if: >
+      !cancelled() &&
+      needs.detect-changes.result == 'success' &&
+      needs.detect-changes.outputs.documenso_changed == 'true' &&
+      needs.call-e2e-tests.result == 'success' &&
+      needs.call-ci.result == 'success' &&
+      (needs.call-validate-actions.result == 'success' || needs.call-validate-actions.result == 'skipped')
+    uses: ./.github/workflows/build_documenso.yml
+    with:
+      environment: main
+      type: ${{ needs.detect-changes.outputs.build_type }}
+      action: ${{ github.event_name }}
+    secrets: inherit
+
+  call-build-postgres:
+    needs: [detect-changes, call-validate-actions]
+    if: >
+      !cancelled() &&
+      needs.detect-changes.result == 'success' &&
+      needs.detect-changes.outputs.postgres_changed == 'true' &&
+      (needs.call-validate-actions.result == 'success' || needs.call-validate-actions.result == 'skipped')
+    uses: ./.github/workflows/build_postgres.yml
+    with:
+      environment: main
+      type: ${{ needs.detect-changes.outputs.build_type }}
+      action: ${{ github.event_name }}
+    secrets: inherit
+
+  call-build-terraform:
+    needs: [detect-changes, call-e2e-tests, call-ci, call-validate-actions]
+    if: >
+      !cancelled() &&
+      needs.detect-changes.result == 'success' &&
+      needs.detect-changes.outputs.terraform_changed == 'true' &&
+      (needs.call-e2e-tests.result == 'success' || needs.call-e2e-tests.result == 'skipped') &&
+      (needs.call-ci.result == 'success' || needs.call-ci.result == 'skipped') &&
+      (needs.call-validate-actions.result == 'success' || needs.call-validate-actions.result == 'skipped')
+    uses: ./.github/workflows/build_terraform.yml
+    with:
+      environment: main
+      working-directory: terraform/base/aws
+      apply-enabled: ${{ github.event_name == 'push' && 'true' || 'false' }}
+    secrets: inherit
+
+  call-promote-digests:
+    needs:
+      - detect-changes
+      - call-build-documenso
+      - call-build-postgres
+    if: >
+      always() &&
+      github.event_name == 'push' &&
+      (
+        needs.call-build-documenso.result == 'success' ||
+        needs.call-build-postgres.result == 'success'
+      )
+    uses: ./.github/workflows/promote_image_digests.yml
+    with:
+      environment: main
+      promote_documenso: ${{ needs.call-build-documenso.result == 'success' }}
+      promote_postgres: ${{ needs.call-build-postgres.result == 'success' }}
+    secrets: inherit
+
+  call-validate-actions:
+    needs: [detect-changes]
+    if: ${{ needs.detect-changes.outputs.workflows_changed == 'true' }}
+    uses: ./.github/workflows/validate_actions.yml
+
+  required-status-check:
+    name: Required status check
+    needs:
+      - detect-changes
+      - call-e2e-tests
+      - call-ci
+      - call-build-documenso
+      - call-build-postgres
+      - call-build-terraform
+      - call-promote-digests
+      - call-validate-actions
+    if: always()
+    uses: ./.github/workflows/required_status_check.yml
+    with:
+      needs_json: ${{ toJSON(needs) }}
+      required_jobs: '["detect-changes"]'
+      optional_jobs: '["call-e2e-tests","call-ci","call-build-documenso","call-build-postgres","call-build-terraform","call-promote-digests","call-validate-actions"]'

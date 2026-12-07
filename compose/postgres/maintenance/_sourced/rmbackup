@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+
+### Remove a database backup.
+###
+### Parameters:
+###     <1> filename of a backup to remove.
+###
+### Usage:
+###     $ docker-compose -f <environment>.yml (exec |run --rm) postgres rmbackup <1>
+
+set -o errexit
+set -o pipefail
+set -o nounset
+
+working_dir="$(dirname ${0})"
+source "${working_dir}/constants.sh"
+source "${working_dir}/messages.sh"
+
+if [[ -z ${1+x} ]]; then
+    message_error "Backup filename is not specified yet it is a required parameter. Make sure you provide one and try again."
+    exit 1
+fi
+
+backup_filename="${1}"
+
+# Remove backup from S3 or local filesystem
+if [[ -n "${DOCUMENSO_AWS_STORAGE_BUCKET_NAME:-}" ]]; then
+    s3_backup_path="s3://${DOCUMENSO_AWS_STORAGE_BUCKET_NAME}/${BACKUP_DIR_PATH}/${backup_filename}"
+
+    message_welcome "Removing the '${backup_filename}' backup file from S3..."
+
+    # Check if backup exists in S3
+    if ! aws s3 ls "${s3_backup_path}" > /dev/null 2>&1; then
+        message_error "No backup with the specified filename found in S3. Check out the 'backups' maintenance script output to see available backups and try again."
+        exit 1
+    fi
+
+    # Remove from S3
+    aws s3 rm "${s3_backup_path}"
+    message_success "The '${backup_filename}' database backup has been removed from S3."
+
+else
+    # Remove local backup file
+    backup_file_path="${BACKUP_DIR_PATH}/${backup_filename}"
+
+    message_welcome "Removing the '${backup_filename}' backup file..."
+
+    if [[ ! -f "${backup_file_path}" ]]; then
+        message_error "No backup with the specified filename found. Check out the 'backups' maintenance script output to see if there is one and try again."
+        exit 1
+    fi
+
+    rm "${backup_file_path}"
+    message_success "The '${backup_filename}' database backup has been removed."
+fi

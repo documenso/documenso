@@ -1,0 +1,12 @@
+# Dependabot reviewers (mirrors .github/dependabot.yml)
+
+# github-actions (package-ecosystem: github-actions, directory: /)
+/.github/workflows/** @AugendLimited/augend-approvers
+
+# docker (package-ecosystem: docker)
+/compose/documenso/Dockerfile @AugendLimited/augend-approvers
+/compose/documenso/Dockerfile.chromium @AugendLimited/augend-approvers
+/compose/postgres/Dockerfile @AugendLimited/augend-approvers
+
+# terraform (package-ecosystem: terraform, directory: /terraform/base/aws)
+/terraform/base/aws/** @AugendLimited/augend-approvers

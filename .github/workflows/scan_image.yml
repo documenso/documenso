@@ -1,0 +1,210 @@
+name: Scan ECR Image with Trivy
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        description: "Service name, e.g. documenso"
+        required: true
+        type: string
+      environment:
+        description: "Environment being scanned, e.g. main"
+        required: true
+        type: string
+      tag:
+        description: "ECR tag to scan. Defaults to the service name."
+        required: false
+        type: string
+        default: ""
+      repository:
+        description: "ECR repository path. Defaults to augend-base-documenso/<service>."
+        required: false
+        type: string
+        default: ""
+
+env:
+  ECR_REGISTRY: 782595374266.dkr.ecr.eu-west-1.amazonaws.com
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Resolve inputs
+        id: inputs
+        run: |
+          set -euo pipefail
+          tag='${{ inputs.tag }}'
+          if [ -z "$tag" ]; then tag='${{ inputs.service }}'; fi
+          repo='${{ inputs.repository }}'
+          if [ -z "$repo" ]; then repo="augend-base-documenso/${{ inputs.service }}"; fi
+          {
+            echo "tag=$tag"
+            echo "repository=$repo"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ vars.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.ECR_REGISTRY }}
+          username: ${{ vars.AWS_ACCESS_KEY_ID }}
+          password: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+
+      - name: Resolve digest from ECR
+        id: digest
+        continue-on-error: true
+        env:
+          REPO: ${{ steps.inputs.outputs.repository }}
+          TAG: ${{ steps.inputs.outputs.tag }}
+        run: |
+          set -euo pipefail
+          digest=$(aws ecr describe-images \
+            --repository-name "$REPO" \
+            --image-ids imageTag="$TAG" \
+            --query 'imageDetails[0].imageDigest' \
+            --output text 2>/dev/null || echo "")
+          if [ -z "$digest" ] || [ "$digest" = "None" ]; then
+            echo "::warning::No image found for ${REPO}:${TAG}"
+            echo "status=missing" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          short="${digest#sha256:}"
+          echo "status=ok" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "short_digest=${short:0:7}" >> "$GITHUB_OUTPUT"
+          echo "ref=${ECR_REGISTRY}/${REPO}@${digest}" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare report directory
+        run: mkdir -p _report
+
+      - name: Trivy CVE scan (table)
+        if: steps.digest.outputs.status == 'ok'
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.digest.outputs.ref }}
+          format: table
+          output: _report/trivy-cde.txt
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: Trivy CVE scan (json)
+        if: steps.digest.outputs.status == 'ok'
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.digest.outputs.ref }}
+          format: json
+          output: _report/trivy-cde.json
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: Trivy license scan
+        if: steps.digest.outputs.status == 'ok'
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.digest.outputs.ref }}
+          trivy-config: trivy-license.yaml
+          output: _report/trivy-license.txt
+          exit-code: '0'
+
+      - name: Trivy SBOM (CycloneDX)
+        if: steps.digest.outputs.status == 'ok'
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.digest.outputs.ref }}
+          format: cyclonedx
+          output: _report/sbom.cyclonedx.json
+          ignore-unfixed: true
+
+      - name: Print CVE report
+        if: always() && steps.digest.outputs.status == 'ok'
+        run: |
+          echo "===== Trivy CVE Report: ${{ inputs.service }} (${{ inputs.environment }}) ====="
+          cat _report/trivy-cde.txt 2>/dev/null || echo "No CVE report generated."
+
+      - name: Write metadata
+        if: always()
+        env:
+          SERVICE: ${{ inputs.service }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          REPO: ${{ steps.inputs.outputs.repository }}
+          TAG: ${{ steps.inputs.outputs.tag }}
+          DIGEST: ${{ steps.digest.outputs.digest }}
+          STATUS: ${{ steps.digest.outputs.status }}
+        run: |
+          set -euo pipefail
+          {
+            echo "service:     ${SERVICE}"
+            echo "environment: ${ENVIRONMENT}"
+            echo "repository:  ${REPO}"
+            echo "tag:         ${TAG}"
+            echo "digest:      ${DIGEST:-<none>}"
+            echo "status:      ${STATUS:-unknown}"
+            echo "scanned_at:  $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo "run_url:     ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } > _report/metadata.txt
+
+      - name: Upload scan artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-report-${{ inputs.service }}-${{ inputs.environment }}
+          path: _report/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Set S3 run folder
+        if: always() && steps.digest.outputs.status == 'ok'
+        run: echo "S3_RUN_FOLDER=$(date -u +%Y-%m-%d)-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ID}-Routine-scan" >> "$GITHUB_ENV"
+
+      - name: Upload Trivy CDE report to S3
+        if: always() && steps.digest.outputs.status == 'ok'
+        run: |
+          set -euo pipefail
+          if [ ! -f _report/trivy-cde.txt ]; then
+            echo "No Trivy CDE report to upload."
+            exit 0
+          fi
+          SHORT_DIGEST="${{ steps.digest.outputs.short_digest }}"
+          aws s3 cp _report/trivy-cde.txt \
+            "s3://augend-ireland-trivy-reports/augend-base-documenso/${{ inputs.environment }}/${{ inputs.service }}/${{ env.S3_RUN_FOLDER }}/trivy-cde-${{ inputs.service }}-${SHORT_DIGEST}.txt"
+
+      - name: Upload Trivy License report to S3
+        if: always() && steps.digest.outputs.status == 'ok'
+        run: |
+          set -euo pipefail
+          if [ ! -f _report/trivy-license.txt ]; then
+            echo "No Trivy license report to upload."
+            exit 0
+          fi
+          SHORT_DIGEST="${{ steps.digest.outputs.short_digest }}"
+          aws s3 cp _report/trivy-license.txt \
+            "s3://augend-ireland-trivy-reports/augend-base-documenso/${{ inputs.environment }}/${{ inputs.service }}/${{ env.S3_RUN_FOLDER }}/trivy-license-${{ inputs.service }}-${SHORT_DIGEST}.txt"
+
+      - name: Upload SBOM to S3
+        if: always() && steps.digest.outputs.status == 'ok'
+        run: |
+          set -euo pipefail
+          if [ ! -f _report/sbom.cyclonedx.json ]; then
+            echo "No SBOM to upload."
+            exit 0
+          fi
+          SHORT_DIGEST="${{ steps.digest.outputs.short_digest }}"
+          aws s3 cp _report/sbom.cyclonedx.json \
+            "s3://augend-ireland-trivy-reports/augend-base-documenso/${{ inputs.environment }}/${{ inputs.service }}/${{ env.S3_RUN_FOLDER }}/sbom-${{ inputs.service }}-${SHORT_DIGEST}.cyclonedx.json"

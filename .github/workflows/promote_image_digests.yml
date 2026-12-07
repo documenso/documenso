@@ -1,0 +1,234 @@
+name: Promote image digests
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+      promote_documenso:
+        required: false
+        type: boolean
+        default: false
+      promote_postgres:
+        required: false
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        type: choice
+        options:
+          - main
+        default: "main"
+      promote_documenso:
+        description: "Promote documenso"
+        required: true
+        type: boolean
+        default: true
+      promote_postgres:
+        description: "Promote postgres"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  promote-digests:
+    name: Update Helm digest from ECR
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      ENV_SLUG: ${{ inputs.environment }}
+      ECR_REPOSITORY_PREFIX: augend-base-documenso
+      PROMOTION_BUCKET: augend-ireland-documenso
+
+    steps:
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.PROMOTION_APP_ID }}
+          private-key: ${{ secrets.PROMOTION_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          ref: ${{ inputs.environment }}
+          fetch-depth: 0
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ vars.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Promote image digest into Helm values
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p .ci
+          PROMOTION_LOG=".ci/promotion-images.jsonl"
+          : > "${PROMOTION_LOG}"
+
+          promote_service() {
+            local service="$1"
+            local repo_name="${ECR_REPOSITORY_PREFIX}/${service}"
+            local image_tag="${service}"
+            local values_file="${2:-helm/environments/${ENV_SLUG}/${service}/values.yaml}"
+
+            if [ ! -f "${values_file}" ]; then
+              echo "Skipping missing values file: ${values_file}"
+              return 0
+            fi
+
+            digest=$(aws ecr describe-images \
+              --repository-name "${repo_name}" \
+              --image-ids imageTag="${image_tag}" \
+              --query 'imageDetails[0].imageDigest' \
+              --output text)
+
+            if [ -z "${digest}" ] || [ "${digest}" = "None" ]; then
+              echo "No digest found for ${repo_name}:${image_tag}"
+              return 1
+            fi
+
+            case "${digest}" in
+              sha256:[0-9a-f]*) ;;
+              *)
+                echo "Unexpected digest for ${repo_name}:${image_tag}: ${digest}" >&2
+                return 1
+                ;;
+            esac
+
+            sed -i -E "s|^([[:space:]]*digest:).*|\1 \"${digest}\"|" "${values_file}"
+            echo "Updated ${values_file} -> ${digest}"
+            printf '{"target_dir":"%s","image_tag":"%s","repository":"%s","digest":"%s","values_file":"%s"}\n' \
+              "${service}" "${image_tag}" "${repo_name}" "${digest}" "${values_file}" >> "${PROMOTION_LOG}"
+          }
+
+          if [ "${{ inputs.promote_documenso }}" = "true" ]; then
+            promote_service "documenso"
+          fi
+
+          if [ "${{ inputs.promote_postgres }}" = "true" ]; then
+            promote_service "postgres"
+            promote_service "postgres" "helm/environments/${ENV_SLUG}/postgres-backup/values.yaml"
+          fi
+
+      - name: Set Git identity for commit
+        run: |
+          git config user.email "${{ vars.PROMOTION_APP_ID }}+augend-promotion[bot]@users.noreply.github.com"
+          git config user.name "augend-promotion[bot]"
+
+      - name: Commit digest updates
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROMOTION_LOG=".ci/promotion-images.jsonl"
+
+          for i in 1 2 3 4 5; do
+            git fetch origin "${ENV_SLUG}"
+            git reset --hard "origin/${ENV_SLUG}"
+
+            while IFS= read -r entry; do
+              [ -z "${entry}" ] && continue
+              values_file=$(jq -r '.values_file' <<< "${entry}")
+              digest=$(jq -r '.digest' <<< "${entry}")
+              case "${digest}" in
+                sha256:[0-9a-f]*) ;;
+                *)
+                  echo "Unexpected digest in promotion log: ${digest}" >&2
+                  exit 1
+                  ;;
+              esac
+              sed -i -E "s|^([[:space:]]*digest:).*|\1 \"${digest}\"|" "${values_file}"
+            done < "${PROMOTION_LOG}"
+
+            if git diff --quiet -- "helm/environments/${ENV_SLUG}"; then
+              echo "No digest changes detected."
+              exit 0
+            fi
+
+            git add "helm/environments/${ENV_SLUG}"
+            git commit -m "Promote ${ENV_SLUG} Helm image digests from ECR"
+            if git push origin "HEAD:${ENV_SLUG}"; then
+              echo "Pushed on attempt $i."
+              exit 0
+            fi
+            sleep $(( (RANDOM % 4) + 2 ))
+          done
+          echo "Failed to push after retries" >&2
+          exit 1
+
+      - name: Build promotion manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .ci
+
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          env_slug = os.environ["ENV_SLUG"]
+          github_run_id = os.environ["GITHUB_RUN_ID"]
+          github_run_number = os.environ["GITHUB_RUN_NUMBER"]
+          github_sha = os.environ["GITHUB_SHA"]
+          github_workflow = os.environ.get("GITHUB_WORKFLOW", "")
+          github_repository = os.environ.get("GITHUB_REPOSITORY", "")
+          version_suffix = f'{github_run_id}-{github_sha[:7]}'
+
+          log_path = Path(".ci/promotion-images.jsonl")
+          entries = []
+          if log_path.exists():
+              for line in log_path.read_text(encoding="utf-8").splitlines():
+                  line = line.strip()
+                  if line:
+                      entries.append(json.loads(line))
+
+          commit_sha = subprocess.check_output(
+              ["git", "rev-parse", "HEAD"], text=True
+          ).strip()
+
+          manifest = {
+              "kind": "promotion-manifest",
+              "environment": env_slug,
+              "version_suffix": version_suffix,
+              "workflow": github_workflow,
+              "repository": github_repository,
+              "run_id": github_run_id,
+              "run_number": github_run_number,
+              "trigger_sha": github_sha,
+              "commit_sha": commit_sha,
+              "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+              "promoted_images": entries,
+          }
+
+          manifest_path = Path(f".ci/promotion_manifest-{version_suffix}.json")
+          manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+          print(f"Wrote {manifest_path}")
+          PY
+
+      - name: Upload promotion manifest to S3
+        shell: bash
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA::7}"
+          VERSION_SUFFIX="${GITHUB_RUN_ID}-${SHORT_SHA}"
+          MANIFEST_PATH=".ci/promotion_manifest-${VERSION_SUFFIX}.json"
+          S3_PATH="s3://${PROMOTION_BUCKET}/promotions/${ENV_SLUG}/promotion_manifest-${VERSION_SUFFIX}.json"
+
+          aws s3 cp "${MANIFEST_PATH}" "${S3_PATH}"
+          echo "Uploaded promotion manifest to ${S3_PATH}"

@@ -1,0 +1,182 @@
+name: Commit Trivy Reports
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: "GitHub Environment providing report commit credentials"
+        required: false
+        type: string
+        default: main
+      reports_branch:
+        description: "Branch to commit reports to"
+        required: false
+        type: string
+        default: main
+      reports_path:
+        description: "Root folder under the repo where reports are laid out"
+        required: false
+        type: string
+        default: trivy_reports
+      artifact_pattern:
+        description: "Artifact name glob to download"
+        required: false
+        type: string
+        default: trivy-report-*
+
+permissions:
+  contents: write
+
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.PROMOTION_APP_ID }}
+          private-key: ${{ secrets.PROMOTION_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Checkout reports branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.reports_branch }}
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Download scan artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ inputs.artifact_pattern }}
+          path: _artifacts
+
+      - name: Lay out reports
+        env:
+          REPORTS_PATH: ${{ inputs.reports_path }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$REPORTS_PATH"
+          if [ ! -d _artifacts ] || [ -z "$(ls -A _artifacts 2>/dev/null || true)" ]; then
+            echo "No artifacts found to place."
+            exit 0
+          fi
+
+          layout_artifact_dir() {
+            local dir="${1%/}"
+            local meta="${dir}/metadata.txt"
+            if [ ! -f "$meta" ]; then
+              echo "WARN: no metadata.txt in ${dir}/, skipping"
+              return 0
+            fi
+            local svc env dest
+            svc=$(awk -F':[[:space:]]*' '/^service:/{print $2; exit}' "$meta")
+            env=$(awk -F':[[:space:]]*' '/^environment:/{print $2; exit}' "$meta")
+            svc="${svc// /}"
+            env="${env// /}"
+            if [ -z "$svc" ] || [ -z "$env" ]; then
+              echo "WARN: metadata.txt missing service/environment in ${dir}/, skipping"
+              return 0
+            fi
+            dest="$REPORTS_PATH/$svc/$env"
+            mkdir -p "$dest"
+            cp -f "${dir}/"*.txt  "$dest/" 2>/dev/null || true
+            cp -f "${dir}/"*.json "$dest/" 2>/dev/null || true
+            echo "Wrote: $dest"
+          }
+
+          placed=0
+          shopt -s nullglob
+          for dir in _artifacts/*/; do
+            layout_artifact_dir "$dir"
+            placed=1
+          done
+          shopt -u nullglob
+
+          # download-artifact@v4+ extracts a single matched artifact flat into path (no subdir).
+          if [ -f _artifacts/metadata.txt ]; then
+            layout_artifact_dir "_artifacts"
+            placed=1
+          fi
+
+          if [ "$placed" -eq 0 ]; then
+            echo "WARN: artifacts downloaded but no report directories were laid out."
+          fi
+
+      - name: Generate summary
+        env:
+          REPORTS_PATH: ${{ inputs.reports_path }}
+        run: |
+          set -euo pipefail
+          OUT="$REPORTS_PATH/summary.md"
+          mkdir -p "$REPORTS_PATH"
+          tmp=$(mktemp)
+          {
+            echo "# Trivy scan summary"
+            echo ""
+            echo "- Generated: $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo "- Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo ""
+            echo "| Service | Env | CRITICAL | HIGH | Delta (HIGH+CRITICAL IDs) |"
+            echo "|---|---|---:|---:|---:|"
+          } > "$tmp"
+          mapfile -t files < <(find "$REPORTS_PATH" -type f -name 'trivy-cde.json' 2>/dev/null | sort)
+          for f in "${files[@]}"; do
+            rel="${f#${REPORTS_PATH}/}"
+            svc="${rel%%/*}"
+            rest="${rel#*/}"
+            env="${rest%%/*}"
+            crit=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL") | .VulnerabilityID] | unique | length' "$f" 2>/dev/null || echo 0)
+            high=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="HIGH") | .VulnerabilityID] | unique | length' "$f" 2>/dev/null || echo 0)
+            current_ids=$(jq -r '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL" or .Severity=="HIGH") | .VulnerabilityID] | unique | .[]' "$f" 2>/dev/null | sort -u || true)
+            if git cat-file -e "HEAD:$f" 2>/dev/null; then
+              prior_ids=$(git show "HEAD:$f" 2>/dev/null | jq -r '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL" or .Severity=="HIGH") | .VulnerabilityID] | unique | .[]' 2>/dev/null | sort -u || true)
+              added=$(comm -13 <(echo "$prior_ids") <(echo "$current_ids") 2>/dev/null | grep -c . || true)
+              removed=$(comm -23 <(echo "$prior_ids") <(echo "$current_ids") 2>/dev/null | grep -c . || true)
+              delta=$((added - removed))
+              if [ "$delta" -gt 0 ]; then
+                delta_str="+${delta}"
+              else
+                delta_str="${delta}"
+              fi
+            else
+              delta_str="new"
+            fi
+            echo "| $svc | $env | $crit | $high | $delta_str |" >> "$tmp"
+          done
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "" >> "$tmp"
+            echo "_No reports found for this run._" >> "$tmp"
+          fi
+          mv "$tmp" "$OUT"
+          echo "Generated $OUT"
+
+      - name: Set Git identity for commit
+        run: |
+          git config user.email "${{ vars.PROMOTION_APP_ID }}+augend-promotion[bot]@users.noreply.github.com"
+          git config user.name "augend-promotion[bot]"
+
+      - name: Commit and push
+        env:
+          REPORTS_PATH: ${{ inputs.reports_path }}
+          BRANCH: ${{ inputs.reports_branch }}
+        run: |
+          set -euo pipefail
+          git add "$REPORTS_PATH"
+          if git diff --cached --quiet; then
+            echo "No report changes; skipping commit."
+            exit 0
+          fi
+          git commit -m "chore(security): update Trivy reports"
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin "$BRANCH" || true
+            if git push origin "HEAD:$BRANCH"; then
+              echo "Pushed on attempt $i."
+              exit 0
+            fi
+            sleep $(( (RANDOM % 4) + 2 ))
+          done
+          echo "Failed to push after retries" >&2
+          exit 1

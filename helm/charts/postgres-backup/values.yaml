@@ -1,0 +1,65 @@
+bank: augend-base
+env: main
+nameOverride: ""
+fullnameOverride: ""
+imagePullSecrets: []
+podAnnotations: {}
+podLabels: {}
+
+placement:
+  enabled: true
+  workerGroup: documenso
+  nodeSelector: {}
+  extraNodeSelector: {}
+
+backup:
+  schedule: "0 5 * * *"
+  suspend: true
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  concurrencyPolicy: Forbid
+  serviceAccountName: ""
+  persistence:
+    enabled: false
+    existingClaim: ""
+    size: 20Gi
+    accessModes:
+      - ReadWriteOnce
+    storageClassName: gp3-standard
+  image:
+    repository: ""
+    digest: ""
+  command:
+    - /usr/local/bin/backup
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  env:
+    POSTGRES_HOST: documenso-postgres
+    POSTGRES_PORT: "5432"
+    POSTGRES_DB: documenso
+    POSTGRES_USER: documenso
+    BACKUP_DIR_PATH: documenso/main/backups
+    BACKUP_FILE_PREFIX: documenso_main_backup
+    DOCUMENSO_AWS_STORAGE_BUCKET_NAME: augend-ireland-documenso
+  existingSecret:
+    name: documenso-postgres-backup-auth
+    passwordKey: POSTGRES_PASSWORD
+  externalSecret:
+    enabled: true
+    refreshInterval: 1h
+    secretStoreRef:
+      kind: ClusterSecretStore
+      name: aws-secretsmanager-eu-west-1
+    target:
+      name: documenso-postgres-backup-auth
+      creationPolicy: Owner
+      deletionPolicy: Retain
+    data:
+      - secretKey: POSTGRES_PASSWORD
+        remoteRef:
+          key: /augend-k3s-base/documenso/app
+          property: POSTGRES_PASSWORD

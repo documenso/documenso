@@ -1,0 +1,80 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "postgresBackup.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "postgresBackup.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgres-backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  suspend: {{ .Values.backup.suspend }}
+  concurrencyPolicy: {{ .Values.backup.concurrencyPolicy }}
+  successfulJobsHistoryLimit: {{ .Values.backup.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.backup.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            {{- include "postgresBackup.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: postgres-backup
+            {{- with .Values.podLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.podAnnotations }}
+          annotations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          {{- if .Values.backup.persistence.enabled }}
+          securityContext:
+            fsGroup: 999
+          {{- end }}
+          {{- with .Values.backup.serviceAccountName }}
+          serviceAccountName: {{ . | quote }}
+          {{- end }}
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if .Values.placement.enabled }}
+          nodeSelector:
+            {{- include "postgresBackup.nodeSelector" . | trim | nindent 12 }}
+          tolerations:
+            - key: worker-group
+              operator: Equal
+              value: {{ include "postgresBackup.workerGroup" . | quote }}
+              effect: NoSchedule
+          {{- end }}
+          containers:
+            - name: documenso-postgres-backup
+              image: "{{ required "backup.image.repository is required" .Values.backup.image.repository }}@{{ required "backup.image.digest is required" .Values.backup.image.digest }}"
+              imagePullPolicy: IfNotPresent
+              command:
+                {{- toYaml .Values.backup.command | nindent 16 }}
+              env:
+                {{- range $key, $value := .Values.backup.env }}
+                - name: {{ $key }}
+                  value: {{ $value | quote }}
+                {{- end }}
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.backup.existingSecret.name }}
+                      key: {{ .Values.backup.existingSecret.passwordKey }}
+              {{- if .Values.backup.persistence.enabled }}
+              volumeMounts:
+                - name: backup-storage
+                  mountPath: /backups
+              {{- end }}
+              resources:
+                {{- toYaml .Values.backup.resources | nindent 16 }}
+          {{- if .Values.backup.persistence.enabled }}
+          volumes:
+            - name: backup-storage
+              persistentVolumeClaim:
+                claimName: {{ .Values.backup.persistence.existingClaim | default (printf "%s-pvc" (include "postgresBackup.fullname" .)) | quote }}
+          {{- end }}

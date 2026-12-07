@@ -1,0 +1,66 @@
+name: Required status check
+
+on:
+  workflow_call:
+    inputs:
+      needs_json:
+        description: JSON object from toJSON(needs) on the caller
+        required: true
+        type: string
+      required_jobs:
+        description: JSON array of job ids that must succeed
+        required: true
+        type: string
+      optional_jobs:
+        description: JSON array of job ids that may skip; must succeed if they ran
+        required: true
+        type: string
+
+jobs:
+  required-status-check:
+    name: Required status check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate orchestrator jobs
+        env:
+          NEEDS_JSON: ${{ inputs.needs_json }}
+          REQUIRED_JOBS: ${{ inputs.required_jobs }}
+          OPTIONAL_JOBS: ${{ inputs.optional_jobs }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          required = json.loads(os.environ["REQUIRED_JOBS"])
+          optional = json.loads(os.environ["OPTIONAL_JOBS"])
+
+          def result_of(name: str) -> str | None:
+              job = needs.get(name)
+              if not isinstance(job, dict):
+                  return None
+              result = job.get("result")
+              return result if isinstance(result, str) else None
+
+          failed: list[str] = []
+          print("Job results:")
+          for name in [*required, *optional]:
+              result = result_of(name)
+              print(f"  {name}: {result or 'missing'}")
+
+          for name in required:
+              result = result_of(name)
+              if result != "success":
+                  failed.append(f"{name}={result or 'missing'}")
+
+          for name in optional:
+              result = result_of(name)
+              if result not in ("success", "skipped"):
+                  failed.append(f"{name}={result or 'missing'}")
+
+          if failed:
+              print("Required status check failed:", ", ".join(failed))
+              sys.exit(1)
+          print("Required status check passed")
+          PY
