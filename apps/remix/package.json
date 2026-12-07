@@ -25,7 +25,7 @@
     "@documenso/trpc": "*",
     "@documenso/ui": "*",
     "@faker-js/faker": "^10.1.0",
-    "@hono/node-server": "^1.19.19",
+    "@hono/node-server": "^2.1.11",
     "@hono/standard-validator": "^0.2.0",
     "@hono/trpc-server": "^0.4.0",
     "@hookform/resolvers": "^3",
