@@ -18,18 +18,6 @@ export const isDocumentCompleted = (document: Pick<Envelope, 'status'> | Documen
 };
 
 /**
- * The QR token lets anyone with the link view the signed PDF. Only expose it once the document
- * is completed, so a recipient removed before completion cannot keep a working link.
- */
-export const getCompletedDocumentQrToken = (envelope: Pick<Envelope, 'status' | 'qrToken'>) => {
-  if (envelope.status !== DocumentStatus.COMPLETED) {
-    return null;
-  }
-
-  return envelope.qrToken;
-};
-
-/**
  * Extracts the derived document meta which should be used when creating a document
  * from scratch, or from a template.
  *

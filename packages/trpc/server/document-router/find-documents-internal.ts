@@ -1,6 +1,7 @@
 import { findDocuments } from '@documenso/lib/server-only/document/find-documents';
+import { getCompletedDocumentQrToken } from '@documenso/lib/server-only/document/get-document-by-access-token';
 import { getStats } from '@documenso/lib/server-only/document/get-stats';
-import { getCompletedDocumentQrToken, mapEnvelopesToDocumentMany } from '@documenso/lib/utils/document';
+import { mapEnvelopesToDocumentMany } from '@documenso/lib/utils/document';
 
 import { authenticatedProcedure } from '../trpc';
 import {

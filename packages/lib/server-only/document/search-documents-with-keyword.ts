@@ -4,9 +4,9 @@ import type { Prisma } from '@prisma/client';
 import { DocumentStatus, DocumentVisibility, EnvelopeType, TeamMemberRole } from '@prisma/client';
 import { match } from 'ts-pattern';
 
-import { getCompletedDocumentQrToken } from '../../utils/document';
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { getUserTeamGroups } from '../team/get-user-team-groups';
+import { getCompletedDocumentQrToken } from './get-document-by-access-token';
 
 export type SearchDocumentsWithKeywordOptions = {
   query: string;

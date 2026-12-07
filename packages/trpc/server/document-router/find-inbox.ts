@@ -1,5 +1,6 @@
+import { getCompletedDocumentQrToken } from '@documenso/lib/server-only/document/get-document-by-access-token';
 import type { FindResultResponse } from '@documenso/lib/types/search-params';
-import { getCompletedDocumentQrToken, mapEnvelopesToDocumentMany } from '@documenso/lib/utils/document';
+import { mapEnvelopesToDocumentMany } from '@documenso/lib/utils/document';
 import { prisma } from '@documenso/prisma';
 import type { Envelope, Prisma } from '@prisma/client';
 import { DocumentStatus, EnvelopeType, RecipientRole } from '@prisma/client';

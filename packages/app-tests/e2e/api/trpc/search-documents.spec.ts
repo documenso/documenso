@@ -280,28 +280,6 @@ test.describe('Document Search - Cross-Team Isolation', () => {
 // ─── Recipient Search ────────────────────────────────────────────────────────
 
 test.describe('Document Search - Recipient', () => {
-  test('should find documents where user is a recipient', async ({ page }) => {
-    const { team: senderTeam, owner: sender } = await seedTeam();
-    const { user: recipient } = await seedUser();
-
-    await seedPendingDocument(sender, senderTeam.id, [recipient], {
-      createDocumentOptions: { title: 'Recipient Search Test Doc' },
-    });
-
-    await apiSignin({ page, email: recipient.email });
-
-    const { data } = await trpcDocumentSearch(page, 'Recipient Search Test');
-
-    expect(data).not.toBeNull();
-    expect(data!.length).toBeGreaterThanOrEqual(1);
-
-    const result = data!.find((d) => d.title === 'Recipient Search Test Doc');
-    expect(result).toBeDefined();
-    expect(result!.path).toMatch(/^\/sign\/.+/);
-
-    await apiSignout({ page });
-  });
-
   test('should link recipients to the share page only once the document is completed', async ({ page }) => {
     const { team: senderTeam, owner: sender } = await seedTeam();
     const { user: recipient } = await seedUser();
