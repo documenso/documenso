@@ -159,7 +159,7 @@ export default function SigningCertificate({ loaderData }: Route.ComponentProps)
     if (!authLevel) {
       // The recipient chooses the 2FA method at completion, so only the audit log knows whether it was external.
       const usedExternal2FA = auditLogs.DOCUMENT_ACCESS_AUTH_2FA_VALIDATED.some(
-        (log) => log.data.recipientId === recipientId && log.data.isExternal,
+        (log) => log.data.recipientId === recipientId && log.data.method === 'external',
       );
 
       const accessAuthMethod = usedExternal2FA

@@ -10,9 +10,9 @@ import type { TAuthenticationResponseJSONSchema } from '../../types/webauthn';
 import { getAuthenticatorOptions } from '../../utils/authenticator';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import { validateTwoFactorTokenFromEmail } from '../2fa/email/validate-2fa-token-from-email';
-import { validateExternal2FACode } from '../2fa/external-2fa-code';
 import { verifyTwoFactorAuthenticationToken } from '../2fa/verify-2fa-token';
 import { verifyPassword } from '../2fa/verify-password';
+import { External2FA } from '../external-2fa/external-2fa';
 
 type IsRecipientAuthorizedOptions = {
   // !: Probably find a better name than 'ACCESS_2FA' if requirements change.
@@ -169,7 +169,7 @@ export const isRecipientAuthorized = async ({
         return true;
       }
 
-      return await validateExternal2FACode({
+      return await External2FA.validateCode({
         envelopeId: recipient.envelopeId,
         recipientId: recipient.id,
         code: token,

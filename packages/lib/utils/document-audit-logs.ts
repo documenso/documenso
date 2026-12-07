@@ -641,11 +641,11 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
       };
     })
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_ACCESS_AUTH_2FA_REQUESTED }, ({ data }) => {
-      if (data.isExternal) {
+      if (data.method === 'external') {
         return {
-          anonymous: msg`An external 2FA token was requested for ${data.recipientEmail}`,
-          you: msg`You requested an external 2FA token for ${data.recipientEmail}`,
-          user: msg`${user} requested an external 2FA token for ${data.recipientEmail}`,
+          anonymous: msg`Recipient requested an external 2FA token for the document`,
+          you: msg`You requested an external 2FA token for the document`,
+          user: msg`${user} requested an external 2FA token for the document`,
         };
       }
 
@@ -656,7 +656,7 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
       };
     })
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_ACCESS_AUTH_2FA_VALIDATED }, ({ data }) => {
-      if (data.isExternal) {
+      if (data.method === 'external') {
         return {
           anonymous: msg`Recipient validated an external 2FA token for the document`,
           you: msg`You validated an external 2FA token for the document`,
@@ -671,7 +671,7 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
       };
     })
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_ACCESS_AUTH_2FA_FAILED }, ({ data }) => {
-      if (data.isExternal) {
+      if (data.method === 'external') {
         return {
           anonymous: msg`Recipient failed to validate an external 2FA token for the document`,
           you: msg`You failed to validate an external 2FA token for the document`,

@@ -188,7 +188,12 @@ enum WebhookTriggerEvents {
 model Webhook {
   id            String                 @id @default(cuid())
   webhookUrl    String
+  /// 1 sends the legacy payload with the raw secret header. 2 sends signed Standard Webhooks requests.
+  version       Int                    @default(1)
+  /// Version 1 subscriptions.
   eventTriggers WebhookTriggerEvents[]
+  /// Version 2 subscriptions, as dot-delimited event types such as `recipient.external_2fa.requested`.
+  events        String[]               @default([])
   secret        String?
   enabled       Boolean                @default(true)
   createdAt     DateTime               @default(now())
@@ -206,17 +211,22 @@ enum WebhookCallStatus {
 }
 
 model WebhookCall {
-  id              String               @id @default(cuid())
+  id              String                @id @default(cuid())
   status          WebhookCallStatus
   url             String
-  event           WebhookTriggerEvents
+  /// Version 1 calls only.
+  event           WebhookTriggerEvents?
+  /// Version 2 calls only, such as `recipient.external_2fa.requested`.
+  eventType       String?
+  /// Version 2 calls only. The `id` of the event, sent in the `webhook-id` header.
+  eventId         String?
   requestBody     Json
   responseCode    Int
   responseHeaders Json?
   responseBody    Json?
-  createdAt       DateTime             @default(now())
+  createdAt       DateTime              @default(now())
   webhookId       String
-  webhook         Webhook              @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  webhook         Webhook               @relation(fields: [webhookId], references: [id], onDelete: Cascade)
 }
 
 enum ApiTokenAlgorithm {

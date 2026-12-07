@@ -29,6 +29,14 @@ export const request2FAEmailRateLimit = createRateLimit({
   window: '15m',
 });
 
+// Each request makes the sender's webhook deliver a code, which usually costs them an SMS.
+export const requestExternal2FACodeRateLimit = createRateLimit({
+  action: 'auth.request-external-2fa-code',
+  max: 5,
+  globalMax: 20,
+  window: '15m',
+});
+
 // ---- Auth (Tier 2 - Unauthenticated) ----
 
 export const loginRateLimit = createRateLimit({
@@ -100,6 +108,13 @@ export const verifyAccess2FACodeRateLimit = createRateLimit({
   failClosed: true,
   max: 5,
   globalMax: 50,
+  window: '15m',
+});
+
+// Each test makes the server call the sender's endpoint, so keep it to a manual pace.
+export const testExternal2FAEndpointRateLimit = createRateLimit({
+  action: 'webhook.test-external-2fa-endpoint',
+  max: 10,
   window: '15m',
 });
 

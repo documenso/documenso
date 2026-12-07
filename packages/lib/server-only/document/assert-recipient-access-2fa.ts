@@ -75,7 +75,7 @@ export const assertRecipientAccess2FA = async ({
     recipientId: recipient.id,
     recipientName: recipient.name,
     recipientEmail: recipient.email,
-    isExternal: accessAuthOptions.type === DocumentAuth.EXTERNAL_TWO_FACTOR_AUTH,
+    method: getAccessAuth2FAMethod(accessAuthOptions),
   };
 
   if (!isValid) {
@@ -99,4 +99,20 @@ export const assertRecipientAccess2FA = async ({
       data: auditLogData,
     }),
   });
+};
+
+const getAccessAuth2FAMethod = (accessAuthOptions: TRecipientAccessAuth) => {
+  if (accessAuthOptions.type === DocumentAuth.EXTERNAL_TWO_FACTOR_AUTH) {
+    return 'external' as const;
+  }
+
+  if (accessAuthOptions.type !== DocumentAuth.TWO_FACTOR_AUTH) {
+    return undefined;
+  }
+
+  if (accessAuthOptions.method === 'authenticator') {
+    return 'authenticator' as const;
+  }
+
+  return 'email' as const;
 };

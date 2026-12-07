@@ -7,11 +7,8 @@ import { assertRecipientFieldsComplete } from '@documenso/lib/utils/signing-item
 import { prisma } from '@documenso/prisma';
 import {
   DocumentSigningOrder,
-  DocumentStatus,
-  type Envelope,
   EnvelopeType,
   FieldType,
-  type Recipient,
   RecipientRole,
   SigningStatus,
   WebhookTriggerEvents,
@@ -27,12 +24,13 @@ import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { getRecipientsInActiveSigningStep, isRecipientTurnBySigningOrder } from '../../utils/recipient-groups';
-import { assertRecipientNotExpired, isRecipientBefore } from '../../utils/recipients';
+import { isRecipientBefore } from '../../utils/recipients';
 import { lockEnvelope } from '../envelope/lock-envelope';
 import { getIsRecipientsTurnToSign } from '../recipient/get-is-recipient-turn';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 import { assertRecipientAccess2FA } from './assert-recipient-access-2fa';
+import { assertRecipientCanComplete } from './assert-recipient-can-complete';
 
 export type CompleteDocumentWithTokenOptions = {
   token: string;
@@ -497,45 +495,4 @@ export const completeDocumentWithToken = async ({
     userId: updatedDocument.userId,
     teamId: updatedDocument.teamId ?? undefined,
   });
-};
-
-const assertRecipientCanComplete = (
-  envelope: Pick<Envelope, 'id' | 'status'>,
-  recipient: Pick<Recipient, 'id' | 'signingStatus' | 'expiresAt'>,
-) => {
-  // A retried or duplicate completion request for an already signed
-  // recipient throws a code the router resolves idempotently. This must be
-  // checked before the envelope status guard since the envelope may have
-  // been completed and sealed by the recipient's original request.
-  if (recipient.signingStatus === SigningStatus.SIGNED) {
-    throw new AppError(AppErrorCode.RECIPIENT_ALREADY_SIGNED, {
-      message: `Recipient ${recipient.id} has already signed`,
-      statusCode: 400,
-    });
-  }
-
-  if (envelope.status !== DocumentStatus.PENDING) {
-    const envelopeStatusErrorCode: Record<DocumentStatus, AppErrorCode> = {
-      [DocumentStatus.DRAFT]: AppErrorCode.ENVELOPE_DRAFT,
-      [DocumentStatus.COMPLETED]: AppErrorCode.ENVELOPE_COMPLETED,
-      [DocumentStatus.REJECTED]: AppErrorCode.ENVELOPE_REJECTED,
-      [DocumentStatus.CANCELLED]: AppErrorCode.ENVELOPE_CANCELLED,
-      // Unreachable: guarded by the status check above.
-      [DocumentStatus.PENDING]: AppErrorCode.INVALID_REQUEST,
-    };
-
-    throw new AppError(envelopeStatusErrorCode[envelope.status], {
-      message: `Document ${envelope.id} must be pending to be completed, found ${envelope.status}`,
-      statusCode: 400,
-    });
-  }
-
-  assertRecipientNotExpired(recipient);
-
-  if (recipient.signingStatus === SigningStatus.REJECTED) {
-    throw new AppError(AppErrorCode.UNKNOWN_ERROR, {
-      message: 'Recipient has already rejected the document',
-      statusCode: 400,
-    });
-  }
 };

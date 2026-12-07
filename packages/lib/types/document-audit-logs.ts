@@ -628,11 +628,12 @@ const ZAccessAuth2FADataSchema = z.object({
   recipientName: z.string(),
   recipientId: z.number(),
   /**
-   * Whether the sender got the token through the API and sent it to the
-   * recipient themselves, rather than Documenso emailing it or the recipient's
-   * authenticator generating it.
+   * How the recipient got the token. With `external`, the sender delivered a
+   * token from Documenso through their own channel, such as SMS.
+   *
+   * Absent on logs written before the method was recorded.
    */
-  isExternal: z.boolean().optional(),
+  method: z.enum(['email', 'authenticator', 'external']).optional(),
 });
 
 /**

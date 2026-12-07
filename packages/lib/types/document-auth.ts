@@ -42,7 +42,7 @@ const ZDocumentAuth2FASchema = z.object({
 });
 
 /**
- * A code that the sender gets through the API and sends to the recipient through their own channel, such as SMS.
+ * A code that Documenso hands to the webhook of the sender, who delivers it to the recipient through their own channel, such as SMS.
  */
 const ZDocumentAuthExternal2FASchema = z.object({
   type: z.literal(DocumentAuth.EXTERNAL_TWO_FACTOR_AUTH),
@@ -74,7 +74,7 @@ export const ZDocumentAccessAuthSchema = z.discriminatedUnion('type', [
 export const ZDocumentAccessAuthTypesSchema = z
   .enum([DocumentAuth.ACCOUNT, DocumentAuth.TWO_FACTOR_AUTH, DocumentAuth.EXTERNAL_TWO_FACTOR_AUTH])
   .describe(
-    'The type of authentication required for the recipient to access the document. For EXTERNAL_TWO_FACTOR_AUTH, get the code from POST /envelope/recipient/{recipientId}/2fa-code and send it to the recipient yourself.',
+    'The type of authentication required for the recipient to access the document. For EXTERNAL_TWO_FACTOR_AUTH, Documenso sends the code to the external 2FA endpoint of your team in a recipient.external_2fa.requested request, and you deliver it to the recipient yourself.',
   );
 
 /**
@@ -107,7 +107,7 @@ export const ZRecipientAccessAuthSchema = z.discriminatedUnion('type', [
 export const ZRecipientAccessAuthTypesSchema = z
   .enum([DocumentAuth.ACCOUNT, DocumentAuth.TWO_FACTOR_AUTH, DocumentAuth.EXTERNAL_TWO_FACTOR_AUTH])
   .describe(
-    'The type of authentication required for the recipient to access the document. For EXTERNAL_TWO_FACTOR_AUTH, get the code from POST /envelope/recipient/{recipientId}/2fa-code and send it to the recipient yourself.',
+    'The type of authentication required for the recipient to access the document. For EXTERNAL_TWO_FACTOR_AUTH, Documenso sends the code to the external 2FA endpoint of your team in a recipient.external_2fa.requested request, and you deliver it to the recipient yourself.',
   );
 
 /**
