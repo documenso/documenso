@@ -285,36 +285,26 @@ export const getKonvaFieldBackground = async (page: Page, pageNumber: number, fi
 /**
  * Whether a field on the signing page canvas currently shows its loading spinner.
  */
-export const hasKonvaFieldSpinner = async (page: Page, pageNumber: number, fieldId: number): Promise<boolean> => {
-  return await page.evaluate(
-    ({ pageNumber, fieldId }) => {
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      const konva: typeof Konva = (window as unknown as { Konva: typeof Konva }).Konva;
+export const hasKonvaFieldSpinner = async (page: Page, pageNumber: number, fieldId: number) => {
+  return await hasKonvaFieldNode(page, pageNumber, fieldId, '.loading-spinner-group');
+};
 
-      const stage = konva.stages.find((stage) => stage.attrs.id === `page-${pageNumber}`);
-      const fieldGroup = stage?.findOne(`#${fieldId}`);
-
-      if (!fieldGroup || !(fieldGroup instanceof konva.Group)) {
-        return false;
-      }
-
-      return fieldGroup.findOne('.loading-spinner-group') !== undefined;
-    },
-    { pageNumber, fieldId },
-  );
+export const hasKonvaFieldRequiredMarker = async (page: Page, pageNumber: number, fieldId: number) => {
+  return await hasKonvaFieldNode(page, pageNumber, fieldId, '.required-marker');
 };
 
 /**
- * Whether a field on the signing page canvas currently shows the red asterisk which marks
- * it as remaining.
+ * Null when the field is not drawn on the page, so a missing field never passes as a field
+ * without the node.
  */
-export const hasKonvaFieldRequiredMarker = async (
+const hasKonvaFieldNode = async (
   page: Page,
   pageNumber: number,
   fieldId: number,
-): Promise<boolean> => {
+  selector: string,
+): Promise<boolean | null> => {
   return await page.evaluate(
-    ({ pageNumber, fieldId }) => {
+    ({ pageNumber, fieldId, selector }) => {
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
       const konva: typeof Konva = (window as unknown as { Konva: typeof Konva }).Konva;
 
@@ -322,12 +312,12 @@ export const hasKonvaFieldRequiredMarker = async (
       const fieldGroup = stage?.findOne(`#${fieldId}`);
 
       if (!fieldGroup || !(fieldGroup instanceof konva.Group)) {
-        return false;
+        return null;
       }
 
-      return fieldGroup.findOne('.required-marker') !== undefined;
+      return fieldGroup.findOne(selector) !== undefined;
     },
-    { pageNumber, fieldId },
+    { pageNumber, fieldId, selector },
   );
 };
 

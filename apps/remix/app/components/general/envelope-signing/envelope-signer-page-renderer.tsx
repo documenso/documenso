@@ -65,7 +65,6 @@ type GenericLocalField = TEnvelope['fields'][number] & {
  * What a field was last drawn from. The field is only redrawn when one of these changes.
  */
 type CachedRenderField = Pick<Field, 'inserted' | 'customText'> & {
-  isRemaining: boolean;
   isHighlightedAsPending: boolean;
 };
 
@@ -548,7 +547,6 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
     for (const field of localPageFields) {
       const existingCachedField = cachedRenderFields.current.get(field.id);
       const isFieldCurrentlyRendered = pageLayer.current.findOne(`#${field.id}`);
-      const isRemaining = remainingFieldIds.has(field.id);
       const isHighlightedAsPending = isFieldHighlightedAsPending(field.id);
 
       if (
@@ -556,7 +554,6 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
         !existingCachedField ||
         existingCachedField.inserted !== field.inserted ||
         existingCachedField.customText !== field.customText ||
-        existingCachedField.isRemaining !== isRemaining ||
         existingCachedField.isHighlightedAsPending !== isHighlightedAsPending
       ) {
         renderFieldOnLayer(field, fieldCanvasStyleCache);
@@ -564,7 +561,6 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
         cachedRenderFields.current.set(field.id, {
           inserted: field.inserted,
           customText: field.customText,
-          isRemaining,
           isHighlightedAsPending,
         });
       }
@@ -713,11 +709,11 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
     renderFields();
 
     pageLayer.current.batchDraw();
-  }, [localPageFields, showPendingFieldTooltip, pendingFieldIds, remainingFieldIds]);
+  }, [localPageFields, showPendingFieldTooltip, pendingFieldIds]);
 
   /**
-   * Spinners and highlights don't change the cached field data, so sync them directly
-   * whenever they change. Full re-renders pick them up through the render path.
+   * Required markers, spinners and highlights don't change the cached field data, so sync
+   * them directly whenever they change. Full re-renders pick them up through the render path.
    */
   useEffect(() => {
     if (!pageLayer.current) {
@@ -728,13 +724,14 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
       const fieldGroup = pageLayer.current.findOne(`#${field.id}`);
 
       if (fieldGroup instanceof Konva.Group) {
+        syncFieldRequiredMarker(fieldGroup, remainingFieldIds.has(field.id));
         syncFieldSpinner(fieldGroup, signingFieldIds.has(field.id));
         syncFieldGroupHighlight(fieldGroup, groupHighlightLevels.get(field.id) ?? null);
       }
     }
 
     pageLayer.current.batchDraw();
-  }, [signingFieldIds, groupHighlightLevels, localPageFields]);
+  }, [remainingFieldIds, signingFieldIds, groupHighlightLevels, localPageFields]);
 
   /**
    * Rerender the whole page if the selected assistant recipient changes.

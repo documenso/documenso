@@ -160,12 +160,12 @@ export const syncFieldSpinner = (fieldGroup: Konva.Group, isSigning: boolean) =>
 };
 
 /**
- * Shows or hides the red asterisk which marks a field the recipient must fill in.
+ * Shows or hides the red asterisk which marks a field the recipient must still fill in.
  */
-export const syncFieldRequiredMarker = (fieldGroup: Konva.Group, isRequired: boolean) => {
+export const syncFieldRequiredMarker = (fieldGroup: Konva.Group, isRemaining: boolean) => {
   const existingMarker = fieldGroup.findOne(`.${FIELD_REQUIRED_MARKER_NAME}`);
 
-  if (!isRequired) {
+  if (!isRemaining) {
     existingMarker?.destroy();
     return;
   }
@@ -176,17 +176,20 @@ export const syncFieldRequiredMarker = (fieldGroup: Konva.Group, isRequired: boo
     return;
   }
 
-  // Konva measures text when the node is made. The font is not always loaded at that time, so a
-  // measured width can come from a fallback font and put the asterisk over the border.
-  const marker = new Konva.Text({
+  // Centred on the top right corner, so it stays clear of option labels and the dropdown arrow.
+  // Sized in screen pixels like the field border, so it stays readable on a scaled down page.
+  const screenPixelScale = 1 / fieldGroup.getAbsoluteScale().x;
+
+  const marker = new Konva.Path({
     name: FIELD_REQUIRED_MARKER_NAME,
-    text: '*',
-    x: fieldRect.width() - 11,
-    y: 3,
-    fontSize: 14,
-    fontStyle: 'bold',
-    fontFamily: konvaTextFontFamily,
-    fill: '#dc2626',
+    data: 'M0 -4.5L0 4.5M-3.9 -2.25L3.9 2.25M-3.9 2.25L3.9 -2.25',
+    x: fieldRect.width(),
+    y: 0,
+    scaleX: screenPixelScale,
+    scaleY: screenPixelScale,
+    stroke: '#dc2626',
+    strokeWidth: 1.75,
+    lineCap: 'round',
     listening: false,
   });
 
