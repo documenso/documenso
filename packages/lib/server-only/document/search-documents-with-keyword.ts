@@ -4,6 +4,7 @@ import type { Prisma } from '@prisma/client';
 import { DocumentStatus, DocumentVisibility, EnvelopeType, TeamMemberRole } from '@prisma/client';
 import { match } from 'ts-pattern';
 
+import { getCompletedDocumentQrToken } from '../../utils/document';
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { getUserTeamGroups } from '../team/get-user-team-groups';
 
@@ -82,6 +83,8 @@ export const searchDocumentsWithKeyword = async ({ query, userId, limit = 20 }: 
       title: true,
       secondaryId: true,
       visibility: true,
+      status: true,
+      qrToken: true,
       recipients: {
         select: {
           email: true,
@@ -134,7 +137,9 @@ export const searchDocumentsWithKeyword = async ({ query, userId, limit = 20 }: 
         path = `${formatDocumentsPath(envelope.team.url)}/${legacyDocumentId}`;
       } else {
         const signingToken = envelope.recipients.find((r) => r.email === user.email)?.token;
-        path = `/sign/${signingToken}`;
+        const qrToken = getCompletedDocumentQrToken(envelope);
+
+        path = qrToken ? `/share/${qrToken}` : `/sign/${signingToken}`;
       }
 
       return {

@@ -27,7 +27,9 @@ export const ZFindInboxRequestSchema = ZFindSearchParamsSchema.extend({
 });
 
 export const ZFindInboxResponseSchema = ZFindResultResponse.extend({
-  data: ZDocumentManySchema.array(),
+  data: ZDocumentManySchema.extend({
+    qrToken: z.string().nullable(),
+  }).array(),
 });
 
 export type TFindInboxRequest = z.infer<typeof ZFindInboxRequestSchema>;

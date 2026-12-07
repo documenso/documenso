@@ -1,4 +1,5 @@
 import { NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
+import { prefixedId } from '@documenso/lib/universal/id';
 import { prisma } from '@documenso/prisma';
 import {
   seedCancelledDocument,
@@ -31,6 +32,7 @@ type InboxFindDocument = {
   envelopeId: string;
   title: string;
   status: string;
+  qrToken: string | null;
   recipients: Array<{ email: string; token: string }>;
 };
 
@@ -182,6 +184,33 @@ test.describe('Inbox Find - Recipient Scoping', () => {
 
     expect(ownRecipient?.token).toBeTruthy();
     expect(foreignRecipient?.token).toBe('');
+
+    await apiSignout({ page });
+  });
+
+  test('should only return the QR token of completed documents', async ({ page }) => {
+    const { user: sender, team: senderTeam } = await seedUser();
+    const { user: recipient } = await seedUser();
+
+    await seedPendingDocument(sender, senderTeam.id, [recipient], {
+      createDocumentOptions: { title: 'QR Token Pending Document', qrToken: prefixedId('qr') },
+    });
+
+    const completedDocument = await seedCompletedDocument(sender, senderTeam.id, [recipient], {
+      createDocumentOptions: { title: 'QR Token Completed Document', qrToken: prefixedId('qr') },
+    });
+
+    await apiSignin({ page, email: recipient.email });
+
+    const { data } = await trpcInboxFind(page, { query: 'QR Token' });
+
+    expect(data?.data).toHaveLength(2);
+
+    const pendingResult = data?.data.find((doc) => doc.title === 'QR Token Pending Document');
+    const completedResult = data?.data.find((doc) => doc.title === 'QR Token Completed Document');
+
+    expect(completedResult?.qrToken).toBe(completedDocument.qrToken);
+    expect(pendingResult?.qrToken).toBeNull();
 
     await apiSignout({ page });
   });

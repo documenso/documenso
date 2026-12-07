@@ -1,4 +1,5 @@
 import { NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
+import { prefixedId } from '@documenso/lib/universal/id';
 import { prisma } from '@documenso/prisma';
 import {
   seedCancelledDocument,
@@ -162,6 +163,22 @@ test.describe('Inbox - Search & Status Filter', () => {
     await searchInbox(page, '');
 
     await expect(page.getByText(COMPLETED_EMPTY_STATE)).toBeVisible();
+  });
+
+  test('should open completed documents on the share page', async ({ page }) => {
+    const { user: sender, team: senderTeam } = await seedUser();
+    const { user: recipient } = await seedUser();
+
+    const completedDocument = await seedCompletedDocument(sender, senderTeam.id, [recipient], {
+      createDocumentOptions: { title: 'Signed Lease Agreement', qrToken: prefixedId('qr') },
+    });
+
+    await apiSignin({ page, email: recipient.email, redirectPath: '/inbox' });
+
+    await page.getByRole('link', { name: 'Signed Lease Agreement' }).click();
+
+    await page.waitForURL(`${WEBAPP_BASE_URL}/share/${completedDocument.qrToken}`);
+    await expect(page.getByRole('heading', { name: 'Signed Lease Agreement' })).toBeVisible();
   });
 });
 
