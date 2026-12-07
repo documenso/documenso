@@ -273,7 +273,7 @@ test('[EXTERNAL_2FA_ENDPOINT]: send test delivers a signed sample request, repor
 
     await card.getByRole('button', { name: 'More options' }).click();
     await page.getByRole('menuitem', { name: 'Logs' }).click();
-    await page.getByRole('row', { name: /503/ }).click();
+    await page.getByRole('row').filter({ hasText: '503' }).click();
     await page.getByRole('button', { name: 'Response' }).click();
     await expectTextToBeVisible(page, 'SMS provider unavailable');
     await expect(page.getByRole('button', { name: 'Resend' })).not.toBeVisible();
