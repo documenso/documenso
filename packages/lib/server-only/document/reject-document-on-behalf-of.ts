@@ -18,6 +18,7 @@ import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { assertRecipientNotExpired } from '../../utils/recipients';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { lockEnvelope } from '../envelope/lock-envelope';
 import { findUserByProvidedEmail } from '../user/find-user-by-provided-email';
 import { commitRecipientRejection } from './commit-recipient-rejection';
 
@@ -112,7 +113,11 @@ export async function rejectDocumentOnBehalfOf({
   const electedUser = await getValidatedElectedUser({ actAsEmail, teamId });
   const actingUser = electedUser ?? (await prisma.user.findFirstOrThrow({ where: { id: userId } }));
 
+  // Update the recipient status to rejected and record an external rejection
+  // audit log within the same transaction.
   const updatedRecipient = await prisma.$transaction(async (tx) => {
+    await lockEnvelope(tx, envelope.id);
+
     const rejectedRecipient = await commitRecipientRejection(tx, {
       envelopeId: envelope.id,
       recipientId: recipient.id,

@@ -17,6 +17,7 @@ import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { assertRecipientNotExpired } from '../../utils/recipients';
+import { lockEnvelope } from '../envelope/lock-envelope';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
 import { commitRecipientRejection } from './commit-recipient-rejection';
 
@@ -64,6 +65,8 @@ export async function rejectDocumentWithToken({ token, id, reason, requestMetada
   assertRecipientNotExpired(recipient);
 
   const updatedRecipient = await prisma.$transaction(async (tx) => {
+    await lockEnvelope(tx, envelope.id);
+
     const rejectedRecipient = await commitRecipientRejection(tx, {
       envelopeId: envelope.id,
       recipientId: recipient.id,

@@ -87,6 +87,21 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
   const deletedRecipient = await prisma.$transaction(async (tx) => {
     await assertEnvelopeMutable(envelope, tx);
 
+    const lockedEnvelope = await tx.envelope.findFirstOrThrow({
+      where: {
+        id: envelope.id,
+      },
+      select: {
+        status: true,
+      },
+    });
+
+    if (isDocumentCompleted(lockedEnvelope)) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: 'Document already complete',
+      });
+    }
+
     await tx.documentAuditLog.create({
       data: createDocumentAuditLogData({
         type: DOCUMENT_AUDIT_LOG_TYPE.RECIPIENT_DELETED,
@@ -178,18 +193,6 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
   if (recipientsToSend.length === 0) {
     return deletedRecipient;
   }
-
-  await prisma.recipient.updateMany({
-    where: {
-      id: {
-        in: recipientsToSend.map((recipient) => recipient.id),
-      },
-    },
-    data: {
-      sendStatus: SendStatus.SENT,
-      sentAt: new Date(),
-    },
-  });
 
   await Promise.allSettled(
     recipientsToSend.map(async (recipient) =>

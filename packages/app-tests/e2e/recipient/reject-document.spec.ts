@@ -104,21 +104,17 @@ test('[REJECT_DOCUMENT]: a completion that read the envelope before a rejection 
   const [rejecter, bystander] = recipients;
   const id = { type: 'envelopeId', id: document.id } as const;
 
-  // The bystander's completion has read a PENDING envelope and stops at its
-  // write. The other recipient's rejection then runs to the end.
-  const { outcome } = await withRowLocked({ table: 'Recipient', id: bystander.id }, async (lockHolderPid) => {
-    const completion = await startUntilBlockedBy(
-      async () => completeDocumentWithToken({ token: bystander.token, id }),
-      lockHolderPid,
-    );
+  // Both read PENDING before either writes. The rejection takes the envelope
+  // lock first, so the bystander's completion only proceeds once the envelope
+  // is already rejected.
+  const { first: rejection, second: completion } = await runBothBeforeEitherWrites(
+    { table: 'Envelope', id: document.id },
+    async () => rejectDocumentWithToken({ token: rejecter.token, id, reason: 'I do not agree' }),
+    async () => completeDocumentWithToken({ token: bystander.token, id }),
+  );
 
-    await rejectDocumentWithToken({ token: rejecter.token, id, reason: 'I do not agree' });
-
-    // Handed back unawaited, inside an object: see `runBothBeforeEitherWrites`.
-    return { outcome: completion.outcome };
-  });
-
-  expect(await outcome).toMatchObject({ status: 'rejected', reason: { code: AppErrorCode.ENVELOPE_REJECTED } });
+  expect(rejection.status).toBe('fulfilled');
+  expect(completion).toMatchObject({ status: 'rejected', reason: { code: AppErrorCode.ENVELOPE_REJECTED } });
 
   const { signingStatus } = await prisma.recipient.findUniqueOrThrow({
     where: { id: bystander.id },
@@ -175,7 +171,12 @@ test('[REJECT_DOCUMENT]: sending again while a recipient rejects is refused and 
   );
 
   expect(rejection.status).toBe('fulfilled');
-  expect(resend).toMatchObject({ status: 'rejected', reason: { message: 'Can not send completed document' } });
+  expect(resend).toMatchObject({
+    status: 'rejected',
+    reason: {
+      message: `Document ${document.id} was changed by another request while it was being sent, try again`,
+    },
+  });
 
   const envelope = await prisma.envelope.findUniqueOrThrow({
     where: { id: document.id },
