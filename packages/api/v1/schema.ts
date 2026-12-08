@@ -28,6 +28,11 @@ import { z } from 'zod';
 
 extendZodWithOpenApi(z);
 
+// External 2FA needs a version 2 webhook, so it is only offered through API v2.
+const ZApiV1DocumentAccessAuthTypesSchema = ZDocumentAccessAuthTypesSchema.exclude([
+  'EXTERNAL_TWO_FACTOR_AUTH',
+]).describe('The type of authentication required for the recipient to access the document.');
+
 export const ZNoBodyMutationSchema = null;
 
 /**
@@ -180,7 +185,7 @@ export const ZCreateDocumentMutationSchema = z.object({
   authOptions: z
     .object({
       globalAccessAuth: z
-        .union([ZDocumentAccessAuthTypesSchema, z.array(ZDocumentAccessAuthTypesSchema)])
+        .union([ZApiV1DocumentAccessAuthTypesSchema, z.array(ZApiV1DocumentAccessAuthTypesSchema)])
         .transform((val) => (Array.isArray(val) ? val : [val]))
         .optional()
         .default([]),
@@ -255,7 +260,7 @@ export const ZCreateDocumentFromTemplateMutationSchema = z.object({
   authOptions: z
     .object({
       globalAccessAuth: z
-        .union([ZDocumentAccessAuthTypesSchema, z.array(ZDocumentAccessAuthTypesSchema)])
+        .union([ZApiV1DocumentAccessAuthTypesSchema, z.array(ZApiV1DocumentAccessAuthTypesSchema)])
         .transform((val) => (Array.isArray(val) ? val : [val]))
         .optional()
         .default([]),
@@ -348,7 +353,7 @@ export const ZGenerateDocumentFromTemplateMutationSchema = z.object({
   authOptions: z
     .object({
       globalAccessAuth: z
-        .union([ZDocumentAccessAuthTypesSchema, z.array(ZDocumentAccessAuthTypesSchema)])
+        .union([ZApiV1DocumentAccessAuthTypesSchema, z.array(ZApiV1DocumentAccessAuthTypesSchema)])
         .transform((val) => (Array.isArray(val) ? val : [val]))
         .optional()
         .default([]),

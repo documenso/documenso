@@ -1,4 +1,4 @@
 {
   "title": "Webhooks",
-  "pages": ["setup", "events", "verification"]
+  "pages": ["setup", "events", "verification", "version-2"]
 }
