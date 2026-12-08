@@ -242,6 +242,36 @@ test.describe('document editor', () => {
   });
 });
 
+test.describe('mobile document editor', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('change a role and remove a recipient from their heading', async ({ page }) => {
+    const surface = await openDocumentEnvelopeEditor(page);
+
+    await clickAddMyselfButton(page);
+    await clickAddSignerButton(page);
+    await setRecipientEmail(page, 1, TEST_RECIPIENT_VALUES.secondRecipient.email);
+    await setRecipientName(page, 1, TEST_RECIPIENT_VALUES.secondRecipient.name);
+
+    const menu = page.getByRole('menu');
+    await page.getByRole('button', { name: /Recipient 2.*Signer/ }).tap();
+    await expect(menu.getByRole('menuitemradio', { name: 'Needs to sign' })).toBeChecked();
+    await expect(menu.getByRole('menuitemradio', { name: 'Can prepare' })).toBeDisabled();
+    await menu.getByRole('menuitemradio', { name: 'Needs to approve' }).tap();
+    await expect(menu).toBeHidden();
+
+    await page.getByRole('button', { name: /Recipient 2.*Approver/ }).tap();
+    await expect(menu.getByRole('menuitemradio', { name: 'Needs to approve' })).toBeChecked();
+    await menu.getByRole('menuitem', { name: 'Remove recipient' }).tap();
+    await expect(getRecipientEmailInputs(page)).toHaveCount(1);
+    await expect(getRecipientEmailInputs(page)).toHaveValue(surface.userEmail);
+
+    await page.getByRole('button', { name: /Recipient 1.*Signer/ }).tap();
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Remove recipient' })).toHaveCount(0);
+  });
+});
+
 test.describe('template editor', () => {
   test('add myself, CRUD, roles, signing order and dictate signers', async ({ page }) => {
     const surface = await openTemplateEnvelopeEditor(page);

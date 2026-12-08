@@ -18,6 +18,8 @@ import { GripVerticalIcon, TrashIcon } from 'lucide-react';
 import { memo } from 'react';
 import { useFormContext } from 'react-hook-form';
 
+import { RecipientRowMenu } from './recipient-row-menu';
+
 type TEditorSigner = TEditorRecipientsFormSchema['signers'][number];
 
 export type RecipientRowProps = {
@@ -68,18 +70,27 @@ const RecipientRowInner = ({
     signer.id === envelope.directLink.directTemplateRecipientId;
 
   const isFieldDisabled = isInputDisabled || isSubmitting || !canBeModified;
+  const canRemoveRecipient = canBeModified && !isRemoveDisabled && !isDirectRecipient;
+
+  const roleOptions = {
+    hideAssistantRole: !editorConfig.recipients?.allowAssistantRole,
+    hideCCerRole: !editorConfig.recipients?.allowCCerRole,
+    hideViewerRole: !editorConfig.recipients?.allowViewerRole,
+    hideApproverRole: !editorConfig.recipients?.allowApproverRole,
+    isAssistantEnabled: isSequential,
+  };
 
   const rowErrors = form.formState.errors.signers?.[signerIndex];
 
   return (
     <fieldset data-native-id={signer.id} disabled={isSubmitting || !canBeModified} className="min-w-0 py-2 sm:py-1">
-      <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-y-2 sm:flex sm:gap-2">
         {isSequential && !isCcRecipient(signer) && (
           <span
             {...(dragHandleProps ?? {})}
             data-testid="recipient-row-drag-handle"
             className={cn(
-              'mt-auto -ml-1.5 flex h-10 w-8 flex-shrink-0 cursor-grab items-center justify-center rounded-md hover:bg-foreground/5 active:cursor-grabbing',
+              'row-start-1 mt-auto mr-2 -ml-1.5 flex h-10 w-8 flex-shrink-0 cursor-grab items-center justify-center rounded-md hover:bg-foreground/5 active:cursor-grabbing sm:mr-0',
               {
                 'sm:mb-6': rowErrors,
                 'cursor-default hover:bg-transparent': !dragHandleProps,
@@ -94,16 +105,21 @@ const RecipientRowInner = ({
           </span>
         )}
 
-        <span className="min-w-0 flex-1 truncate font-medium text-sm sm:hidden">
-          <Trans>Recipient {signerIndex + 1}</Trans>
-        </span>
+        <RecipientRowMenu
+          signerIndex={signerIndex}
+          role={signer.role}
+          roleOptions={roleOptions}
+          disabled={isFieldDisabled}
+          onRoleChange={(role) => onRoleChange(signerIndex, role)}
+          onRemove={canRemoveRecipient ? () => onRemove(signerIndex) : undefined}
+        />
 
         <FormField
           control={form.control}
           name={`signers.${signerIndex}.email`}
           render={({ field }) => (
             <FormItem
-              className={cn('relative order-1 w-full sm:order-none', {
+              className={cn('relative col-span-full w-full', {
                 'sm:mb-6': rowErrors && !rowErrors.email,
               })}
             >
@@ -139,7 +155,7 @@ const RecipientRowInner = ({
           name={`signers.${signerIndex}.name`}
           render={({ field }) => (
             <FormItem
-              className={cn('order-2 w-full sm:order-none', {
+              className={cn('col-span-full w-full', {
                 'sm:mb-6': rowErrors && !rowErrors.name,
               })}
             >
@@ -174,25 +190,24 @@ const RecipientRowInner = ({
           name={`signers.${signerIndex}.role`}
           render={({ field }) => (
             <FormItem
-              className={cn('mt-auto w-fit', {
+              className={cn('col-span-full mt-auto w-fit', {
+                'hidden sm:block': !rowErrors?.role,
                 'sm:mb-6': rowErrors && !rowErrors.role,
               })}
             >
-              <FormControl>
-                <RecipientRoleSelect
-                  {...field}
-                  hideAssistantRole={!editorConfig.recipients?.allowAssistantRole}
-                  hideCCerRole={!editorConfig.recipients?.allowCCerRole}
-                  hideViewerRole={!editorConfig.recipients?.allowViewerRole}
-                  hideApproverRole={!editorConfig.recipients?.allowApproverRole}
-                  isAssistantEnabled={isSequential}
-                  onValueChange={(value) => {
-                    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-                    onRoleChange(signerIndex, value as RecipientRole);
-                  }}
-                  disabled={isFieldDisabled}
-                />
-              </FormControl>
+              <div className="hidden sm:block">
+                <FormControl>
+                  <RecipientRoleSelect
+                    {...field}
+                    {...roleOptions}
+                    onValueChange={(value) => {
+                      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+                      onRoleChange(signerIndex, value as RecipientRole);
+                    }}
+                    disabled={isFieldDisabled}
+                  />
+                </FormControl>
+              </div>
 
               <FormMessage />
             </FormItem>
@@ -200,15 +215,17 @@ const RecipientRowInner = ({
         />
 
         <Button
+          type="button"
           variant="ghost"
-          className={cn('mt-auto px-2', {
+          className={cn('mt-auto hidden px-2 sm:inline-flex', {
             'sm:mb-6': rowErrors,
           })}
+          aria-label={t`Remove recipient`}
           data-testid="remove-signer-button"
-          disabled={isFieldDisabled || isRemoveDisabled || isDirectRecipient}
+          disabled={isFieldDisabled || !canRemoveRecipient}
           onClick={() => onRemove(signerIndex)}
         >
-          <TrashIcon className="h-4 w-4" />
+          <TrashIcon aria-hidden="true" className="h-4 w-4" />
         </Button>
       </div>
 
