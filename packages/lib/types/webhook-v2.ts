@@ -9,7 +9,7 @@ export const WEBHOOK_VERSION = {
  * A type is never changed in a breaking way once released. Publish a new type instead.
  */
 export const WEBHOOK_V2_EVENT_TYPE = {
-  RECIPIENT_EXTERNAL_2FA_REQUESTED: 'recipient.external_2fa.requested',
+  RECIPIENT_EXTERNAL_2FA_REQUESTED: 'recipient.external_2fa_requested',
 } as const;
 
 export type TWebhookV2EventType = (typeof WEBHOOK_V2_EVENT_TYPE)[keyof typeof WEBHOOK_V2_EVENT_TYPE];

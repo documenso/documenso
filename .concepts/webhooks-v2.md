@@ -8,7 +8,7 @@ It consists of a `version` on each webhook, a generated signing secret, three si
 
 An example of an event type would be:
 
-"recipient.external_2fa.requested"
+"recipient.external_2fa_requested"
 
 ## Decisions
 
@@ -27,3 +27,4 @@ An example of an event type would be:
 - Not following redirects. Only a 2xx response counts as delivered.
 - Not putting a recipient's signing token in a version 2 payload.
 - Not changing a released event type in a breaking way. Fields can be added, and anything else needs a new event type.
+- Not nesting event types deeper than `<resource>.<event>`. The event part uses underscores, as in `recipient.external_2fa_requested`, so a new event never needs a third level.

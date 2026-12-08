@@ -192,7 +192,7 @@ model Webhook {
   version       Int                    @default(1)
   /// Version 1 subscriptions.
   eventTriggers WebhookTriggerEvents[]
-  /// Version 2 subscriptions, as dot-delimited event types such as `recipient.external_2fa.requested`.
+  /// Version 2 subscriptions, as dot-delimited event types such as `recipient.external_2fa_requested`.
   events        String[]               @default([])
   secret        String?
   enabled       Boolean                @default(true)
@@ -216,7 +216,7 @@ model WebhookCall {
   url             String
   /// Version 1 calls only.
   event           WebhookTriggerEvents?
-  /// Version 2 calls only, such as `recipient.external_2fa.requested`.
+  /// Version 2 calls only, such as `recipient.external_2fa_requested`.
   eventType       String?
   /// Version 2 calls only. The `id` of the event, sent in the `webhook-id` header.
   eventId         String?

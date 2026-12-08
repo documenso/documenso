@@ -499,7 +499,7 @@ Documenso refuses to send an envelope with `EXTERNAL_TWO_FACTOR_AUTH` if the tea
 #### When the recipient signs
 
 1. The recipient selects **Complete** and **Sign**.
-2. Documenso sends a `recipient.external_2fa.requested` request to your endpoint. The request contains the `code`.
+2. Documenso sends a `recipient.external_2fa_requested` request to your endpoint. The request contains the `code`.
 3. Your endpoint verifies the signature of the request and sends the `code` to the recipient through a channel that you select, for example SMS.
 4. Your endpoint returns a `2xx` status code in 5 seconds.
 5. The recipient enters the code to complete the document.
@@ -507,7 +507,7 @@ Documenso refuses to send an envelope with `EXTERNAL_TWO_FACTOR_AUTH` if the tea
 ```json
 {
   "id": "evt_abcdefhiklmnorstuvwxyzab",
-  "type": "recipient.external_2fa.requested",
+  "type": "recipient.external_2fa_requested",
   "timestamp": "2026-12-02T10:30:00.000Z",
   "data": {
     "envelopeId": "envelope_abcdefhiklmnorst",

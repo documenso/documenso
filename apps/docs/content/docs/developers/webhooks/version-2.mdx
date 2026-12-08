@@ -16,7 +16,7 @@ Version 1 and version 2 webhooks have different events and different request for
 | ------------ | ----------------------------------------- | ----------------------------------------- |
 | Verification | Secret in the `X-Documenso-Secret` header | HMAC-SHA256 signature of the request body |
 | Secret       | You select it. It is optional             | Documenso generates it and shows it once  |
-| Event names  | `DOCUMENT_COMPLETED`                      | `recipient.external_2fa.requested`        |
+| Event names  | `DOCUMENT_COMPLETED`                      | `recipient.external_2fa_requested`        |
 | Request body | `event`, `payload`, `createdAt`           | `id`, `type`, `timestamp`, `data`         |
 | URL          | HTTP or HTTPS                             | HTTPS only                                |
 
@@ -43,7 +43,7 @@ To get a new signing secret, open the menu next to **Edit**, select **Delete** a
 
 ### Send a test request
 
-Open the menu next to **Edit** and select **Send test** to send a sample `recipient.external_2fa.requested` request to your endpoint. Documenso shows the status code that your endpoint returns.
+Open the menu next to **Edit** and select **Send test** to send a sample `recipient.external_2fa_requested` request to your endpoint. Documenso shows the status code that your endpoint returns.
 
 The sample request has the `recipientId` 0, the `envelopeId` `envelope_test` and the `code` `000000`. These values do not belong to a recipient. The signature is valid, so you can use the request to test your verification.
 
@@ -58,7 +58,7 @@ webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 
 {
   "id": "evt_abcdefhiklmnorstuvwxyzab",
-  "type": "recipient.external_2fa.requested",
+  "type": "recipient.external_2fa_requested",
   "timestamp": "2026-12-02T10:30:00.000Z",
   "data": {
     "envelopeId": "envelope_abcdefhiklmnorst",
@@ -190,7 +190,7 @@ Open the menu next to **Edit** and select **Logs** to see each request and the r
 
 ## Events
 
-### `recipient.external_2fa.requested`
+### `recipient.external_2fa_requested`
 
 Documenso sends this event when a recipient with the `EXTERNAL_TWO_FACTOR_AUTH` access authentication requests a code. Your endpoint sends the code to the recipient, for example by SMS. The recipient enters the code to complete the document.
 
