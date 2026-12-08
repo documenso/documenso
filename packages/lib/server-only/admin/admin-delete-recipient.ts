@@ -18,6 +18,7 @@ import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { getRecipientsInActiveSigningStep, isRecipientTurnBySigningOrder } from '../../utils/recipient-groups';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
+import { lockEnvelope } from '../envelope/lock-envelope';
 
 export type AdminDeleteRecipientOptions = {
   recipientId: number;
@@ -43,7 +44,6 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
           type: true,
           status: true,
           signatureLevel: true,
-          completedAt: true,
           userId: true,
           documentMeta: {
             select: {
@@ -84,17 +84,10 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
   // The TSP (AES/QES) lock protects WYSIWYS and is not bypassed for admins.
   await assertEnvelopeMutable(envelope);
 
-  const deletedRecipient = await prisma.$transaction(async (tx) => {
-    await assertEnvelopeMutable(envelope, tx);
+  const { deletedRecipient, envelopeStatus } = await prisma.$transaction(async (tx) => {
+    const lockedEnvelope = await lockEnvelope(tx, envelope.id);
 
-    const lockedEnvelope = await tx.envelope.findFirstOrThrow({
-      where: {
-        id: envelope.id,
-      },
-      select: {
-        status: true,
-      },
-    });
+    await assertEnvelopeMutable(lockedEnvelope);
 
     if (isDocumentCompleted(lockedEnvelope)) {
       throw new AppError(AppErrorCode.INVALID_REQUEST, {
@@ -118,11 +111,16 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
       }),
     });
 
-    return await tx.recipient.delete({
+    const deletedRecipient = await tx.recipient.delete({
       where: {
         id: recipientId,
       },
     });
+
+    return {
+      deletedRecipient,
+      envelopeStatus: lockedEnvelope.status,
+    };
   });
 
   const shouldNotifyRecipient = recipient.sendStatus === SendStatus.SENT && recipient.role !== RecipientRole.CC;
@@ -139,7 +137,7 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
 
   // The removed recipient may have been the only thing blocking completion or
   // the next sequential step, so seal or advance as the signing flow would.
-  if (envelope.status !== DocumentStatus.PENDING) {
+  if (envelopeStatus !== DocumentStatus.PENDING) {
     return deletedRecipient;
   }
 

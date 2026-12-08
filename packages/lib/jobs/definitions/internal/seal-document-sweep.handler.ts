@@ -1,3 +1,5 @@
+import { sql } from '@documenso/prisma';
+import { DocumentStatus } from '@prisma/client';
 import { DateTime } from 'luxon';
 
 import { selectUnsealedEnvelopes } from '../../../server-only/document/select-unsealed-envelopes';
@@ -29,15 +31,31 @@ export const run = async ({ io }: { payload: TSealDocumentSweepJobDefinition; io
         ),
       ),
     )
-    // Exclude envelopes where all activity is older than 6 hours.
-    // These are likely stuck due to a deeper issue and should not be retried.
+    // Exclude envelopes where all activity is older than 6 hours. For a REJECTED
+    // envelope whose rejecting recipient was removed (leaving no recipient signedAt),
+    // fall back to Envelope.updatedAt against the same 15m..6h window.
     .where((eb) =>
-      eb.exists(
-        eb
-          .selectFrom('Recipient')
-          .whereRef('Recipient.envelopeId', '=', 'Envelope.id')
-          .where('Recipient.signedAt', '>', sixHoursAgo),
-      ),
+      eb.or([
+        eb.exists(
+          eb
+            .selectFrom('Recipient')
+            .whereRef('Recipient.envelopeId', '=', 'Envelope.id')
+            .where('Recipient.signedAt', '>', sixHoursAgo),
+        ),
+        eb.and([
+          eb('Envelope.status', '=', sql.lit(DocumentStatus.REJECTED)),
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('Recipient')
+                .whereRef('Recipient.envelopeId', '=', 'Envelope.id')
+                .where('Recipient.signedAt', 'is not', null),
+            ),
+          ),
+          eb('Envelope.updatedAt', '<=', fifteenMinutesAgo),
+          eb('Envelope.updatedAt', '>', sixHoursAgo),
+        ]),
+      ]),
     )
     .limit(100)
     .execute();

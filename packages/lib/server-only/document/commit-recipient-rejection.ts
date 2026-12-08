@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { DocumentStatus, SigningStatus } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
+import { lockEnvelope } from '../envelope/lock-envelope';
 
 type CommitRecipientRejectionOptions = {
   envelopeId: string;
@@ -10,29 +11,20 @@ type CommitRecipientRejectionOptions = {
 };
 
 /**
- * Moves the envelope from PENDING to REJECTED and the recipient from NOT_SIGNED
- * to REJECTED. The envelope is marked here rather than by the seal job, so other
- * recipients are locked out as soon as the caller's transaction commits.
+ * Locks the envelope row, verifies it is still pending and the recipient has
+ * not acted, and moves both to REJECTED. Marking the envelope here rather than
+ * in the seal job locks other recipients out as soon as the transaction commits.
  *
- * Must run inside the transaction that records the rejection. Both updates are
- * conditional: a rejection or a completion that got in first makes this throw,
- * and the throw is what rolls the envelope back to PENDING.
+ * Must be the first statement of the caller's transaction so `lockEnvelope`
+ * runs before any other lock is acquired.
  */
 export const commitRecipientRejection = async (
   tx: Prisma.TransactionClient,
   { envelopeId, recipientId, reason }: CommitRecipientRejectionOptions,
 ) => {
-  const { count: rejectedEnvelopeCount } = await tx.envelope.updateMany({
-    where: {
-      id: envelopeId,
-      status: DocumentStatus.PENDING,
-    },
-    data: {
-      status: DocumentStatus.REJECTED,
-    },
-  });
+  const lockedEnvelope = await lockEnvelope(tx, envelopeId);
 
-  if (rejectedEnvelopeCount === 0) {
+  if (lockedEnvelope.status !== DocumentStatus.PENDING) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, {
       message: `Document ${envelopeId} must be pending to reject`,
     });
@@ -41,6 +33,7 @@ export const commitRecipientRejection = async (
   const [rejectedRecipient] = await tx.recipient.updateManyAndReturn({
     where: {
       id: recipientId,
+      envelopeId,
       signingStatus: SigningStatus.NOT_SIGNED,
     },
     data: {
@@ -55,6 +48,15 @@ export const commitRecipientRejection = async (
       message: `Recipient ${recipientId} has already actioned this document`,
     });
   }
+
+  await tx.envelope.update({
+    where: {
+      id: envelopeId,
+    },
+    data: {
+      status: DocumentStatus.REJECTED,
+    },
+  });
 
   return rejectedRecipient;
 };

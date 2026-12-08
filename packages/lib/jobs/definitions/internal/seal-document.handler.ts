@@ -95,12 +95,15 @@ export const run = async ({ payload, io }: { payload: TSealDocumentJobDefinition
 
     // Rejecting sets the envelope status in the same transaction as the recipient,
     // so the status alone is the record of a rejection: the recipient who rejected
-    // may since have been edited or removed.
-    const isEnvelopeRejected = envelope.status === DocumentStatus.REJECTED;
+    // may since have been edited or removed. Older rejections only marked the recipient.
+    const rejectedRecipient = envelope.recipients.find(
+      (recipient) => recipient.role !== RecipientRole.CC && recipient.signingStatus === SigningStatus.REJECTED,
+    );
+
+    const isRejected = envelope.status === DocumentStatus.REJECTED || Boolean(rejectedRecipient);
 
     const isComplete =
-      isEnvelopeRejected ||
-      envelope.recipients.some((recipient) => recipient.signingStatus === SigningStatus.REJECTED) ||
+      isRejected ||
       envelope.recipients.every(
         (recipient) => recipient.signingStatus === SigningStatus.SIGNED || recipient.role === RecipientRole.CC,
       );
@@ -118,15 +121,6 @@ export const run = async ({ payload, io }: { payload: TSealDocumentJobDefinition
     if (envelopeItems.length < 1) {
       throw new Error(`Document ${envelope.id} has no envelope items`);
     }
-
-    const recipientsWithoutCCers = envelope.recipients.filter((recipient) => recipient.role !== RecipientRole.CC);
-
-    // A rejection recorded before rejecting set the envelope status only marked the recipient.
-    const rejectedRecipient = recipientsWithoutCCers.find(
-      (recipient) => recipient.signingStatus === SigningStatus.REJECTED,
-    );
-
-    const isRejected = isEnvelopeRejected || Boolean(rejectedRecipient);
 
     // Get the rejection reason from the rejected recipient
     const rejectionReason = rejectedRecipient?.rejectionReason ?? '';
@@ -355,11 +349,7 @@ export const run = async ({ payload, io }: { payload: TSealDocumentJobDefinition
     teamId: updatedEnvelope.teamId ?? undefined,
   });
 
-  let shouldSendCompletedEmail = sendEmail && !isResealing && !isRejected;
-
-  if (isResealing && !isRejected && !isDocumentCompleted(envelopeStatus)) {
-    shouldSendCompletedEmail = sendEmail;
-  }
+  const shouldSendCompletedEmail = sendEmail && !isRejected && (!isResealing || !isDocumentCompleted(envelopeStatus));
 
   if (shouldSendCompletedEmail) {
     await jobs.triggerJob({

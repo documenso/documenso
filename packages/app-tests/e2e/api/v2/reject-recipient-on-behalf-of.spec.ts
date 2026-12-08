@@ -106,44 +106,46 @@ test.describe('Reject recipient on behalf of', () => {
 
     const { documentData } = envelope.envelopeItems[0];
 
-    // The seal job cannot read this PDF and never finishes, so the status
-    // asserted below can only have been written by the rejection itself.
+    // The seal job cannot read this PDF and never finishes, so the status and
+    // lockout asserted below can only have been written by the rejection itself.
     await prisma.documentData.update({
       where: { id: documentData.id },
       data: { data: 'not-a-pdf', initialData: 'not-a-pdf' },
     });
 
-    const res = await rejectRecipient(request, token, envelope.id, rejecter.id, 'Declined out of band');
+    try {
+      const res = await rejectRecipient(request, token, envelope.id, rejecter.id, 'Declined out of band');
 
-    expect(res.status()).toBe(200);
+      expect(res.status()).toBe(200);
 
-    const envelopeRes = await request.get(`${baseUrl}/envelope/${envelope.id}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+      const envelopeRes = await request.get(`${baseUrl}/envelope/${envelope.id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
 
-    expect(envelopeRes.status()).toBe(200);
-    expect((await envelopeRes.json()).status).toBe(DocumentStatus.REJECTED);
+      expect(envelopeRes.status()).toBe(200);
+      expect((await envelopeRes.json()).status).toBe(DocumentStatus.REJECTED);
 
-    // Put the PDF back, or the seal sweep of a long-running server keeps
-    // retrying this envelope every 15 minutes for 6 hours.
-    await prisma.documentData.update({
-      where: { id: documentData.id },
-      data: { data: documentData.data, initialData: documentData.initialData },
-    });
+      const bystanderRejectRes = await rejectRecipient(request, token, envelope.id, bystander.id, 'Too late');
 
-    const bystanderRejectRes = await rejectRecipient(request, token, envelope.id, bystander.id, 'Too late');
+      expect(bystanderRejectRes.status()).toBe(400);
 
-    expect(bystanderRejectRes.status()).toBe(400);
+      await expect(
+        completeDocumentWithToken({ token: bystander.token, id: { type: 'envelopeId', id: envelope.id } }),
+      ).rejects.toMatchObject({ code: AppErrorCode.ENVELOPE_REJECTED });
 
-    await expect(
-      completeDocumentWithToken({ token: bystander.token, id: { type: 'envelopeId', id: envelope.id } }),
-    ).rejects.toMatchObject({ code: AppErrorCode.ENVELOPE_REJECTED });
+      const untouchedBystander = await prisma.recipient.findUniqueOrThrow({
+        where: { id: bystander.id },
+      });
 
-    const untouchedBystander = await prisma.recipient.findUniqueOrThrow({
-      where: { id: bystander.id },
-    });
-
-    expect(untouchedBystander.signingStatus).toBe(SigningStatus.NOT_SIGNED);
+      expect(untouchedBystander.signingStatus).toBe(SigningStatus.NOT_SIGNED);
+    } finally {
+      // Put the PDF back, or the seal sweep of a long-running server keeps
+      // retrying this envelope every 15 minutes for 6 hours.
+      await prisma.documentData.update({
+        where: { id: documentData.id },
+        data: { data: documentData.data, initialData: documentData.initialData },
+      });
+    }
   });
 
   test('should attribute the rejection to the elected team member when actAsEmail is supplied', async ({ request }) => {

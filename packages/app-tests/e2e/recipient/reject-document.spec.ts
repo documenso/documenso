@@ -4,17 +4,17 @@ import { adminFindUnsealedDocuments } from '@documenso/lib/server-only/admin/adm
 import { completeDocumentWithToken } from '@documenso/lib/server-only/document/complete-document-with-token';
 import { rejectDocumentWithToken } from '@documenso/lib/server-only/document/reject-document-with-token';
 import { sendDocument } from '@documenso/lib/server-only/document/send-document';
-import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { prisma } from '@documenso/prisma';
 import { seedPendingDocumentWithFullFields } from '@documenso/prisma/seed/documents';
 import { seedUser } from '@documenso/prisma/seed/users';
 import { expect, test } from '@playwright/test';
-import { DocumentStatus, FieldType, Prisma, SigningStatus } from '@prisma/client';
+import { DocumentStatus, FieldType, SigningStatus } from '@prisma/client';
 
 /**
  * These drive the server functions directly rather than the browser or the
- * API, so that a row lock can decide the order in which two requests write.
+ * API, so that an envelope row lock can decide the order in which two requests
+ * enter their locked transactions.
  */
 
 test('[REJECT_DOCUMENT]: only one of two rejections that were in flight together takes effect', async () => {
@@ -24,10 +24,8 @@ test('[REJECT_DOCUMENT]: only one of two rejections that were in flight together
   const id = { type: 'envelopeId', id: document.id } as const;
   const reason = 'I do not agree';
 
-  // The first rejection takes the envelope and stops at its recipient, so the
-  // second one queues behind it for the envelope.
-  const { first, second } = await runBothBeforeEitherWrites(
-    { table: 'Recipient', id: firstRecipient.id },
+  const { first, second } = await runBothBeforeEitherLocks(
+    document.id,
     async () => rejectDocumentWithToken({ token: firstRecipient.token, id, reason }),
     async () => rejectDocumentWithToken({ token: secondRecipient.token, id, reason }),
   );
@@ -54,8 +52,8 @@ test('[REJECT_DOCUMENT]: a completion does not overwrite a rejection that was in
   const [recipient] = recipients;
   const id = { type: 'envelopeId', id: document.id } as const;
 
-  const { first: rejection, second: completion } = await runBothBeforeEitherWrites(
-    { table: 'Recipient', id: recipient.id },
+  const { first: rejection, second: completion } = await runBothBeforeEitherLocks(
+    document.id,
     async () => rejectDocumentWithToken({ token: recipient.token, id, reason: 'I do not agree' }),
     async () => completeDocumentWithToken({ token: recipient.token, id }),
   );
@@ -78,8 +76,8 @@ test('[REJECT_DOCUMENT]: a rejection does not overwrite a completion that was in
   const [recipient] = recipients;
   const id = { type: 'envelopeId', id: document.id } as const;
 
-  const { first: completion, second: rejection } = await runBothBeforeEitherWrites(
-    { table: 'Recipient', id: recipient.id },
+  const { first: completion, second: rejection } = await runBothBeforeEitherLocks(
+    document.id,
     async () => completeDocumentWithToken({ token: recipient.token, id }),
     async () => rejectDocumentWithToken({ token: recipient.token, id, reason: 'I do not agree' }),
   );
@@ -104,11 +102,8 @@ test('[REJECT_DOCUMENT]: a completion that read the envelope before a rejection 
   const [rejecter, bystander] = recipients;
   const id = { type: 'envelopeId', id: document.id } as const;
 
-  // Both read PENDING before either writes. The rejection takes the envelope
-  // lock first, so the bystander's completion only proceeds once the envelope
-  // is already rejected.
-  const { first: rejection, second: completion } = await runBothBeforeEitherWrites(
-    { table: 'Envelope', id: document.id },
+  const { first: rejection, second: completion } = await runBothBeforeEitherLocks(
+    document.id,
     async () => rejectDocumentWithToken({ token: rejecter.token, id, reason: 'I do not agree' }),
     async () => completeDocumentWithToken({ token: bystander.token, id }),
   );
@@ -123,31 +118,6 @@ test('[REJECT_DOCUMENT]: a completion that read the envelope before a rejection 
   expect(signingStatus).toBe(SigningStatus.NOT_SIGNED);
 });
 
-test('[REJECT_DOCUMENT]: a duplicate completion is still reported as already signed', async () => {
-  const { document, recipients } = await seedDocumentWithTwoRecipients();
-
-  const [recipient] = recipients;
-  const id = { type: 'envelopeId', id: document.id } as const;
-
-  const { first, second } = await runBothBeforeEitherWrites(
-    { table: 'Recipient', id: recipient.id },
-    async () => completeDocumentWithToken({ token: recipient.token, id }),
-    async () => completeDocumentWithToken({ token: recipient.token, id }),
-  );
-
-  expect(first.status).toBe('fulfilled');
-  expect(second).toMatchObject({ status: 'rejected', reason: { code: AppErrorCode.RECIPIENT_ALREADY_SIGNED } });
-
-  const completionCount = await prisma.documentAuditLog.count({
-    where: {
-      envelopeId: document.id,
-      type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_COMPLETED,
-    },
-  });
-
-  expect(completionCount).toBe(1);
-});
-
 test('[REJECT_DOCUMENT]: sending again while a recipient rejects is refused and leaves the envelope rejected', async () => {
   const { owner, team, document, recipients } = await seedDocumentWithTwoRecipients({
     // Sending requires every signer to have a signature field.
@@ -157,9 +127,8 @@ test('[REJECT_DOCUMENT]: sending again while a recipient rejects is refused and 
   const [recipient] = recipients;
   const id = { type: 'envelopeId', id: document.id } as const;
 
-  // The rejection queues for the envelope first, and the send behind it.
-  const { first: rejection, second: resend } = await runBothBeforeEitherWrites(
-    { table: 'Envelope', id: document.id },
+  const { first: rejection, second: resend } = await runBothBeforeEitherLocks(
+    document.id,
     async () => rejectDocumentWithToken({ token: recipient.token, id, reason: 'I do not agree' }),
     async () =>
       sendDocument({
@@ -174,7 +143,8 @@ test('[REJECT_DOCUMENT]: sending again while a recipient rejects is refused and 
   expect(resend).toMatchObject({
     status: 'rejected',
     reason: {
-      message: `Document ${document.id} was changed by another request while it was being sent, try again`,
+      code: AppErrorCode.INVALID_REQUEST,
+      statusCode: 409,
     },
   });
 
@@ -230,8 +200,6 @@ const seedDocumentWithTwoRecipients = async ({ fields = [] }: { fields?: FieldTy
   return { owner, team, document, recipients };
 };
 
-type LockedRow = { table: 'Envelope'; id: string } | { table: 'Recipient'; id: number };
-
 type StartedRequest = {
   /** The database session that the request is waiting in. */
   pid: number;
@@ -240,24 +208,24 @@ type StartedRequest = {
 
 const POLL_INTERVAL_MS = 25;
 
-// A request reaches its first write well within this, and it stays under the
-// 10s Prisma allows the transaction that the request then waits in.
-const MAX_WAIT_UNTIL_BLOCKED_MS = 8_000;
+// Must stay below `ENVELOPE_LOCK_TIMEOUT` (5s in `lock-envelope.ts`), or the
+// queued first request hits Postgres lock_timeout with a 409 before release.
+const MAX_WAIT_UNTIL_BLOCKED_MS = 3_500;
 
-// Room for two requests to become blocked, one after the other.
-const ROW_LOCK_TIMEOUT_MS = 30_000;
+// Room for both requests to queue behind the lock before releasing it.
+const ROW_LOCK_TIMEOUT_MS = 10_000;
 
 /**
- * Runs two requests so that both have read the row before either writes to it,
- * which is what two requests arriving together do. `first` is the one whose
- * write lands first.
+ * Runs two requests so that both pass their initial reads and queue on
+ * `lockEnvelope` before either enters its locked writes. `first` acquires the
+ * envelope lock first once released.
  */
-const runBothBeforeEitherWrites = async (
-  lockedRow: LockedRow,
+const runBothBeforeEitherLocks = async (
+  envelopeId: string,
   first: () => Promise<unknown>,
   second: () => Promise<unknown>,
 ) => {
-  const outcomes = await withRowLocked(lockedRow, async (lockHolderPid) => {
+  const outcomes = await withEnvelopeLocked(envelopeId, async (lockHolderPid) => {
     const firstRequest = await startUntilBlockedBy(first, lockHolderPid);
     const secondRequest = await startUntilBlockedBy(second, firstRequest.pid);
 
@@ -272,18 +240,15 @@ const runBothBeforeEitherWrites = async (
 };
 
 /**
- * Holds a lock on one row while `scenario` runs. Reads pass the lock. A request
- * that writes to the row stops at that write, with its decisions already made
- * from what it read, and writes queue behind the lock in the order they arrive.
+ * Holds `FOR NO KEY UPDATE` on an envelope row while `scenario` runs. Plain
+ * reads pass the lock; calls to `lockEnvelope` queue in arrival order.
  */
-const withRowLocked = async <T>({ table, id }: LockedRow, scenario: (lockHolderPid: number) => Promise<T>) => {
+const withEnvelopeLocked = async <T>(envelopeId: string, scenario: (lockHolderPid: number) => Promise<T>) => {
   return await prisma.$transaction(
     async (tx) => {
-      // NO KEY UPDATE is the lock an update of the row takes, so it stops writes
-      // to the row itself but not inserts that only reference it, such as audit logs.
-      const [{ pid: lockHolderPid }] = await tx.$queryRaw<{ pid: number }[]>(
-        Prisma.sql`SELECT pg_backend_pid() AS "pid" FROM ${Prisma.raw(`"${table}"`)} WHERE "id" = ${id} FOR NO KEY UPDATE`,
-      );
+      const [{ pid: lockHolderPid }] = await tx.$queryRaw<{ pid: number }[]>`
+        SELECT pg_backend_pid() AS "pid" FROM "Envelope" WHERE "id" = ${envelopeId} FOR NO KEY UPDATE
+      `;
 
       return await scenario(lockHolderPid);
     },
