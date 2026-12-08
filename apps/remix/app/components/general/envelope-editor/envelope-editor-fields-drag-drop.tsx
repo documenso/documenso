@@ -97,11 +97,21 @@ export const EnvelopeEditorFieldDragDrop = ({
   selectedEnvelopeItemId,
   onFieldSelect,
 }: EnvelopeEditorFieldDragDropProps) => {
-  const { envelope, editorFields, isTemplate, getRecipientColorKey } = useCurrentEnvelopeEditor();
+  const { envelope, editorFields, isTemplate, getRecipientColorKey, setIsPlacingItem } = useCurrentEnvelopeEditor();
 
   const { t } = useLingui();
 
   const [selectedField, setSelectedField] = useState<FieldType | null>(null);
+
+  // Let the canvas know a field is being placed, so it can get its selection
+  // out of the way of the placement click.
+  useEffect(() => {
+    setIsPlacingItem(selectedField !== null);
+
+    return () => {
+      setIsPlacingItem(false);
+    };
+  }, [selectedField, setIsPlacingItem]);
 
   const { isWithinPageBounds, getPage } = useDocumentElement();
 
@@ -253,6 +263,7 @@ export const EnvelopeEditorFieldDragDrop = ({
               onFieldSelect?.(field.type);
             }}
             onMouseDown={() => setSelectedField(field.type)}
+            onMouseUp={(event) => event.stopPropagation()}
             data-selected={selectedField === field.type ? true : undefined}
             className={cn(
               'group flex h-12 cursor-pointer items-center justify-center rounded-lg border border-border px-4 transition-colors',
