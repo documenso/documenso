@@ -17,7 +17,14 @@ import { seedBlankDocument, seedPendingDocumentWithFullFields } from '@documenso
 import { seedTestEmail, seedUser } from '@documenso/prisma/seed/users';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
-import { EnvelopeType, FieldType, type Recipient, RecipientRole, SigningStatus } from '@prisma/client';
+import {
+  DocumentSigningOrder,
+  EnvelopeType,
+  FieldType,
+  type Recipient,
+  RecipientRole,
+  SigningStatus,
+} from '@prisma/client';
 
 import { apiSignin, WEBAPP_ORIGIN_HEADERS } from '../fixtures/authentication';
 import { signSignaturePad } from '../fixtures/signature';
@@ -363,7 +370,7 @@ test('[DOCUMENT_AUTH]: an external 2FA code is sent only for a pending recipient
   expect(receiver.requests).toHaveLength(2);
 
   expect(await requestCode(request, emailOnly), 'recipient without external 2FA').toBe(AppErrorCode.INVALID_REQUEST);
-  expect(await requestCode(request, { id: recipient.id, token: 'unknown-token' })).toBe(AppErrorCode.NOT_FOUND);
+  expect(await requestCode(request, { id: emailOnly.id, token: 'unknown-token' })).toBe(AppErrorCode.NOT_FOUND);
 
   expect(
     await completeDocument(request, {
@@ -382,6 +389,71 @@ test('[DOCUMENT_AUTH]: an external 2FA code is sent only for a pending recipient
     { type: 'DOCUMENT_ACCESS_AUTH_2FA_REQUESTED', recipientId: recipient.id, method: 'external' },
     { type: 'DOCUMENT_ACCESS_AUTH_2FA_VALIDATED', recipientId: recipient.id, method: 'external' },
   ]);
+});
+
+test('[DOCUMENT_AUTH]: with sequential signing, an external 2FA code is sent only once it is the turn of the recipient', async ({
+  request,
+}) => {
+  test.skip(!canDeliverToWebhookReceiver, NO_RECEIVER_REASON);
+
+  const {
+    owner,
+    team,
+    envelopeId,
+    documentId,
+    recipients: [first, second],
+  } = await seedDocument([EXTERNAL, EXTERNAL]);
+
+  await prisma.envelope.update({
+    where: {
+      id: envelopeId,
+    },
+    data: {
+      documentMeta: {
+        update: {
+          signingOrder: DocumentSigningOrder.SEQUENTIAL,
+        },
+      },
+      recipients: {
+        update: [
+          {
+            where: {
+              id: first.id,
+            },
+            data: {
+              signingOrder: 1,
+            },
+          },
+          {
+            where: {
+              id: second.id,
+            },
+            data: {
+              signingOrder: 2,
+            },
+          },
+        ],
+      },
+    },
+  });
+
+  const { receiver } = await seedReceiver({ userId: owner.id, teamId: team.id });
+
+  expect(await requestCode(request, second)).toBe(AppErrorCode.RECIPIENT_OUT_OF_TURN);
+  expect(receiver.requests).toHaveLength(0);
+
+  const { code } = await External2FA.generateCode({ envelopeId, recipientId: first.id });
+
+  expect(
+    await completeDocument(request, {
+      documentId,
+      recipient: first,
+      accessAuthOptions: { type: 'EXTERNAL_TWO_FACTOR_AUTH', token: code },
+    }),
+  ).toBe('SIGNED');
+
+  expect(await requestCode(request, second)).toBe('SENT');
+  expect(JSON.parse(receiver.requests[0].body).data.recipientId).toBe(second.id);
 });
 
 test('[DOCUMENT_AUTH]: completion refuses each code that is not the current external 2FA code of the recipient', async ({

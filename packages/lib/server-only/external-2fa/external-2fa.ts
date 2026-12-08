@@ -2,7 +2,7 @@ import { prisma } from '@documenso/prisma';
 import { hmac } from '@noble/hashes/hmac';
 import { sha256 } from '@noble/hashes/sha256';
 import type { Envelope, Recipient } from '@prisma/client';
-import { EnvelopeType, RecipientRole } from '@prisma/client';
+import { DocumentSigningOrder, EnvelopeType, RecipientRole } from '@prisma/client';
 import { generateHOTP } from 'oslo/otp';
 
 import { DOCUMENSO_ENCRYPTION_KEY } from '../../constants/crypto';
@@ -15,10 +15,16 @@ import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import { logger } from '../../utils/logger';
 import { assertRecipientCanComplete } from '../document/assert-recipient-can-complete';
+import { assertRateLimit } from '../rate-limit/rate-limit-middleware';
+import { requestExternal2FACodeRateLimit } from '../rate-limit/rate-limits';
+import { getIsRecipientsTurnToSign } from '../recipient/get-is-recipient-turn';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
 import { Webhook } from '../webhooks/v2/webhook';
 
 const CODE_PERIOD_MS = 30_000;
+
+// The recipient is not authenticated, so the message names no team or webhook. The logs carry the IDs.
+const EXTERNAL_2FA_DELIVERY_FAILED_MESSAGE = 'The verification code could not be sent';
 
 /**
  * The number of periods a code stays valid after it is issued, so about 5 minutes. The same as codes sent by email.
@@ -158,10 +164,24 @@ export class External2FA {
             authOptions: true,
             userId: true,
             teamId: true,
+            documentMeta: {
+              select: {
+                signingOrder: true,
+              },
+            },
           },
         },
       },
     });
+
+    // The signing token is a credential, so it must never be a rate limit key. An unknown token has no
+    // recipient ID, so it counts against the IP alone, which is held to the lower per-recipient max.
+    assertRateLimit(
+      await requestExternal2FACodeRateLimit.check({
+        ip: requestMetadata?.ipAddress ?? 'unknown',
+        identifier: recipient ? String(recipient.id) : undefined,
+      }),
+    );
 
     if (!recipient) {
       throw new AppError(AppErrorCode.NOT_FOUND, {
@@ -174,6 +194,19 @@ export class External2FA {
     await assertSenderNotDisabled({ userId: envelope.userId });
 
     assertRecipientCanComplete(envelope, recipient);
+
+    if (envelope.documentMeta?.signingOrder === DocumentSigningOrder.SEQUENTIAL) {
+      const isRecipientsTurn = await getIsRecipientsTurnToSign({
+        token: recipient.token,
+      });
+
+      if (!isRecipientsTurn) {
+        throw new AppError(AppErrorCode.RECIPIENT_OUT_OF_TURN, {
+          message: 'It is not your turn to sign this document',
+          statusCode: 400,
+        });
+      }
+    }
 
     const { derivedRecipientAccessAuth } = extractDocumentAuthMethods({
       documentAuth: envelope.authOptions,
@@ -189,8 +222,15 @@ export class External2FA {
     const webhook = await External2FA.findWebhook({ teamId: envelope.teamId });
 
     if (!webhook) {
+      logger.warn({
+        msg: 'External 2FA code requested, but the team has no webhook for the codes',
+        teamId: envelope.teamId,
+        envelopeId: envelope.id,
+        recipientId: recipient.id,
+      });
+
       throw new AppError(AppErrorCode.EXTERNAL_2FA_DELIVERY_FAILED, {
-        message: `Team ${envelope.teamId} has no webhook for external 2FA codes`,
+        message: EXTERNAL_2FA_DELIVERY_FAILED_MESSAGE,
       });
     }
 
@@ -223,7 +263,7 @@ export class External2FA {
       });
 
       throw new AppError(AppErrorCode.EXTERNAL_2FA_DELIVERY_FAILED, {
-        message: `Webhook ${webhook.id} did not accept the external 2FA code`,
+        message: EXTERNAL_2FA_DELIVERY_FAILED_MESSAGE,
       });
     }
 
