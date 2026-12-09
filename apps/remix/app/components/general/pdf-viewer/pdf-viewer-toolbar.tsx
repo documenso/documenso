@@ -105,7 +105,9 @@ export const EnvelopePdfViewerToolbar = ({
   }
 
   return (
-    <div
+    <fieldset
+      aria-label={t`PDF viewer controls`}
+      onMouseUp={(event) => event.stopPropagation()}
       className={cn(
         'fixed z-40 flex w-fit -translate-x-1/2 items-center gap-x-0.5 rounded-xl bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-black/10 dark:ring-white/10',
         className,
@@ -122,6 +124,7 @@ export const EnvelopePdfViewerToolbar = ({
       {showFieldsToggle && (
         <button
           type="button"
+          aria-pressed={!isFieldsHidden}
           title={isFieldsHidden ? t`Show fields` : t`Hide fields`}
           onClick={() => setFieldsVisibility(isFieldsHidden ? 'visible' : 'hidden')}
           className={cn(
@@ -139,6 +142,7 @@ export const EnvelopePdfViewerToolbar = ({
       {showContentsToggle && (
         <button
           type="button"
+          aria-pressed={!isContentsHidden}
           title={isContentsHidden ? t`Show contents` : t`Hide contents`}
           onClick={() => setContentsVisibility(isContentsHidden ? 'visible' : 'hidden')}
           className={cn(
@@ -152,11 +156,11 @@ export const EnvelopePdfViewerToolbar = ({
           <Trans>Contents</Trans>
         </button>
       )}
-    </div>
+    </fieldset>
   );
 };
 
-export const EnvelopePdfViewerZoomControls = () => {
+const EnvelopePdfViewerZoomControls = () => {
   const { t } = useLingui();
   const { viewerControls } = useCurrentEnvelopeRender();
   const { zoom, setZoom, zoomIn, zoomOut } = viewerControls;

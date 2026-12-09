@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { getContentCountForPage, getFieldCountForPage, getPageCanvas } from '../fixtures/contents';
-import { clickAddMyselfButton, openDocumentEnvelopeEditor } from '../fixtures/envelope-editor';
+import {
+  addEnvelopeItemPdf,
+  clickAddMyselfButton,
+  getEnvelopeItemTitleInputs,
+  openDocumentEnvelopeEditor,
+} from '../fixtures/envelope-editor';
 import { isKonvaNodeVisibleForPage } from '../fixtures/konva';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -18,7 +23,8 @@ test('a mobile palette selection places one item on the next canvas tap', async 
   const openFieldsPanel = page.getByRole('button', { name: 'Add field', exact: true, expanded: false });
   await openFieldsPanel.tap();
   await page.getByRole('button', { name: 'Signature', exact: true }).tap();
-  await expect(page.getByRole('heading', { name: 'Add Fields' })).toBeHidden();
+  await expect(page.getByRole('dialog', { name: 'Add to document' })).toBeHidden();
+  await expect(page.getByRole('status').filter({ hasText: 'Tap the page to place “Signature”' })).toBeVisible();
   expect(await getFieldCountForPage(page)).toBe(0);
   await canvas.tap({ position: { x: 120, y: 120 } });
   await expect.poll(() => getFieldCountForPage(page)).toBe(1);
@@ -30,34 +36,91 @@ test('a mobile palette selection places one item on the next canvas tap', async 
   expect(await getContentCountForPage(page)).toBe(0);
   await canvas.tap({ position: { x: 150, y: 220 } });
   await expect.poll(() => getContentCountForPage(page)).toBe(1);
-  await expect(page.getByRole('button', { name: 'Add content', exact: true })).toBeVisible();
+  await expect(openFieldsPanel).toBeVisible();
+
+  const contents = page.getByRole('group', { name: 'PDF viewer controls' }).getByRole('button', { name: 'Contents' });
+  await contents.tap();
+  await expect.poll(() => isKonvaNodeVisibleForPage(page, 1, '.content-group')).toBe(false);
+  await contents.tap();
+  await expect.poll(() => isKonvaNodeVisibleForPage(page, 1, '.content-group')).toBe(true);
 });
 
-test('mobile view options control the PDF zoom and field visibility', async ({ page }) => {
+test('mobile viewer controls can be used during field placement', async ({ page }) => {
   const canvas = getPageCanvas(page);
-  await page.getByRole('button', { name: 'Add field', exact: true }).tap();
-  await page.getByRole('button', { name: 'Signature', exact: true }).tap();
-  await canvas.tap({ position: { x: 120, y: 120 } });
-  await expect.poll(() => isKonvaNodeVisibleForPage(page, 1, '.field-group')).toBe(true);
-
+  await expect(canvas).toBeVisible();
   const canvasWidth = () => canvas.evaluate((el) => el.getBoundingClientRect().width);
   const originalWidth = await canvasWidth();
-  const viewOptions = page.getByRole('button', { name: 'View options' });
-  const options = page.getByRole('dialog', { name: 'View options' });
+  const viewer = page.getByRole('group', { name: 'PDF viewer controls' });
+  const addField = page.getByRole('button', { name: 'Add field', exact: true });
 
-  await expect(page.getByRole('button', { name: 'Zoom in' })).toBeHidden();
-  await viewOptions.tap();
-  await options.getByRole('button', { name: 'Zoom in' }).tap();
+  await addField.tap();
+  await page.getByRole('button', { name: 'Signature', exact: true }).tap();
+  await viewer.getByRole('button', { name: 'Zoom in' }).tap();
   await expect.poll(canvasWidth).toBeGreaterThan(originalWidth);
-  await options.getByTitle('Reset zoom').tap();
+  await viewer.getByTitle('Reset zoom').tap();
   await expect.poll(canvasWidth).toBe(originalWidth);
 
-  await options.getByRole('switch', { name: 'Show fields' }).tap();
+  await page.getByRole('combobox').tap();
+  await page.getByRole('option').first().tap();
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  expect(await getFieldCountForPage(page)).toBe(0);
+  await canvas.tap({ position: { x: 120, y: 120 } });
+  await expect.poll(() => getFieldCountForPage(page)).toBe(1);
+
+  const fields = viewer.getByRole('button', { name: 'Fields', exact: true });
+  await fields.tap();
   await expect.poll(() => isKonvaNodeVisibleForPage(page, 1, '.field-group')).toBe(false);
-  await page.keyboard.press('Escape');
-  await expect(options).toBeHidden();
-  await viewOptions.tap();
-  await expect(options.getByRole('switch', { name: 'Show fields' })).not.toBeChecked();
-  await options.getByRole('switch', { name: 'Show fields' }).tap();
+  await fields.tap();
   await expect.poll(() => isKonvaNodeVisibleForPage(page, 1, '.field-group')).toBe(true);
+
+  await addField.tap();
+  await page.getByRole('button', { name: 'Date', exact: true }).tap();
+  await page.getByRole('button', { name: 'Cancel' }).tap();
+  await canvas.tap({ position: { x: 180, y: 240 } });
+  expect(await getFieldCountForPage(page)).toBe(1);
+});
+
+test('the mobile document row switches files and shows the active file’s field count', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByTestId('envelope-editor-mobile-step-upload').tap();
+  const titles = getEnvelopeItemTitleInputs(page);
+  const firstTitle = await titles.first().inputValue();
+  const secondTitle = 'Second document with a long filename.pdf';
+  await addEnvelopeItemPdf(page, secondTitle);
+  await expect(titles.nth(1)).toHaveValue(secondTitle);
+
+  await page.getByTestId('envelope-editor-mobile-step-addFields').tap();
+  await page.getByRole('button', { name: firstTitle }).tap();
+  await page.getByRole('menuitemradio', { name: secondTitle }).tap();
+  const activeDocument = page.getByRole('button', { name: secondTitle });
+  await expect(activeDocument).toContainText('0 Fields');
+
+  const addField = page.getByRole('button', { name: 'Add field', exact: true });
+  const row = page.getByRole('group', { name: 'Active document' });
+  const rowBefore = await row.boundingBox();
+  await expect(addField).toBeInViewport();
+  await page.getByRole('button', { name: 'Zoom in' }).tap();
+  await page.getByRole('button', { name: 'Zoom in' }).tap();
+  const scroller = page
+    .locator('[data-pdf-content]')
+    .locator('xpath=ancestor::div[contains(@class,"overflow-auto")][1]');
+  await scroller.evaluate((el) => el.scrollTo(el.scrollWidth, el.scrollHeight));
+  await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await row.boundingBox()).toEqual(rowBefore);
+  await expect(addField).toBeInViewport();
+
+  await page.getByTitle('Reset zoom').tap();
+  await addField.tap();
+  await page.getByRole('button', { name: 'Signature', exact: true }).tap();
+  await getPageCanvas(page).tap({ position: { x: 120, y: 120 } });
+  await expect(activeDocument).toContainText('1 Field');
+
+  await activeDocument.tap();
+  await page.getByRole('menuitemradio', { name: firstTitle }).tap();
+  const firstDocument = page.getByRole('button', { name: firstTitle });
+  await expect(firstDocument).toContainText('0 Fields');
+  await firstDocument.tap();
+  await page.getByRole('menuitem', { name: 'Edit document' }).tap();
+  await expect(page.getByRole('dialog', { name: 'Edit Item' })).toBeVisible();
 });

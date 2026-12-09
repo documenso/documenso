@@ -1,7 +1,7 @@
 import { getBoundingClientRect } from '@documenso/lib/client-only/get-bounding-client-rect';
 import { useDocumentElement } from '@documenso/lib/client-only/hooks/use-document-element';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
-import { PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
+import { PDF_VIEWER_CONTENT_SELECTOR, PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
 import { FIELD_META_DEFAULT_VALUES } from '@documenso/lib/types/field-meta';
 import { nanoid } from '@documenso/lib/universal/id';
 import { canRecipientFieldsBeModified } from '@documenso/lib/utils/recipients';
@@ -23,7 +23,7 @@ import {
   TextIcon,
   UserIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 const MIN_HEIGHT_PX = 12;
@@ -86,34 +86,23 @@ export const fieldButtonList = [
   },
 ];
 
+export type FieldDragDropItem = (typeof fieldButtonList)[number];
+
 type EnvelopeEditorFieldDragDropProps = {
   selectedRecipientId: number | null;
-  selectedEnvelopeItemId: string | null;
-  onFieldSelect?: (fieldType: FieldType) => void;
+  selectedField: FieldType | null;
+  onFieldSelect: (field: FieldDragDropItem) => void;
+  onPick: () => void;
 };
 
 export const EnvelopeEditorFieldDragDrop = ({
   selectedRecipientId,
-  selectedEnvelopeItemId,
+  selectedField,
   onFieldSelect,
+  onPick,
 }: EnvelopeEditorFieldDragDropProps) => {
-  const { envelope, editorFields, isTemplate, getRecipientColorKey, setIsPlacingItem } = useCurrentEnvelopeEditor();
-
+  const { envelope, isTemplate, getRecipientColorKey } = useCurrentEnvelopeEditor();
   const { t } = useLingui();
-
-  const [selectedField, setSelectedField] = useState<FieldType | null>(null);
-
-  // Let the canvas know a field is being placed, so it can get its selection
-  // out of the way of the placement click.
-  useEffect(() => {
-    setIsPlacingItem(selectedField !== null);
-
-    return () => {
-      setIsPlacingItem(false);
-    };
-  }, [selectedField, setIsPlacingItem]);
-
-  const { isWithinPageBounds, getPage } = useDocumentElement();
 
   const isFieldsDisabled = useMemo(() => {
     const selectedSigner = envelope.recipients.find((recipient) => recipient.id === selectedRecipientId);
@@ -129,7 +118,64 @@ export const EnvelopeEditorFieldDragDrop = ({
     }
 
     return !canRecipientFieldsBeModified(selectedSigner, fields);
-  }, [selectedRecipientId, envelope.recipients, envelope.fields]);
+  }, [selectedRecipientId, envelope.recipients, envelope.fields, isTemplate]);
+
+  const selectedRecipientStyles = useMemo(
+    () => getRecipientColorStyles(getRecipientColorKey(selectedRecipientId ?? -1)),
+    [selectedRecipientId, getRecipientColorKey],
+  );
+
+  return (
+    <div className="grid grid-cols-2 gap-x-2 gap-y-2.5">
+      {fieldButtonList.map((field) => (
+        <button
+          disabled={isFieldsDisabled}
+          key={field.type}
+          type="button"
+          onClick={() => {
+            onFieldSelect(field);
+            onPick();
+          }}
+          onMouseDown={() => onFieldSelect(field)}
+          onMouseUp={(event) => event.stopPropagation()}
+          data-selected={selectedField === field.type ? true : undefined}
+          className={cn(
+            'group flex h-10 cursor-pointer items-center justify-center rounded-lg border border-border px-4 transition-colors md:h-12',
+            selectedRecipientStyles.fieldButton,
+          )}
+        >
+          <p
+            className={cn(
+              'flex items-center justify-center gap-x-1.5 font-normal font-noto text-muted-foreground text-sm group-data-[selected]:text-foreground',
+              field.className,
+              selectedRecipientStyles.fieldButtonText,
+            )}
+          >
+            {field.type !== FieldType.SIGNATURE && <field.icon className="h-4 w-4" />}
+            {t(field.name)}
+          </p>
+        </button>
+      ))}
+    </div>
+  );
+};
+
+type EnvelopeEditorFieldPlacementProps = {
+  selectedField: FieldType;
+  selectedRecipientId: number;
+  selectedEnvelopeItemId: string;
+  onFinish: () => void;
+};
+
+export const EnvelopeEditorFieldPlacement = ({
+  selectedField,
+  selectedRecipientId,
+  selectedEnvelopeItemId,
+  onFinish,
+}: EnvelopeEditorFieldPlacementProps) => {
+  const { editorFields, getRecipientColorKey } = useCurrentEnvelopeEditor();
+  const { t } = useLingui();
+  const { getPage, isWithinPageBounds } = useDocumentElement();
 
   const [isFieldWithinBounds, setIsFieldWithinBounds] = useState(false);
   const [coords, setCoords] = useState({
@@ -137,20 +183,13 @@ export const EnvelopeEditorFieldDragDrop = ({
     y: 0,
   });
 
-  const fieldBounds = useRef({
-    height: 0,
-    width: 0,
-  });
-
   const onMouseMove = useCallback(
     (event: MouseEvent) => {
-      setIsFieldWithinBounds(
-        isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, fieldBounds.current.width, fieldBounds.current.height),
-      );
+      setIsFieldWithinBounds(isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, DEFAULT_WIDTH_PX, DEFAULT_HEIGHT_PX));
 
       setCoords({
-        x: event.clientX - fieldBounds.current.width / 2,
-        y: event.clientY - fieldBounds.current.height / 2,
+        x: event.clientX - DEFAULT_WIDTH_PX / 2,
+        y: event.clientY - DEFAULT_HEIGHT_PX / 2,
       });
     },
     [isWithinPageBounds],
@@ -158,17 +197,13 @@ export const EnvelopeEditorFieldDragDrop = ({
 
   const onMouseClick = useCallback(
     (event: MouseEvent) => {
-      if (!selectedField || !selectedRecipientId || !selectedEnvelopeItemId) {
-        return;
-      }
+      const $page =
+        event.target instanceof Element && event.target.closest(PDF_VIEWER_CONTENT_SELECTOR)
+          ? getPage(event, PDF_VIEWER_PAGE_SELECTOR)
+          : null;
 
-      const $page = getPage(event, PDF_VIEWER_PAGE_SELECTOR);
-
-      if (
-        !$page ||
-        !isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, fieldBounds.current.width, fieldBounds.current.height)
-      ) {
-        setSelectedField(null);
+      if (!$page || !isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, DEFAULT_WIDTH_PX, DEFAULT_HEIGHT_PX)) {
+        onFinish();
         return;
       }
 
@@ -181,8 +216,8 @@ export const EnvelopeEditorFieldDragDrop = ({
       let pageY = ((event.pageY - top) / height) * 100;
 
       // Get the bounds as a percentage of the page width and height
-      const fieldPageWidth = (fieldBounds.current.width / width) * 100;
-      const fieldPageHeight = (fieldBounds.current.height / height) * 100;
+      const fieldPageWidth = (DEFAULT_WIDTH_PX / width) * 100;
+      const fieldPageHeight = (DEFAULT_HEIGHT_PX / height) * 100;
 
       // And center it based on the bounds
       pageX -= fieldPageWidth / 2;
@@ -203,116 +238,41 @@ export const EnvelopeEditorFieldDragDrop = ({
 
       editorFields.addField(field);
 
-      setIsFieldWithinBounds(false);
-      setSelectedField(null);
+      onFinish();
     },
-    [isWithinPageBounds, selectedField, selectedRecipientId, selectedEnvelopeItemId, getPage, editorFields],
+    [getPage, isWithinPageBounds, selectedField, selectedRecipientId, selectedEnvelopeItemId, onFinish, editorFields],
   );
 
   useEffect(() => {
-    const observer = new MutationObserver((_mutations) => {
-      const $page = document.querySelector(PDF_VIEWER_PAGE_SELECTOR);
-
-      if (!$page) {
-        return;
-      }
-
-      fieldBounds.current = {
-        height: Math.max(DEFAULT_HEIGHT_PX),
-        width: Math.max(DEFAULT_WIDTH_PX),
-      };
-    });
-
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (selectedField) {
-      window.addEventListener('mousemove', onMouseMove);
-      window.addEventListener('mouseup', onMouseClick);
-    }
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseClick);
 
     return () => {
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseClick);
     };
-  }, [onMouseClick, onMouseMove, selectedField]);
+  }, [onMouseClick, onMouseMove]);
 
-  const selectedRecipientStyles = useMemo(
-    () => getRecipientColorStyles(getRecipientColorKey(selectedRecipientId ?? -1)),
-    [selectedRecipientId, getRecipientColorKey],
-  );
-
-  return (
-    <>
-      <div className="grid grid-cols-2 gap-x-2 gap-y-2.5">
-        {fieldButtonList.map((field) => (
-          <button
-            disabled={isFieldsDisabled}
-            key={field.type}
-            type="button"
-            onClick={() => {
-              setSelectedField(field.type);
-              onFieldSelect?.(field.type);
-            }}
-            onMouseDown={() => setSelectedField(field.type)}
-            onMouseUp={(event) => event.stopPropagation()}
-            data-selected={selectedField === field.type ? true : undefined}
-            className={cn(
-              'group flex h-12 cursor-pointer items-center justify-center rounded-lg border border-border px-4 transition-colors',
-              selectedRecipientStyles.fieldButton,
-            )}
-          >
-            <p
-              className={cn(
-                'flex items-center justify-center gap-x-1.5 font-normal font-noto text-muted-foreground text-sm group-data-[selected]:text-foreground',
-                field.className,
-                selectedRecipientStyles.fieldButtonText,
-              )}
-            >
-              {field.type !== FieldType.SIGNATURE && <field.icon className="h-4 w-4" />}
-              {t(field.name)}
-            </p>
-          </button>
-        ))}
-      </div>
-
-      {/*
-       * Portalled to the body because the fields panel ancestor carries a CSS
-       * transform (the slide-in overlay below `md`), which would otherwise
-       * become the containing block for this fixed-position preview and pin
-       * it inside the panel instead of the viewport.
-       */}
-      {selectedField &&
-        createPortal(
-          <div
-            className={cn(
-              'pointer-events-none fixed z-50 flex cursor-pointer flex-col items-center justify-center rounded-[2px] bg-white font-noto text-muted-foreground ring-2 transition duration-200 [container-type:size] dark:text-muted',
-              selectedRecipientStyles.base,
-              selectedField === FieldType.SIGNATURE && 'font-signature',
-              {
-                '-rotate-6 scale-90 opacity-50 dark:bg-black/20': !isFieldWithinBounds,
-                'dark:text-black/60': isFieldWithinBounds,
-              },
-            )}
-            style={{
-              top: coords.y,
-              left: coords.x,
-              height: fieldBounds.current.height,
-              width: fieldBounds.current.width,
-            }}
-          >
-            <span className="text-[clamp(0.425rem,25cqw,0.825rem)]">{t(FRIENDLY_FIELD_TYPE[selectedField])}</span>
-          </div>,
-          document.body,
-        )}
-    </>
+  return createPortal(
+    <div
+      className={cn(
+        'pointer-events-none fixed z-50 flex pointer-coarse:hidden cursor-pointer flex-col items-center justify-center rounded-[2px] bg-white font-noto text-muted-foreground ring-2 transition duration-200 [container-type:size] dark:text-muted',
+        getRecipientColorStyles(getRecipientColorKey(selectedRecipientId)).base,
+        selectedField === FieldType.SIGNATURE && 'font-signature',
+        {
+          '-rotate-6 scale-90 opacity-50 dark:bg-black/20': !isFieldWithinBounds,
+          'dark:text-black/60': isFieldWithinBounds,
+        },
+      )}
+      style={{
+        top: coords.y,
+        left: coords.x,
+        height: DEFAULT_HEIGHT_PX,
+        width: DEFAULT_WIDTH_PX,
+      }}
+    >
+      <span className="text-[clamp(0.425rem,25cqw,0.825rem)]">{t(FRIENDLY_FIELD_TYPE[selectedField])}</span>
+    </div>,
+    document.body,
   );
 };
