@@ -10,7 +10,7 @@ type EnvelopeEditorSettingsConfig = NonNullable<TEnvelopeEditorSettings['setting
 
 export type EnvelopeEditorSettingsTabId = 'general' | 'reminders' | 'notifications' | 'security';
 
-export type EnvelopeEditorSettingsTab = {
+type EnvelopeEditorSettingsTab = {
   id: EnvelopeEditorSettingsTabId;
   title: MessageDescriptor;
   description: MessageDescriptor;
@@ -49,7 +49,7 @@ export const ENVELOPE_EDITOR_SETTINGS_TABS: EnvelopeEditorSettingsTab[] = [
   },
 ];
 
-export type EnvelopeEditorSettingsTabsProps = {
+type EnvelopeEditorSettingsTabsProps = {
   settings: EnvelopeEditorSettingsConfig;
   activeTab: EnvelopeEditorSettingsTabId;
   onActiveTabChange: (tab: EnvelopeEditorSettingsTabId) => void;

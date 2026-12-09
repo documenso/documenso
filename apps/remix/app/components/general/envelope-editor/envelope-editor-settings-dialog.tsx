@@ -340,8 +340,8 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
         {/* Content. */}
         <div className="flex min-h-0 w-full flex-1 flex-col">
           <CardHeader className="shrink-0 border-b p-4 pb-3 md:p-6 md:pb-4">
-            <CardTitle>{selectedTab ? t(selectedTab.title) : ''}</CardTitle>
-            <CardDescription>{selectedTab ? t(selectedTab.description) : ''}</CardDescription>
+            <CardTitle>{t(selectedTab.title)}</CardTitle>
+            <CardDescription>{t(selectedTab.description)}</CardDescription>
           </CardHeader>
 
           <Form {...form}>

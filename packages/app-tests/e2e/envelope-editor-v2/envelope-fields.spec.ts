@@ -3,6 +3,7 @@ import { prisma } from '@documenso/prisma';
 import { expect, type Page, test } from '@playwright/test';
 import { FieldType } from '@prisma/client';
 
+import { getContentCountForPage, getFieldCountForPage, getPageCanvas, selectEditorTab } from '../fixtures/contents';
 import {
   addEnvelopeItemPdf,
   clickAddMyselfButton,
@@ -866,6 +867,35 @@ const assertShiftClickMultiSelectPersistedInDatabase = async ({
 // --- Test describe blocks ---
 
 test.describe('document editor', () => {
+  test('only primary clicks select and place fields and contents', async ({ page }) => {
+    await openDocumentEnvelopeEditor(page);
+    await clickAddMyselfButton(page);
+    await clickEnvelopeEditorStep(page, 'addFields');
+
+    const canvas = getPageCanvas(page);
+    const position = { x: 120, y: 120 };
+    const cases = [
+      { tab: 'Fields', item: 'Signature', getCount: getFieldCountForPage },
+      { tab: 'Contents', item: 'Rectangle', getCount: getContentCountForPage },
+    ] as const;
+
+    for (const { tab, item, getCount } of cases) {
+      await selectEditorTab(page, tab);
+      const option = page.getByRole('button', { name: item, exact: true });
+
+      await option.click({ button: 'right' });
+      await expect(option).not.toHaveAttribute('data-selected', 'true');
+
+      await option.click();
+      await canvas.click({ position, button: 'right' });
+      await expect(option).toHaveAttribute('data-selected', 'true');
+      expect(await getCount(page)).toBe(0);
+
+      await canvas.click({ position });
+      await expect.poll(() => getCount(page)).toBe(1);
+    }
+  });
+
   test('shift+click adds and removes fields from the selection', async ({ page }) => {
     const surface = await openDocumentEnvelopeEditor(page);
     const result = await runShiftClickMultiSelectFlow(surface);

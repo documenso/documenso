@@ -28,12 +28,12 @@ export const EnvelopeItemTitleInput = ({
   const [isTooltipOpen, setIsTooltipOpen] = useState(false);
 
   const [inputWidth, setInputWidth] = useState(200);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const measureRef = useRef<HTMLSpanElement>(null);
+  const $inputRef = useRef<HTMLInputElement>(null);
+  const $measureRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    if (measureRef.current) {
-      const width = measureRef.current.offsetWidth;
+    if ($measureRef.current) {
+      const width = $measureRef.current.offsetWidth;
       const nextInputWidth = Math.max(width + INPUT_WIDTH_PADDING, MIN_INPUT_WIDTH);
 
       setInputWidth(nextInputWidth);
@@ -63,18 +63,18 @@ export const EnvelopeItemTitleInput = ({
     <Tooltip
       open={isTooltipOpen}
       onOpenChange={(open) => {
-        const inputEl = inputRef.current;
-        const isTruncated = inputEl ? inputEl.scrollWidth > inputEl.clientWidth : false;
+        const $input = $inputRef.current;
+        const isTruncated = $input !== null && $input.scrollWidth > $input.clientWidth;
 
-        setIsTooltipOpen(open && isTruncated && document.activeElement !== inputEl);
+        setIsTooltipOpen(open && isTruncated && document.activeElement !== $input);
       }}
     >
       <TooltipTrigger asChild>
         <div className="relative min-w-0 max-w-full shrink">
-          {/* Hidden span to measure text width; inner wrapper prevents horizontal page overflow */}
+          {/* Clip the measuring span so long titles don't widen the page. */}
           <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
             <span
-              ref={measureRef}
+              ref={$measureRef}
               className="absolute top-0 left-0 whitespace-nowrap font-medium text-gray-600 text-sm opacity-0"
               style={{ font: 'inherit' }}
             >
@@ -85,7 +85,7 @@ export const EnvelopeItemTitleInput = ({
             data-testid={dataTestId}
             data-1p-ignore
             autoComplete="off"
-            ref={inputRef}
+            ref={$inputRef}
             type="text"
             value={envelopeItemTitle}
             onChange={(e) => handleTitleChange(e.target.value)}

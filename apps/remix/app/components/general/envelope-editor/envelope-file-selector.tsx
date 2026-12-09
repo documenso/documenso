@@ -2,15 +2,16 @@ import { useCurrentEnvelopeRender } from '@documenso/lib/client-only/providers/e
 import { cn } from '@documenso/ui/lib/utils';
 import { ScrollArea, ScrollBar } from '@documenso/ui/primitives/scroll-area';
 import { Plural } from '@lingui/react/macro';
-import { useLayoutEffect, useRef } from 'react';
+import type { EnvelopeItem, Field } from '@prisma/client';
+import { type ButtonHTMLAttributes, type ReactNode, useLayoutEffect, useRef } from 'react';
 
 type EnvelopeItemSelectorProps = {
   number: number;
-  primaryText: React.ReactNode;
-  secondaryText: React.ReactNode;
+  primaryText: ReactNode;
+  secondaryText: ReactNode;
   isSelected: boolean;
-  buttonProps: React.ButtonHTMLAttributes<HTMLButtonElement>;
-  actionSlot?: React.ReactNode;
+  buttonProps: ButtonHTMLAttributes<HTMLButtonElement>;
+  actionSlot?: ReactNode;
   compact?: boolean;
 };
 
@@ -23,39 +24,44 @@ export const EnvelopeItemSelector = ({
   actionSlot,
   compact,
 }: EnvelopeItemSelectorProps) => {
-  const cardRef = useRef<HTMLDivElement>(null);
+  const $cardRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    const card = cardRef.current;
-    if (!compact || !isSelected || !card) {
+    const $card = $cardRef.current;
+
+    if (!compact || !isSelected || !$card) {
       return;
     }
 
-    const viewport = card.closest('[data-radix-scroll-area-viewport]');
-    if (!viewport) {
+    const $viewport = $card.closest('[data-radix-scroll-area-viewport]');
+
+    if (!$viewport) {
       return;
     }
 
     // Confine scrolling to the strip so selecting a PDF cannot move an embedding page.
     const revealCard = () => {
-      const bounds = card.getBoundingClientRect();
-      const visible = viewport.getBoundingClientRect();
-      if (bounds.left < visible.left) {
-        viewport.scrollBy({ left: bounds.left - visible.left });
-      } else if (bounds.right > visible.right) {
-        viewport.scrollBy({ left: bounds.right - visible.right });
+      const cardBounds = $card.getBoundingClientRect();
+      const viewportBounds = $viewport.getBoundingClientRect();
+
+      if (cardBounds.left < viewportBounds.left) {
+        $viewport.scrollBy({ left: cardBounds.left - viewportBounds.left });
+      } else if (cardBounds.right > viewportBounds.right) {
+        $viewport.scrollBy({ left: cardBounds.right - viewportBounds.right });
       }
     };
 
     revealCard();
+
     const observer = new ResizeObserver(revealCard);
-    observer.observe(viewport);
+    observer.observe($viewport);
+
     return () => observer.disconnect();
   }, [compact, isSelected]);
 
   return (
     <div
-      ref={cardRef}
+      ref={$cardRef}
       className={cn(
         'group flex h-fit max-w-72 shrink-0 rounded-lg border transition-colors',
         compact && 'max-w-[calc(100cqw-1.5rem)] only:w-[100cqw] only:max-w-[100cqw]',
@@ -95,11 +101,11 @@ export const EnvelopeItemSelector = ({
 };
 
 type EnvelopeRendererFileSelectorProps = {
-  fields: { envelopeItemId: string }[];
+  fields: Pick<Field, 'envelopeItemId'>[];
   className?: string;
   compact?: boolean;
-  secondaryOverride?: React.ReactNode;
-  renderItemAction?: (item: { id: string; title: string }) => React.ReactNode;
+  secondaryOverride?: ReactNode;
+  renderItemAction?: (item: Pick<EnvelopeItem, 'id' | 'title'>) => ReactNode;
 };
 
 export const EnvelopeRendererFileSelector = ({

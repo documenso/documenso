@@ -29,7 +29,7 @@ import { EnvelopeEditorSettingsDialog } from '~/components/general/envelope-edit
 import { TemplateDirectLinkBadge } from '../template/template-direct-link-badge';
 import { EnvelopeItemTitleInput } from './envelope-editor-title-input';
 
-export default function EnvelopeEditorHeader() {
+export const EnvelopeEditorHeader = () => {
   const { t } = useLingui();
 
   const {
@@ -163,6 +163,7 @@ export default function EnvelopeEditorHeader() {
                 </Badge>
 
                 <button
+                  type="button"
                   onClick={() => {
                     window.location.reload();
                   }}
@@ -188,7 +189,7 @@ export default function EnvelopeEditorHeader() {
           {editorConfig.settings && (
             <EnvelopeEditorSettingsDialog
               trigger={
-                <Button variant="outline" size="sm">
+                <Button variant="outline" size="sm" aria-label={t`Settings`}>
                   <SettingsIcon className="h-4 w-4" />
                 </Button>
               }
@@ -254,4 +255,4 @@ export default function EnvelopeEditorHeader() {
       </div>
     </nav>
   );
-}
+};

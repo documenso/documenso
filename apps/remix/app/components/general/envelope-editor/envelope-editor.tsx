@@ -1,9 +1,10 @@
+import { useWindowSize } from '@documenso/lib/client-only/hooks/use-window-size';
 import type { EnvelopeEditorStep } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
 import { Separator } from '@documenso/ui/primitives/separator';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@documenso/ui/primitives/sheet';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@documenso/ui/primitives/sheet';
 import { SpinnerBox } from '@documenso/ui/primitives/spinner';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
@@ -22,22 +23,21 @@ import { Link, useSearchParams } from 'react-router';
 import { match } from 'ts-pattern';
 
 import { EnvelopeEditorFieldsPage } from './envelope-editor-fields-page';
-import EnvelopeEditorHeader from './envelope-editor-header';
+import { EnvelopeEditorHeader } from './envelope-editor-header';
 import { EnvelopeEditorMobileNotice } from './envelope-editor-mobile-notice';
 import { EnvelopeEditorPreviewPage } from './envelope-editor-preview-page';
 import { EnvelopeEditorQuickActions, useHasEnvelopeEditorQuickActions } from './envelope-editor-quick-actions';
 import { EnvelopeEditorUploadPage } from './envelope-editor-upload-page';
 
 type EnvelopeEditorStepData = {
-  id: string;
+  id: EnvelopeEditorStep;
   title: MessageDescriptor;
-  /** Short label used where space is limited, such as the mobile step bar. */
   shortTitle: MessageDescriptor;
   icon: LucideIcon;
   description: MessageDescriptor;
 };
 
-const UPLOAD_STEP = {
+const UPLOAD_STEP: EnvelopeEditorStepData = {
   id: 'upload',
   title: msg`Document & Recipients`,
   shortTitle: msg`Documents`,
@@ -45,7 +45,7 @@ const UPLOAD_STEP = {
   description: msg`Upload documents and add recipients`,
 };
 
-const ADD_FIELDS_STEP = {
+const ADD_FIELDS_STEP: EnvelopeEditorStepData = {
   id: 'addFields',
   title: msg`Add Fields`,
   shortTitle: msg`Fields`,
@@ -53,7 +53,7 @@ const ADD_FIELDS_STEP = {
   description: msg`Place and configure form fields in the document`,
 };
 
-const PREVIEW_STEP = {
+const PREVIEW_STEP: EnvelopeEditorStepData = {
   id: 'preview',
   title: msg`Preview`,
   shortTitle: msg`Preview`,
@@ -68,11 +68,8 @@ export const EnvelopeEditor = () => {
     useCurrentEnvelopeEditor();
 
   const [searchParams] = useSearchParams();
-
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-
-  // The mobile "More" sheet holds the quick actions and the return link, so it
-  // is only offered when at least one of them applies.
+  const { width } = useWindowSize();
+  const isDesktop = width >= 768;
   const hasQuickActions = useHasEnvelopeEditorQuickActions();
   const hasMobileMenu = hasQuickActions || !editorConfig.embedded;
 
@@ -99,59 +96,32 @@ export const EnvelopeEditor = () => {
       ...step,
       order: index + 1,
     }));
-  }, [editorConfig]);
+  }, [allowUploadAndRecipientStep, allowAddFieldsStep, allowPreviewStep]);
 
-  const searchParamsStep = useMemo(() => {
-    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-    const searchParamStep = searchParams.get('step') as EnvelopeEditorStep | undefined;
+  const requestedStep = searchParams.get('step');
+  const currentStepData = envelopeEditorSteps.find((step) => step.id === requestedStep) ?? envelopeEditorSteps[0];
+  const activeStep = currentStepData?.id;
+  const [pageToRender, setPageToRender] = useState<EnvelopeEditorStep | 'loading' | undefined>(activeStep);
 
-    // Empty URL param equals upload, otherwise use the step URL param
-    if (!searchParamStep) {
-      return 'upload';
+  useEffect(() => {
+    if (activeStep === pageToRender) {
+      return;
     }
 
-    const validSteps: EnvelopeEditorStep[] = ['upload', 'addFields', 'preview'];
-
-    if (validSteps.includes(searchParamStep)) {
-      return searchParamStep;
-    }
-
-    return 'upload';
-  }, [searchParams]);
-
-  const [pageToRender, setPageToRender] = useState<EnvelopeEditorStep | 'loading'>(searchParamsStep);
-
-  const latestStepChangeTime = useRef(0);
-
-  const handleStepChange = async (step: EnvelopeEditorStep) => {
+    let isCurrent = true;
     setPageToRender('loading');
 
-    const currentTime = Date.now();
-    latestStepChangeTime.current = currentTime;
-
-    await flushAutosave().then(() => {
-      if (currentTime !== latestStepChangeTime.current) {
-        return;
+    void flushAutosave().then(() => {
+      if (isCurrent) {
+        resetForms();
+        setPageToRender(activeStep);
       }
-
-      resetForms();
-      setPageToRender(step);
     });
-  };
 
-  // Watch the URL params and setStep if the step changes.
-  useEffect(() => {
-    const stepParam = searchParams.get('step') || envelopeEditorSteps[0].id;
-
-    const foundStep = envelopeEditorSteps.find((step) => step.id === stepParam);
-
-    if (foundStep && foundStep.id !== pageToRender) {
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      void handleStepChange(foundStep.id as EnvelopeEditorStep);
-    }
-  }, [searchParams]);
-
-  const currentStepData = envelopeEditorSteps.find((step) => step.id === searchParamsStep) || envelopeEditorSteps[0];
+    return () => {
+      isCurrent = false;
+    };
+  }, [activeStep]);
 
   return (
     <div className="flex h-[100dvh] w-full flex-col bg-envelope-editor-background">
@@ -171,70 +141,70 @@ export const EnvelopeEditor = () => {
           )}
         >
           {/* Left section step selector. */}
-          {minimizeLeftSidebar ? (
-            <div className="flex justify-center px-4">
-              <div className="relative flex h-10 w-10 items-center justify-center">
-                <svg className="size-10 -rotate-90" viewBox="0 0 40 40" aria-hidden>
-                  {/* Track circle */}
-                  <circle
-                    cx="20"
-                    cy="20"
-                    r="16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    className="text-muted"
-                  />
-                  {/* Progress arc */}
-                  <motion.circle
-                    cx="20"
-                    cy="20"
-                    r="16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    className="text-primary"
-                    strokeDasharray={2 * Math.PI * 16}
-                    initial={false}
-                    animate={{
-                      strokeDashoffset:
-                        2 * Math.PI * 16 * (1 - (currentStepData.order ?? 0) / envelopeEditorSteps.length),
+          {currentStepData &&
+            (minimizeLeftSidebar ? (
+              <div className="flex justify-center px-4">
+                <div className="relative flex h-10 w-10 items-center justify-center">
+                  <svg className="size-10 -rotate-90" viewBox="0 0 40 40" aria-hidden>
+                    {/* Track circle */}
+                    <circle
+                      cx="20"
+                      cy="20"
+                      r="16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="3"
+                      className="text-muted"
+                    />
+                    {/* Progress arc */}
+                    <motion.circle
+                      cx="20"
+                      cy="20"
+                      r="16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      className="text-primary"
+                      strokeDasharray={2 * Math.PI * 16}
+                      initial={false}
+                      animate={{
+                        strokeDashoffset: 2 * Math.PI * 16 * (1 - currentStepData.order / envelopeEditorSteps.length),
+                      }}
+                      transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                    />
+                  </svg>
+                  <span className="absolute inset-0 flex items-center justify-center font-semibold text-[10px] text-foreground">
+                    <Trans context="The step counter">
+                      {currentStepData.order}/{envelopeEditorSteps.length}
+                    </Trans>
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="px-4">
+                <h3 className="flex items-end justify-between font-semibold text-foreground text-sm">
+                  {isDocument ? <Trans>Document Editor</Trans> : <Trans>Template Editor</Trans>}
+
+                  <span className="ml-2 rounded border bg-muted/50 px-2 py-0.5 text-muted-foreground text-xs">
+                    <Trans context="The step counter">
+                      Step {currentStepData.order}/{envelopeEditorSteps.length}
+                    </Trans>
+                  </span>
+                </h3>
+
+                <div className="relative my-4 h-[4px] rounded-md bg-muted">
+                  <motion.div
+                    layout="size"
+                    layoutId="document-flow-container-step"
+                    className="absolute inset-y-0 left-0 bg-primary"
+                    style={{
+                      width: `${(100 / envelopeEditorSteps.length) * currentStepData.order}%`,
                     }}
-                    transition={{ type: 'spring', stiffness: 300, damping: 30 }}
                   />
-                </svg>
-                <span className="absolute inset-0 flex items-center justify-center font-semibold text-[10px] text-foreground">
-                  <Trans context="The step counter">
-                    {currentStepData.order}/{envelopeEditorSteps.length}
-                  </Trans>
-                </span>
+                </div>
               </div>
-            </div>
-          ) : (
-            <div className="px-4">
-              <h3 className="flex items-end justify-between font-semibold text-foreground text-sm">
-                {isDocument ? <Trans>Document Editor</Trans> : <Trans>Template Editor</Trans>}
-
-                <span className="ml-2 rounded border bg-muted/50 px-2 py-0.5 text-muted-foreground text-xs">
-                  <Trans context="The step counter">
-                    Step {currentStepData.order}/{envelopeEditorSteps.length}
-                  </Trans>
-                </span>
-              </h3>
-
-              <div className="relative my-4 h-[4px] rounded-md bg-muted">
-                <motion.div
-                  layout="size"
-                  layoutId="document-flow-container-step"
-                  className="absolute inset-y-0 left-0 bg-primary"
-                  style={{
-                    width: `${(100 / envelopeEditorSteps.length) * (currentStepData.order ?? 0)}%`,
-                  }}
-                />
-              </div>
-            </div>
-          )}
+            ))}
 
           <div
             className={cn('space-y-3', {
@@ -244,13 +214,15 @@ export const EnvelopeEditor = () => {
           >
             {envelopeEditorSteps.map((step) => {
               const Icon = step.icon;
-              const isActive = searchParamsStep === step.id;
+              const isActive = activeStep === step.id;
 
               return (
                 <button
                   key={step.id}
                   data-testid={`envelope-editor-step-${step.id}`}
                   type="button"
+                  aria-current={isActive ? 'step' : undefined}
+                  aria-label={minimizeLeftSidebar ? t(step.title) : undefined}
                   className={cn(
                     `cursor-pointer rounded-lg text-left transition-colors ${
                       isActive
@@ -261,7 +233,7 @@ export const EnvelopeEditor = () => {
                       'p-3': !minimizeLeftSidebar,
                     },
                   )}
-                  onClick={() => void navigateToStep(step.id as EnvelopeEditorStep)}
+                  onClick={() => navigateToStep(step.id)}
                 >
                   <div className="flex items-center space-x-3">
                     <div
@@ -332,11 +304,9 @@ export const EnvelopeEditor = () => {
                 <Link to={relativePath.basePath}>
                   <ArrowLeftIcon className="h-4 w-4 flex-shrink-0" />
 
-                  {!minimizeLeftSidebar && (
-                    <span className="ml-2">
-                      {isDocument ? <Trans>Return to documents</Trans> : <Trans>Return to templates</Trans>}
-                    </span>
-                  )}
+                  <span className={minimizeLeftSidebar ? 'sr-only' : 'ml-2'}>
+                    {isDocument ? <Trans>Return to documents</Trans> : <Trans>Return to templates</Trans>}
+                  </span>
                 </Link>
               </Button>
             </div>
@@ -354,7 +324,9 @@ export const EnvelopeEditor = () => {
             })
               .with({ pageToRender: 'loading' }, () => <SpinnerBox className="py-32" />)
               .with({ pageToRender: 'upload', allowUploadAndRecipientStep: true }, () => <EnvelopeEditorUploadPage />)
-              .with({ pageToRender: 'addFields', allowAddFieldsStep: true }, () => <EnvelopeEditorFieldsPage />)
+              .with({ pageToRender: 'addFields', allowAddFieldsStep: true }, () => (
+                <EnvelopeEditorFieldsPage isDesktop={isDesktop} />
+              ))
               .with({ pageToRender: 'preview', allowPreviewStep: true }, () => <EnvelopeEditorPreviewPage />)
               .otherwise(() => null)}
           </div>
@@ -366,7 +338,7 @@ export const EnvelopeEditor = () => {
           >
             {envelopeEditorSteps.map((step) => {
               const Icon = step.icon;
-              const isActive = searchParamsStep === step.id;
+              const isActive = activeStep === step.id;
 
               return (
                 <button
@@ -378,7 +350,7 @@ export const EnvelopeEditor = () => {
                     'flex flex-1 flex-col items-center justify-center gap-1 font-medium text-[11px] transition-colors',
                     isActive ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground hover:text-foreground',
                   )}
-                  onClick={() => void navigateToStep(step.id as EnvelopeEditorStep)}
+                  onClick={() => navigateToStep(step.id)}
                 >
                   <Icon className="h-5 w-5" />
                   {t(step.shortTitle)}
@@ -386,46 +358,76 @@ export const EnvelopeEditor = () => {
               );
             })}
 
-            {hasMobileMenu && (
-              <button
-                type="button"
-                className="flex flex-1 flex-col items-center justify-center gap-1 font-medium text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-                onClick={() => setIsMobileMenuOpen(true)}
-              >
-                <MoreHorizontalIcon className="h-5 w-5" />
-                <Trans>More</Trans>
-              </button>
-            )}
+            {hasMobileMenu && <MobileQuickActions isDesktop={isDesktop} />}
           </nav>
         </div>
       </div>
-
-      {/* Mobile quick actions, opened from the "More" item in the step bar. */}
-      {hasMobileMenu && (
-        <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
-          <SheetContent className="flex w-full max-w-[350px] flex-col overflow-y-auto">
-            <SheetHeader className="text-left">
-              <SheetTitle>
-                <Trans>Quick Actions</Trans>
-              </SheetTitle>
-            </SheetHeader>
-
-            <EnvelopeEditorQuickActions showLabels />
-
-            {!editorConfig.embedded && (
-              <Button variant="ghost" className="mt-auto w-full justify-start" asChild>
-                <Link to={relativePath.basePath}>
-                  <ArrowLeftIcon className="h-4 w-4 flex-shrink-0" />
-
-                  <span className="ml-2">
-                    {isDocument ? <Trans>Return to documents</Trans> : <Trans>Return to templates</Trans>}
-                  </span>
-                </Link>
-              </Button>
-            )}
-          </SheetContent>
-        </Sheet>
-      )}
     </div>
+  );
+};
+
+type MobileQuickActionsProps = {
+  isDesktop: boolean;
+};
+
+const MobileQuickActions = ({ isDesktop }: MobileQuickActionsProps) => {
+  const { editorConfig, isDocument, relativePath } = useCurrentEnvelopeEditor();
+  const [isOpen, setIsOpen] = useState(false);
+  const $sheet = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isDesktop || !isOpen) {
+      return;
+    }
+
+    // A settings dialog opened from this sheet can hold unsaved edits across a resize.
+    const closeWhenFocusReturns = () => {
+      if ($sheet.current?.contains(document.activeElement) || document.activeElement === document.body) {
+        setIsOpen(false);
+      }
+    };
+
+    closeWhenFocusReturns();
+    document.addEventListener('focusin', closeWhenFocusReturns);
+
+    return () => document.removeEventListener('focusin', closeWhenFocusReturns);
+  }, [isDesktop, isOpen]);
+
+  return (
+    <Sheet open={isOpen} onOpenChange={setIsOpen}>
+      <SheetTrigger asChild>
+        <button
+          type="button"
+          className="flex flex-1 flex-col items-center justify-center gap-1 font-medium text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <MoreHorizontalIcon className="h-5 w-5" />
+          <Trans>More</Trans>
+        </button>
+      </SheetTrigger>
+      <SheetContent
+        ref={$sheet}
+        aria-describedby={undefined}
+        className="flex w-full max-w-[350px] flex-col overflow-y-auto"
+      >
+        <SheetHeader className="text-left">
+          <SheetTitle>
+            <Trans>Quick Actions</Trans>
+          </SheetTitle>
+        </SheetHeader>
+
+        <EnvelopeEditorQuickActions showLabels />
+
+        {!editorConfig.embedded && (
+          <Button variant="ghost" className="mt-auto w-full justify-start" asChild>
+            <Link to={relativePath.basePath}>
+              <ArrowLeftIcon className="h-4 w-4 shrink-0" />
+              <span className="ml-2">
+                {isDocument ? <Trans>Return to documents</Trans> : <Trans>Return to templates</Trans>}
+              </span>
+            </Link>
+          </Button>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 };

@@ -152,13 +152,17 @@ export const EnvelopeEditorContentDragDrop = ({
             onContentSelect(content);
             onPick();
           }}
-          onMouseDown={() => onContentSelect(content)}
+          onMouseDown={(event) => {
+            if (event.button === 0) {
+              onContentSelect(content);
+            }
+          }}
           onMouseUp={(event) => event.stopPropagation()}
           data-selected={selectedContent?.key === content.key ? true : undefined}
           className="group flex h-10 cursor-pointer items-center justify-center rounded-lg border border-border px-4 transition-colors md:h-12"
         >
           <p className="flex items-center justify-center gap-x-1.5 font-normal font-noto text-muted-foreground text-sm group-data-[selected]:text-foreground">
-            {<content.icon className="h-4 w-4" />}
+            <content.icon className="h-4 w-4" />
             {t(content.name)}
           </p>
         </button>
@@ -186,8 +190,8 @@ export const EnvelopeEditorContentPlacement = ({
 
   const onMouseMove = useCallback(
     (event: MouseEvent) => {
-      const page = getPage(event, PDF_VIEWER_PAGE_SELECTOR);
-      const bounds = resolveDragBounds(selectedContent, page);
+      const $page = getPage(event, PDF_VIEWER_PAGE_SELECTOR);
+      const bounds = resolveDragBounds(selectedContent, $page);
 
       setIsContentWithinBounds(isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, bounds.width, bounds.height));
       setCoords({
@@ -199,8 +203,12 @@ export const EnvelopeEditorContentPlacement = ({
     [getPage, isWithinPageBounds, selectedContent],
   );
 
-  const onMouseClick = useCallback(
+  const onMouseUp = useCallback(
     (event: MouseEvent) => {
+      if (event.button !== 0) {
+        return;
+      }
+
       const $page =
         event.target instanceof Element && event.target.closest(PDF_VIEWER_CONTENT_SELECTOR)
           ? getPage(event, PDF_VIEWER_PAGE_SELECTOR)
@@ -250,13 +258,13 @@ export const EnvelopeEditorContentPlacement = ({
 
   useEffect(() => {
     window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseClick);
+    window.addEventListener('mouseup', onMouseUp);
 
     return () => {
       window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseClick);
+      window.removeEventListener('mouseup', onMouseUp);
     };
-  }, [onMouseClick, onMouseMove]);
+  }, [onMouseMove, onMouseUp]);
 
   return createPortal(
     <div

@@ -399,7 +399,7 @@ export const EnvelopeEditorRecipientForm = () => {
             className="@xl/recipients:order-last @xl/recipients:h-9 h-10"
             size="sm"
             disabled={isSubmitting || watchedSigners.length >= remaining.recipients}
-            onClick={() => onAddSigner()}
+            onClick={onAddSigner}
           >
             <PlusIcon className="mr-1 -ml-1 h-5 w-5" />
             <Trans>Add Signer</Trans>
@@ -412,7 +412,7 @@ export const EnvelopeEditorRecipientForm = () => {
               className="@xl/recipients:h-9 h-10"
               size="sm"
               disabled={isSubmitting || isUserAlreadyARecipient}
-              onClick={() => onAddSelfSigner()}
+              onClick={onAddSelfSigner}
             >
               <Trans>Add Myself</Trans>
             </Button>

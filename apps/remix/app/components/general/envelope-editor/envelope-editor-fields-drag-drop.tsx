@@ -136,7 +136,11 @@ export const EnvelopeEditorFieldDragDrop = ({
             onFieldSelect(field);
             onPick();
           }}
-          onMouseDown={() => onFieldSelect(field)}
+          onMouseDown={(event) => {
+            if (event.button === 0) {
+              onFieldSelect(field);
+            }
+          }}
           onMouseUp={(event) => event.stopPropagation()}
           data-selected={selectedField === field.type ? true : undefined}
           className={cn(
@@ -195,8 +199,12 @@ export const EnvelopeEditorFieldPlacement = ({
     [isWithinPageBounds],
   );
 
-  const onMouseClick = useCallback(
+  const onMouseUp = useCallback(
     (event: MouseEvent) => {
+      if (event.button !== 0) {
+        return;
+      }
+
       const $page =
         event.target instanceof Element && event.target.closest(PDF_VIEWER_CONTENT_SELECTOR)
           ? getPage(event, PDF_VIEWER_PAGE_SELECTOR)
@@ -245,13 +253,13 @@ export const EnvelopeEditorFieldPlacement = ({
 
   useEffect(() => {
     window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseClick);
+    window.addEventListener('mouseup', onMouseUp);
 
     return () => {
       window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseClick);
+      window.removeEventListener('mouseup', onMouseUp);
     };
-  }, [onMouseClick, onMouseMove]);
+  }, [onMouseMove, onMouseUp]);
 
   return createPortal(
     <div

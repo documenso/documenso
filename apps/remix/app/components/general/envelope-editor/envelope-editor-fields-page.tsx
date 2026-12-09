@@ -1,6 +1,5 @@
 import { useDebouncedValue } from '@documenso/lib/client-only/hooks/use-debounced-value';
 import type { TLocalField } from '@documenso/lib/client-only/hooks/use-editor-fields';
-import { useWindowSize } from '@documenso/lib/client-only/hooks/use-window-size';
 import type { EnvelopeEditorTab } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentEnvelopeRender } from '@documenso/lib/client-only/providers/envelope-render-provider';
@@ -119,12 +118,16 @@ const ContentSettingsTypeTranslations: Record<EnvelopeContentType, MessageDescri
 
 type PendingPlacement = { kind: 'field'; item: FieldDragDropItem } | { kind: 'content'; item: ContentDragDropItem };
 
-export const EnvelopeEditorFieldsPage = () => {
+type EnvelopeEditorFieldsPageProps = {
+  isDesktop: boolean;
+};
+
+export const EnvelopeEditorFieldsPage = ({ isDesktop }: EnvelopeEditorFieldsPageProps) => {
   const [searchParams] = useSearchParams();
 
   const team = useCurrentTeam();
 
-  const scrollableContainerRef = useRef<HTMLDivElement>(null);
+  const $scrollableContainer = useRef<HTMLDivElement>(null);
 
   const {
     envelope,
@@ -140,8 +143,6 @@ export const EnvelopeEditorFieldsPage = () => {
   const { currentEnvelopeItem, viewerControls } = useCurrentEnvelopeRender();
 
   const { _ } = useLingui();
-  const { width } = useWindowSize();
-  const isDesktop = width >= 768;
 
   const [isAiFieldDialogOpen, setIsAiFieldDialogOpen] = useState(false);
   const [isAiEnableDialogOpen, setIsAiEnableDialogOpen] = useState(false);
@@ -149,13 +150,14 @@ export const EnvelopeEditorFieldsPage = () => {
 
   const [isMobileFieldsPanelOpen, setIsMobileFieldsPanelOpen] = useState(false);
   const fieldsPanelId = useId();
-  const fieldsPanelTriggerRef = useRef<HTMLButtonElement>(null);
+  const $fieldsPanelTrigger = useRef<HTMLButtonElement>(null);
   const [pendingPlacement, setPendingPlacement] = useState<PendingPlacement | null>(null);
   const isPlacing = pendingPlacement !== null;
   const cancelPlacement = useCallback(() => setPendingPlacement(null), []);
 
   useEffect(() => {
     setIsPlacingItem(isPlacing);
+
     return () => setIsPlacingItem(false);
   }, [isPlacing, setIsPlacingItem]);
 
@@ -171,6 +173,7 @@ export const EnvelopeEditorFieldsPage = () => {
     };
 
     window.addEventListener('keydown', onKeyDown);
+
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isPlacing, cancelPlacement]);
 
@@ -370,6 +373,7 @@ export const EnvelopeEditorFieldsPage = () => {
   const { allowContents } = editorConfig.actions;
   const hasFieldsPanel = currentEnvelopeItem !== null && envelope.recipients.length > 0;
   const canEditDocument = Boolean(editorConfig.envelopeItems?.allowReplace && envelopeItemPermissions.canFileBeChanged);
+
   if (!editorConfig.general.allowAddFieldsStep) {
     return null;
   }
@@ -395,10 +399,10 @@ export const EnvelopeEditorFieldsPage = () => {
                     {currentEnvelopeItem?.id === item.id && (
                       <span
                         aria-hidden
-                        className="hidden size-2 rounded-full bg-green-500 transition-opacity group-focus-within:opacity-0 group-hover:opacity-0 md:pointer-fine:block"
+                        className="hidden size-2 rounded-full bg-green-500 transition-opacity group-focus-within:opacity-0 group-hover:opacity-0 md:[@media(pointer:fine)]:block"
                       />
                     )}
-                    <PencilIcon className="absolute size-4 transition-opacity md:size-3.5 md:pointer-fine:opacity-0 md:pointer-fine:group-hover:opacity-100 md:pointer-fine:group-focus-within:opacity-100" />
+                    <PencilIcon className="absolute size-4 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 md:size-3.5 md:[@media(pointer:fine)]:opacity-0" />
                   </button>
                 }
               />
@@ -418,12 +422,12 @@ export const EnvelopeEditorFieldsPage = () => {
               placementLabel={pendingPlacement ? _(pendingPlacement.item.name) : null}
               showPlacementRecipient={pendingPlacement?.kind === 'field'}
               onCancel={cancelPlacement}
-              cancelRef={fieldsPanelTriggerRef}
+              cancelRef={$fieldsPanelTrigger}
             >
               {documentSelector}
               {hasFieldsPanel && (
                 <Button
-                  ref={isPlacing ? undefined : fieldsPanelTriggerRef}
+                  ref={isPlacing ? undefined : $fieldsPanelTrigger}
                   type="button"
                   size="sm"
                   variant="outline"
@@ -445,7 +449,7 @@ export const EnvelopeEditorFieldsPage = () => {
             </EnvelopeEditorMobileDocumentRow>
           )}
 
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-2" ref={scrollableContainerRef}>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-2" ref={$scrollableContainer}>
             {isDesktop && documentSelector}
 
             <EnvelopeEditorInvalidDirectTemplateAlert />
@@ -466,9 +470,11 @@ export const EnvelopeEditorFieldsPage = () => {
                     </AlertDescription>
                   </div>
 
-                  <Button variant="outline" onClick={() => void navigateToStep('upload')}>
-                    <Trans>Add Recipients</Trans>
-                  </Button>
+                  {editorConfig.general.allowUploadAndRecipientStep && (
+                    <Button variant="outline" onClick={() => navigateToStep('upload')}>
+                      <Trans>Add Recipients</Trans>
+                    </Button>
+                  )}
                 </Alert>
               )}
 
@@ -498,7 +504,7 @@ export const EnvelopeEditorFieldsPage = () => {
               {currentEnvelopeItem !== null ? (
                 <EnvelopePdfViewer
                   customPageRenderer={EnvelopeEditorFieldsPageRenderer}
-                  scrollParentRef={scrollableContainerRef}
+                  scrollParentRef={$scrollableContainer}
                   errorMessage={PDF_VIEWER_ERROR_MESSAGES.editor}
                   toolbar={allowContents ? ['zoom', 'fields', 'contents'] : ['zoom', 'fields']}
                 />
@@ -523,7 +529,7 @@ export const EnvelopeEditorFieldsPage = () => {
                 id={fieldsPanelId}
                 open={isMobileFieldsPanelOpen}
                 onOpenChange={setIsMobileFieldsPanelOpen}
-                triggerRef={fieldsPanelTriggerRef}
+                triggerRef={$fieldsPanelTrigger}
               >
                 <Tabs
                   value={selectedEditorTab}

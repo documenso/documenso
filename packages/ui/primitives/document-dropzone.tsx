@@ -7,7 +7,7 @@ import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
 import { motion } from 'framer-motion';
-import { AlertTriangle, Plus } from 'lucide-react';
+import { AlertTriangleIcon, PlusIcon } from 'lucide-react';
 import type { FileRejection } from 'react-dropzone';
 import { useDropzone } from 'react-dropzone';
 import { Link } from 'react-router';
@@ -88,7 +88,6 @@ export const DocumentDropzone = ({
         {...props}
       >
         <CardContent className="flex flex-col items-center justify-center px-4 py-2 text-muted-foreground/40 sm:p-6">
-          {/* Below `sm` the illustration is hidden and the dropzone is sized like a regular button. */}
           {disabled ? (
             // Disabled State
             <div className="hidden sm:flex">
@@ -104,7 +103,7 @@ export const DocumentDropzone = ({
                 className="z-20 flex aspect-[3/4] w-24 flex-col items-center justify-center gap-y-1 rounded-lg border border-muted-foreground/20 bg-background/80 px-2 py-4 backdrop-blur-sm group-hover:border-destructive/50 group-hover:bg-destructive/5"
                 variants={DocumentDropzoneDisabledCardCenterVariants}
               >
-                <AlertTriangle
+                <AlertTriangleIcon
                   strokeWidth="2px"
                   className="h-12 w-12 text-muted-foreground/20 group-hover:text-destructive"
                 />
@@ -133,7 +132,7 @@ export const DocumentDropzone = ({
                 className="z-20 flex aspect-[3/4] w-24 flex-col items-center justify-center gap-y-1 rounded-lg border border-muted-foreground/20 bg-background/80 px-2 py-4 backdrop-blur-sm group-hover:border-documenso/80"
                 variants={DocumentDropzoneCardCenterVariants}
               >
-                <Plus strokeWidth="2px" className="h-12 w-12 text-muted-foreground/20 group-hover:text-documenso" />
+                <PlusIcon strokeWidth="2px" className="h-12 w-12 text-muted-foreground/20 group-hover:text-documenso" />
               </motion.div>
               <motion.div
                 className="z-10 flex aspect-[3/4] w-24 origin-top-left rotate-[22deg] flex-col gap-y-1 rounded-lg border border-muted-foreground/20 bg-background/80 px-2 py-4 backdrop-blur-sm group-hover:border-documenso/80"
@@ -149,7 +148,7 @@ export const DocumentDropzone = ({
           <input {...getInputProps()} />
 
           <p className="flex items-center justify-center gap-2 text-center font-medium text-foreground text-sm sm:mt-6 sm:text-base">
-            {!disabled && <Plus className="h-4 w-4 sm:hidden" aria-hidden />}
+            {!disabled && <PlusIcon className="h-4 w-4 sm:hidden" aria-hidden />}
             {_(heading[type])}
           </p>
 
