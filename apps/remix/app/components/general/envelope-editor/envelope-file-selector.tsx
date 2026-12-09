@@ -11,7 +11,6 @@ type EnvelopeItemSelectorProps = {
   isSelected: boolean;
   buttonProps: React.ButtonHTMLAttributes<HTMLButtonElement>;
   actionSlot?: React.ReactNode;
-  selectedItemAction?: React.ReactNode;
   compact?: boolean;
 };
 
@@ -22,7 +21,6 @@ export const EnvelopeItemSelector = ({
   isSelected,
   buttonProps,
   actionSlot,
-  selectedItemAction,
   compact,
 }: EnvelopeItemSelectorProps) => {
   const cardRef = useRef<HTMLDivElement>(null);
@@ -73,7 +71,7 @@ export const EnvelopeItemSelector = ({
         className={cn(
           'flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[inherit] px-4 py-3 text-left',
           compact && 'gap-2 px-2.5 py-2',
-          Boolean(actionSlot || selectedItemAction) && 'pr-0',
+          Boolean(actionSlot) && 'pr-0',
         )}
         {...buttonProps}
       >
@@ -92,7 +90,6 @@ export const EnvelopeItemSelector = ({
         {!actionSlot && <span className={cn('size-2 shrink-0 rounded-full', isSelected && 'bg-green-500')} />}
       </button>
       {actionSlot}
-      {selectedItemAction}
     </div>
   );
 };
@@ -102,7 +99,6 @@ type EnvelopeRendererFileSelectorProps = {
   className?: string;
   compact?: boolean;
   secondaryOverride?: React.ReactNode;
-  selectedItemAction?: React.ReactNode;
   renderItemAction?: (item: { id: string; title: string }) => React.ReactNode;
 };
 
@@ -111,7 +107,6 @@ export const EnvelopeRendererFileSelector = ({
   className,
   compact = false,
   secondaryOverride,
-  selectedItemAction,
   renderItemAction,
 }: EnvelopeRendererFileSelectorProps) => {
   const { envelopeItems, currentEnvelopeItem, setCurrentEnvelopeItem } = useCurrentEnvelopeRender();
@@ -139,7 +134,6 @@ export const EnvelopeRendererFileSelector = ({
               onClick: () => setCurrentEnvelopeItem(doc.id),
             }}
             actionSlot={renderItemAction?.(doc)}
-            selectedItemAction={currentEnvelopeItem?.id === doc.id ? selectedItemAction : undefined}
           />
         ))}
       </div>

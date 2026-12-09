@@ -374,34 +374,11 @@ export const EnvelopeEditorFieldsPage = () => {
     return null;
   }
 
-  const addFieldButton = !isDesktop && hasFieldsPanel && (
-    <Button
-      ref={isPlacing ? undefined : fieldsPanelTriggerRef}
-      type="button"
-      size="sm"
-      variant="outline"
-      className="mx-2 h-10 shrink-0 gap-1.5 self-center bg-background px-3 text-foreground"
-      aria-haspopup="dialog"
-      aria-controls={fieldsPanelId}
-      aria-expanded={isMobileFieldsPanelOpen}
-      onClick={() => {
-        if (selectedEditorTab !== 'fields') {
-          onEditorTabChange('fields');
-        }
-        setIsMobileFieldsPanelOpen(true);
-      }}
-    >
-      <PlusIcon className="size-4" />
-      <Trans>Add field</Trans>
-    </Button>
-  );
-
   const documentSelector = (
     <EnvelopeRendererFileSelector
       className="px-0"
       compact={!isDesktop}
       fields={editorFields.localFields}
-      selectedItemAction={addFieldButton}
       renderItemAction={
         canEditDocument
           ? (item) => (
@@ -444,6 +421,27 @@ export const EnvelopeEditorFieldsPage = () => {
               cancelRef={fieldsPanelTriggerRef}
             >
               {documentSelector}
+              {hasFieldsPanel && (
+                <Button
+                  ref={isPlacing ? undefined : fieldsPanelTriggerRef}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-10 gap-1.5 justify-self-start bg-background px-3 text-foreground"
+                  aria-haspopup="dialog"
+                  aria-controls={fieldsPanelId}
+                  aria-expanded={isMobileFieldsPanelOpen}
+                  onClick={() => {
+                    if (selectedEditorTab !== 'fields') {
+                      onEditorTabChange('fields');
+                    }
+                    setIsMobileFieldsPanelOpen(true);
+                  }}
+                >
+                  <PlusIcon className="size-4" />
+                  <Trans>Add field</Trans>
+                </Button>
+              )}
             </EnvelopeEditorMobileDocumentRow>
           )}
 

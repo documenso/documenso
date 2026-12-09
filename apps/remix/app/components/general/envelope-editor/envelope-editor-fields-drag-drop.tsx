@@ -256,7 +256,7 @@ export const EnvelopeEditorFieldPlacement = ({
   return createPortal(
     <div
       className={cn(
-        'pointer-events-none fixed z-50 flex pointer-coarse:hidden cursor-pointer flex-col items-center justify-center rounded-[2px] bg-white font-noto text-muted-foreground ring-2 transition duration-200 [container-type:size] dark:text-muted',
+        'pointer-events-none fixed z-50 flex cursor-pointer flex-col items-center justify-center rounded-[2px] bg-white font-noto text-muted-foreground ring-2 transition duration-200 [container-type:size] dark:text-muted [@media(pointer:coarse)]:hidden',
         getRecipientColorStyles(getRecipientColorKey(selectedRecipientId)).base,
         selectedField === FieldType.SIGNATURE && 'font-signature',
         {

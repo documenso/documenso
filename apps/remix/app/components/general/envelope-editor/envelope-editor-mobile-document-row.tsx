@@ -29,7 +29,14 @@ export const EnvelopeEditorMobileDocumentRow = ({
       onMouseUp={(event) => event.stopPropagation()}
       className="mx-2 mt-3 grid min-h-[60px] min-w-0 shrink-0 md:hidden"
     >
-      <div className={cn('col-start-1 row-start-1 min-w-0 self-center', placementLabel && 'invisible')}>{children}</div>
+      <div
+        className={cn(
+          'col-start-1 row-start-1 grid min-w-0 grid-cols-1 gap-0.5 self-center',
+          placementLabel && 'invisible',
+        )}
+      >
+        {children}
+      </div>
       {placementLabel && (
         <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-2.5 py-1.5 text-green-900 dark:border-green-400/30 dark:bg-green-400/10 dark:text-green-400">
           <div className="min-w-0 flex-1">

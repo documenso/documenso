@@ -25,6 +25,7 @@ test('a mobile palette selection places one item on the next canvas tap', async 
   await page.getByRole('button', { name: 'Signature', exact: true }).tap();
   await expect(page.getByRole('dialog', { name: 'Add to document' })).toBeHidden();
   await expect(page.getByRole('status').filter({ hasText: 'Tap the page to place “Signature”' })).toBeVisible();
+  await expect(page.getByText('Signature', { exact: true })).toBeHidden();
   expect(await getFieldCountForPage(page)).toBe(0);
   await canvas.tap({ position: { x: 120, y: 120 } });
   await expect.poll(() => getFieldCountForPage(page)).toBe(1);
@@ -33,6 +34,7 @@ test('a mobile palette selection places one item on the next canvas tap', async 
   await page.getByRole('tab', { name: 'Contents' }).tap();
   await page.getByRole('button', { name: 'Rectangle', exact: true }).tap();
   await expect(page.getByRole('heading', { name: 'Add Content' })).toBeHidden();
+  await expect(page.getByText('Rectangle', { exact: true })).toBeHidden();
   expect(await getContentCountForPage(page)).toBe(0);
   await canvas.tap({ position: { x: 150, y: 220 } });
   await expect.poll(() => getContentCountForPage(page)).toBe(1);
@@ -94,10 +96,18 @@ test('mobile document cards switch PDFs directly and open the matching edit dial
   const secondDocument = row.getByTitle(secondTitle, { exact: true });
   const addField = row.getByRole('button', { name: 'Add field', exact: true });
   await expect(firstDocument).toHaveAttribute('aria-pressed', 'true');
+  await expect(getPageCanvas(page)).toBeVisible();
+  const addFieldBefore = await addField.boundingBox();
+  const cardsBottom = await firstDocument.evaluate((button) => button.getBoundingClientRect().bottom);
+  const pdfLeft = await getPageCanvas(page).evaluate((canvas) => canvas.getBoundingClientRect().left);
+  expect(addFieldBefore?.y).toBeGreaterThan(cardsBottom);
+  expect(addFieldBefore?.x).toBe(pdfLeft);
+
   await secondDocument.tap();
   await expect(secondDocument).toHaveAttribute('aria-pressed', 'true');
   await expect(secondDocument).toContainText('0 Fields');
   await expect(firstDocument).toHaveAttribute('aria-pressed', 'false');
+  expect(await addField.boundingBox()).toEqual(addFieldBefore);
 
   await page.setViewportSize({ width: 320, height: 640 });
   await expect(addField).toBeInViewport({ ratio: 1 });
