@@ -23,6 +23,8 @@ export interface EnvelopeRecipientSelectorProps {
   recipients: TEnvelopeRecipientLite[];
   fields: Field[];
   align?: 'center' | 'end' | 'start';
+  onOpenChange?: (open: boolean) => void;
+  onPointerDownOutside?: (event: CustomEvent<{ originalEvent: PointerEvent }>) => void;
 }
 
 export const EnvelopeRecipientSelector = ({
@@ -32,10 +34,17 @@ export const EnvelopeRecipientSelector = ({
   recipients,
   fields,
   align = 'start',
+  onOpenChange,
+  onPointerDownOutside,
 }: EnvelopeRecipientSelectorProps) => {
   const { i18n } = useLingui();
 
   const [showRecipientsSelector, setShowRecipientsSelector] = useState(false);
+
+  const handleOpenChange = (open: boolean) => {
+    setShowRecipientsSelector(open);
+    onOpenChange?.(open);
+  };
 
   const getRecipientLabel = useCallback(
     (recipient: TEnvelopeRecipientLite) => extractRecipientLabel(recipient, recipients, i18n),
@@ -43,7 +52,7 @@ export const EnvelopeRecipientSelector = ({
   );
 
   return (
-    <Popover open={showRecipientsSelector} onOpenChange={setShowRecipientsSelector}>
+    <Popover open={showRecipientsSelector} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -63,13 +72,13 @@ export const EnvelopeRecipientSelector = ({
         </Button>
       </PopoverTrigger>
 
-      <PopoverContent className="p-0" align={align}>
+      <PopoverContent className="p-0" align={align} onPointerDownOutside={onPointerDownOutside}>
         <EnvelopeRecipientSelectorCommand
           fields={fields}
           selectedRecipient={selectedRecipient}
           onSelectedRecipientChange={(recipient) => {
             onSelectedRecipientChange(recipient);
-            setShowRecipientsSelector(false);
+            handleOpenChange(false);
           }}
           recipients={recipients}
         />

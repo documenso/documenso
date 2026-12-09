@@ -1,4 +1,3 @@
-import { useWindowSize } from '@documenso/lib/client-only/hooks/use-window-size';
 import type { EnvelopeEditorStep } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { cn } from '@documenso/ui/lib/utils';
@@ -18,7 +17,7 @@ import {
   MousePointerIcon,
   UploadIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { match } from 'ts-pattern';
 
@@ -61,6 +60,25 @@ const PREVIEW_STEP: EnvelopeEditorStepData = {
   description: msg`Preview the document before sending`,
 };
 
+const DESKTOP_MEDIA_QUERY = '(min-width: 48rem)';
+
+const subscribeToDesktopQuery = (onStoreChange: () => void) => {
+  const mediaQuery = window.matchMedia(DESKTOP_MEDIA_QUERY);
+  mediaQuery.addEventListener('change', onStoreChange);
+  window.addEventListener('resize', onStoreChange);
+
+  return () => {
+    mediaQuery.removeEventListener('change', onStoreChange);
+    window.removeEventListener('resize', onStoreChange);
+  };
+};
+
+const getIsDesktopSnapshot = () => window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
+const getIsDesktopServerSnapshot = () => false;
+
+const useIsDesktop = () =>
+  useSyncExternalStore(subscribeToDesktopQuery, getIsDesktopSnapshot, getIsDesktopServerSnapshot);
+
 export const EnvelopeEditor = () => {
   const { t } = useLingui();
 
@@ -68,8 +86,7 @@ export const EnvelopeEditor = () => {
     useCurrentEnvelopeEditor();
 
   const [searchParams] = useSearchParams();
-  const { width } = useWindowSize();
-  const isDesktop = width >= 768;
+  const isDesktop = useIsDesktop();
   const hasQuickActions = useHasEnvelopeEditorQuickActions();
   const hasMobileMenu = hasQuickActions || !editorConfig.embedded;
 
@@ -407,7 +424,13 @@ const MobileQuickActions = ({ isDesktop }: MobileQuickActionsProps) => {
       <SheetContent
         ref={$sheet}
         aria-describedby={undefined}
-        className="flex w-full max-w-[350px] flex-col overflow-y-auto"
+        sheetClass="md:hidden"
+        className="flex w-full max-w-[350px] flex-col overflow-y-auto md:pointer-events-none md:opacity-0"
+        onCloseAutoFocus={(event) => {
+          if (isDesktop) {
+            event.preventDefault();
+          }
+        }}
       >
         <SheetHeader className="text-left">
           <SheetTitle>

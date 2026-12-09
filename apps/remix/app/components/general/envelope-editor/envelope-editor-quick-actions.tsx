@@ -1,8 +1,9 @@
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { mapSecondaryIdToTemplateId } from '@documenso/lib/utils/envelope';
+import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { EnvelopeType } from '@prisma/client';
+import { DocumentStatus, EnvelopeType } from '@prisma/client';
 import {
   CopyPlusIcon,
   DownloadCloudIcon,
@@ -33,7 +34,10 @@ const useEnvelopeEditorQuickActionVisibility = () => {
 
   return {
     settings: Boolean(editorConfig.settings),
-    distribute: isDocument && actions.allowDistributing,
+    distribute:
+      isDocument &&
+      actions.allowDistributing &&
+      (envelope.status === DocumentStatus.DRAFT || envelope.status === DocumentStatus.PENDING),
     directLink: isTemplate && actions.allowDirectLink,
     duplicate: actions.allowDuplication,
     saveAsTemplate: isDocument && actions.allowSaveAsTemplate,
@@ -53,11 +57,11 @@ type QuickActionButtonProps = ComponentProps<typeof Button> & {
 };
 
 // Used as a Radix `asChild` trigger, so the injected props must reach the button.
-const QuickActionButton = ({ icon: Icon, label, showLabel, ...props }: QuickActionButtonProps) => (
-  <Button variant="ghost" size="sm" className="w-full justify-start" {...props}>
+const QuickActionButton = ({ icon: Icon, label, showLabel, className, ...props }: QuickActionButtonProps) => (
+  <Button variant="ghost" size="sm" className={cn('w-full justify-start', className)} {...props}>
     <Icon className="h-4 w-4" />
 
-    {showLabel && <span className="ml-2">{label}</span>}
+    <span className={showLabel ? 'ml-2' : 'sr-only'}>{label}</span>
   </Button>
 );
 

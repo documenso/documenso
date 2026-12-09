@@ -182,14 +182,11 @@ export const EnvelopeEditorFieldPlacement = ({
   const { getPage, isWithinPageBounds } = useDocumentElement();
 
   const [isFieldWithinBounds, setIsFieldWithinBounds] = useState(false);
-  const [coords, setCoords] = useState({
-    x: 0,
-    y: 0,
-  });
+  const [coords, setCoords] = useState<{ x: number; y: number } | null>(null);
 
   const onMouseMove = useCallback(
     (event: MouseEvent) => {
-      setIsFieldWithinBounds(isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, DEFAULT_WIDTH_PX, DEFAULT_HEIGHT_PX));
+      setIsFieldWithinBounds(isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR));
 
       setCoords({
         x: event.clientX - DEFAULT_WIDTH_PX / 2,
@@ -210,7 +207,7 @@ export const EnvelopeEditorFieldPlacement = ({
           ? getPage(event, PDF_VIEWER_PAGE_SELECTOR)
           : null;
 
-      if (!$page || !isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, DEFAULT_WIDTH_PX, DEFAULT_HEIGHT_PX)) {
+      if (!$page) {
         onFinish();
         return;
       }
@@ -219,17 +216,19 @@ export const EnvelopeEditorFieldPlacement = ({
 
       const pageNumber = parseInt($page.getAttribute('data-page-number') ?? '1', 10);
 
-      // Calculate x and y as a percentage of the page width and height
-      let pageX = ((event.pageX - left) / width) * 100;
-      let pageY = ((event.pageY - top) / height) * 100;
-
       // Get the bounds as a percentage of the page width and height
       const fieldPageWidth = (DEFAULT_WIDTH_PX / width) * 100;
       const fieldPageHeight = (DEFAULT_HEIGHT_PX / height) * 100;
 
-      // And center it based on the bounds
-      pageX -= fieldPageWidth / 2;
-      pageY -= fieldPageHeight / 2;
+      // Calculate x and y as a percentage of the page width and height, centered and clamped to the page.
+      const pageX = Math.min(
+        Math.max(((event.pageX - left) / width) * 100 - fieldPageWidth / 2, 0),
+        Math.max(0, 100 - fieldPageWidth),
+      );
+      const pageY = Math.min(
+        Math.max(((event.pageY - top) / height) * 100 - fieldPageHeight / 2, 0),
+        Math.max(0, 100 - fieldPageHeight),
+      );
 
       const field = {
         formId: nanoid(12),
@@ -248,7 +247,7 @@ export const EnvelopeEditorFieldPlacement = ({
 
       onFinish();
     },
-    [getPage, isWithinPageBounds, selectedField, selectedRecipientId, selectedEnvelopeItemId, onFinish, editorFields],
+    [getPage, selectedField, selectedRecipientId, selectedEnvelopeItemId, onFinish, editorFields],
   );
 
   useEffect(() => {
@@ -260,6 +259,10 @@ export const EnvelopeEditorFieldPlacement = ({
       window.removeEventListener('mouseup', onMouseUp);
     };
   }, [onMouseMove, onMouseUp]);
+
+  if (!coords) {
+    return null;
+  }
 
   return createPortal(
     <div

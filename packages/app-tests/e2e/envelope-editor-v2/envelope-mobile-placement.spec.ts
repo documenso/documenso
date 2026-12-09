@@ -63,10 +63,17 @@ test('mobile viewer controls can be used during field placement', async ({ page 
   await expect.poll(canvasWidth).toBe(originalWidth);
 
   await page.getByRole('combobox').tap();
+  await expect(page.getByRole('option').first()).toBeVisible();
+  await canvas.tap({ position: { x: 320, y: 400 } });
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  expect(await getFieldCountForPage(page)).toBe(0);
+
+  await page.getByRole('combobox').tap();
   await page.getByRole('option').first().tap();
   await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
   expect(await getFieldCountForPage(page)).toBe(0);
-  await canvas.tap({ position: { x: 120, y: 120 } });
+  await canvas.tap({ position: { x: 10, y: 10 } });
   await expect.poll(() => getFieldCountForPage(page)).toBe(1);
 
   const fields = viewer.getByRole('button', { name: 'Fields', exact: true });
@@ -101,7 +108,7 @@ test('mobile document cards switch PDFs directly and open the matching edit dial
   const cardsBottom = await firstDocument.evaluate((button) => button.getBoundingClientRect().bottom);
   const pdfLeft = await getPageCanvas(page).evaluate((canvas) => canvas.getBoundingClientRect().left);
   expect(addFieldBefore?.y).toBeGreaterThan(cardsBottom);
-  expect(addFieldBefore?.x).toBe(pdfLeft);
+  expect(addFieldBefore?.x).toBeCloseTo(pdfLeft, 0);
 
   await secondDocument.tap();
   await expect(secondDocument).toHaveAttribute('aria-pressed', 'true');

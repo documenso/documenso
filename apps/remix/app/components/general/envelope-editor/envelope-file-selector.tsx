@@ -89,7 +89,7 @@ export const EnvelopeItemSelector = ({
         >
           {number}
         </span>
-        <span className="min-w-0">
+        <span className="min-w-0 flex-1">
           <span className="block truncate font-medium text-sm">{primaryText}</span>
           <span className="block text-gray-500 text-xs">{secondaryText}</span>
         </span>

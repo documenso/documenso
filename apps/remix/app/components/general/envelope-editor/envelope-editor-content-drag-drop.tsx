@@ -185,7 +185,7 @@ export const EnvelopeEditorContentPlacement = ({
   const { editorContents } = useCurrentEnvelopeEditor();
   const { t } = useLingui();
   const { getPage, isWithinPageBounds } = useDocumentElement();
-  const [coords, setCoords] = useState({ x: 0, y: 0, width: DEFAULT_WIDTH_PX, height: DEFAULT_HEIGHT_PX });
+  const [coords, setCoords] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [isContentWithinBounds, setIsContentWithinBounds] = useState(false);
 
   const onMouseMove = useCallback(
@@ -193,7 +193,7 @@ export const EnvelopeEditorContentPlacement = ({
       const $page = getPage(event, PDF_VIEWER_PAGE_SELECTOR);
       const bounds = resolveDragBounds(selectedContent, $page);
 
-      setIsContentWithinBounds(isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, bounds.width, bounds.height));
+      setIsContentWithinBounds(isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR));
       setCoords({
         x: event.clientX - bounds.width / 2,
         y: event.clientY - bounds.height / 2,
@@ -220,24 +220,21 @@ export const EnvelopeEditorContentPlacement = ({
       }
 
       const bounds = resolveDragBounds(selectedContent, $page);
-
-      if (!isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, bounds.width, bounds.height)) {
-        onFinish();
-        return;
-      }
-
       const { top, left, height, width } = getBoundingClientRect($page);
 
       const pageNumber = parseInt($page.getAttribute('data-page-number') ?? '1', 10);
 
-      let pageX = ((event.pageX - left) / width) * 100;
-      let pageY = ((event.pageY - top) / height) * 100;
-
       const contentPageWidth = (bounds.width / width) * 100;
       const contentPageHeight = (bounds.height / height) * 100;
 
-      pageX -= contentPageWidth / 2;
-      pageY -= contentPageHeight / 2;
+      const pageX = Math.min(
+        Math.max(((event.pageX - left) / width) * 100 - contentPageWidth / 2, 0),
+        Math.max(0, 100 - contentPageWidth),
+      );
+      const pageY = Math.min(
+        Math.max(((event.pageY - top) / height) * 100 - contentPageHeight / 2, 0),
+        Math.max(0, 100 - contentPageHeight),
+      );
 
       editorContents.addContent({
         envelopeItemId: selectedEnvelopeItemId,
@@ -253,7 +250,7 @@ export const EnvelopeEditorContentPlacement = ({
 
       onFinish();
     },
-    [getPage, isWithinPageBounds, selectedContent, selectedEnvelopeItemId, onFinish, editorContents],
+    [getPage, selectedContent, selectedEnvelopeItemId, onFinish, editorContents],
   );
 
   useEffect(() => {
@@ -265,6 +262,10 @@ export const EnvelopeEditorContentPlacement = ({
       window.removeEventListener('mouseup', onMouseUp);
     };
   }, [onMouseMove, onMouseUp]);
+
+  if (!coords) {
+    return null;
+  }
 
   return createPortal(
     <div
