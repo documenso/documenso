@@ -396,7 +396,7 @@ export const EnvelopeEditorRecipientForm = () => {
           <Button
             variant="outline"
             type="button"
-            className="@xl/recipients:order-last @xl/recipients:h-9 h-[2.625rem]"
+            className="@xl/recipients:order-last @xl/recipients:h-9 h-10"
             size="sm"
             disabled={isSubmitting || watchedSigners.length >= remaining.recipients}
             onClick={() => onAddSigner()}
@@ -409,7 +409,7 @@ export const EnvelopeEditorRecipientForm = () => {
             <Button
               variant="outline"
               type="button"
-              className="@xl/recipients:h-9 h-[2.625rem]"
+              className="@xl/recipients:h-9 h-10"
               size="sm"
               disabled={isSubmitting || isUserAlreadyARecipient}
               onClick={() => onAddSelfSigner()}
@@ -425,7 +425,7 @@ export const EnvelopeEditorRecipientForm = () => {
                   variant="outline"
                   type="button"
                   size="sm"
-                  className="@xl/recipients:order-first @xl/recipients:h-9 h-[2.625rem]"
+                  className="@xl/recipients:order-first @xl/recipients:h-9 h-10"
                   disabled={isSubmitting}
                   onClick={onDetectRecipientsClick}
                 >
