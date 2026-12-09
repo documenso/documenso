@@ -28,7 +28,6 @@ import { getOverlappingFieldPairs } from '@documenso/lib/utils/fields-overlap';
 import { canRecipientFieldsBeModified } from '@documenso/lib/utils/recipients';
 import { AnimateGenericFadeInOut } from '@documenso/ui/components/animate/animate-generic-fade-in-out';
 import type { FieldGroupAutoCompleteOption } from '@documenso/ui/components/field/field-group-autocomplete-input';
-import { cn } from '@documenso/ui/lib/utils';
 import { Alert, AlertDescription, AlertTitle } from '@documenso/ui/primitives/alert';
 import { Button } from '@documenso/ui/primitives/button';
 import { Separator } from '@documenso/ui/primitives/separator';
@@ -141,6 +140,8 @@ export const EnvelopeEditorFieldsPage = () => {
   const { currentEnvelopeItem, viewerControls } = useCurrentEnvelopeRender();
 
   const { _ } = useLingui();
+  const { width } = useWindowSize();
+  const isDesktop = width >= 768;
 
   const [isAiFieldDialogOpen, setIsAiFieldDialogOpen] = useState(false);
   const [isAiEnableDialogOpen, setIsAiEnableDialogOpen] = useState(false);
@@ -373,83 +374,81 @@ export const EnvelopeEditorFieldsPage = () => {
     return null;
   }
 
+  const addFieldButton = !isDesktop && hasFieldsPanel && (
+    <Button
+      ref={isPlacing ? undefined : fieldsPanelTriggerRef}
+      type="button"
+      size="sm"
+      variant="outline"
+      className="mx-2 h-10 shrink-0 gap-1.5 self-center bg-background px-3 text-foreground"
+      aria-haspopup="dialog"
+      aria-controls={fieldsPanelId}
+      aria-expanded={isMobileFieldsPanelOpen}
+      onClick={() => {
+        if (selectedEditorTab !== 'fields') {
+          onEditorTabChange('fields');
+        }
+        setIsMobileFieldsPanelOpen(true);
+      }}
+    >
+      <PlusIcon className="size-4" />
+      <Trans>Add field</Trans>
+    </Button>
+  );
+
+  const documentSelector = (
+    <EnvelopeRendererFileSelector
+      className="px-0"
+      compact={!isDesktop}
+      fields={editorFields.localFields}
+      selectedItemAction={addFieldButton}
+      renderItemAction={
+        canEditDocument
+          ? (item) => (
+              <EnvelopeItemEditDialog
+                envelopeItem={item}
+                allowConfigureTitle={editorConfig.envelopeItems?.allowConfigureTitle ?? false}
+                trigger={
+                  <button
+                    type="button"
+                    aria-label={_(msg`Edit ${item.title}`)}
+                    data-testid={`envelope-item-edit-button-${item.id}`}
+                    className="relative grid w-9 shrink-0 cursor-pointer place-items-center rounded-[inherit] text-muted-foreground hover:text-foreground md:mr-1 md:w-11"
+                  >
+                    {currentEnvelopeItem?.id === item.id && (
+                      <span
+                        aria-hidden
+                        className="hidden size-2 rounded-full bg-green-500 transition-opacity group-focus-within:opacity-0 group-hover:opacity-0 md:pointer-fine:block"
+                      />
+                    )}
+                    <PencilIcon className="absolute size-4 transition-opacity md:size-3.5 md:pointer-fine:opacity-0 md:pointer-fine:group-hover:opacity-100 md:pointer-fine:group-focus-within:opacity-100" />
+                  </button>
+                }
+              />
+            )
+          : undefined
+      }
+    />
+  );
+
   return (
     <>
       {/* Never keyed: remounting it would remount the PDF viewer beneath it. */}
       <ContentSettingsFormProvider content={selectedContent ?? null}>
         <div className="relative flex h-full flex-col md:flex-row">
-          <EnvelopeEditorMobileDocumentRow
-            canEditDocument={canEditDocument}
-            placementLabel={pendingPlacement ? _(pendingPlacement.item.name) : null}
-            showPlacementRecipient={pendingPlacement?.kind === 'field'}
-            action={
-              hasFieldsPanel && (
-                <Button
-                  ref={fieldsPanelTriggerRef}
-                  type="button"
-                  size="sm"
-                  variant={isPlacing ? 'ghost' : 'outline'}
-                  className={cn('h-10 shrink-0 gap-1.5 px-3 text-foreground', !isPlacing && 'bg-background')}
-                  aria-haspopup={isPlacing ? undefined : 'dialog'}
-                  aria-controls={isPlacing ? undefined : fieldsPanelId}
-                  aria-expanded={isPlacing ? undefined : isMobileFieldsPanelOpen}
-                  onClick={() => {
-                    if (isPlacing) {
-                      cancelPlacement();
-                      return;
-                    }
-
-                    if (selectedEditorTab !== 'fields') {
-                      onEditorTabChange('fields');
-                    }
-
-                    setIsMobileFieldsPanelOpen(true);
-                  }}
-                >
-                  {isPlacing ? (
-                    <Trans>Cancel</Trans>
-                  ) : (
-                    <>
-                      <PlusIcon className="size-4" />
-                      <Trans>Add field</Trans>
-                    </>
-                  )}
-                </Button>
-              )
-            }
-          />
+          {!isDesktop && currentEnvelopeItem && (
+            <EnvelopeEditorMobileDocumentRow
+              placementLabel={pendingPlacement ? _(pendingPlacement.item.name) : null}
+              showPlacementRecipient={pendingPlacement?.kind === 'field'}
+              onCancel={cancelPlacement}
+              cancelRef={fieldsPanelTriggerRef}
+            >
+              {documentSelector}
+            </EnvelopeEditorMobileDocumentRow>
+          )}
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-2" ref={scrollableContainerRef}>
-            {/* Horizontal envelope item selector */}
-            <EnvelopeRendererFileSelector
-              className="hidden px-0 md:block"
-              fields={editorFields.localFields}
-              renderItemAction={
-                canEditDocument
-                  ? (item) => (
-                      <div className="relative flex h-5 w-5 flex-shrink-0 items-center justify-center">
-                        <div
-                          className={cn('h-2 w-2 rounded-full transition-opacity duration-150 group-hover:opacity-0', {
-                            'bg-green-500': currentEnvelopeItem?.id === item.id,
-                          })}
-                        />
-                        <EnvelopeItemEditDialog
-                          envelopeItem={item}
-                          allowConfigureTitle={editorConfig.envelopeItems?.allowConfigureTitle ?? false}
-                          trigger={
-                            <span
-                              className="absolute inset-0 flex cursor-pointer items-center justify-center opacity-0 transition-opacity duration-150 group-hover:opacity-100"
-                              data-testid={`envelope-item-edit-button-${item.id}`}
-                            >
-                              <PencilIcon className="h-3.5 w-3.5" />
-                            </span>
-                          }
-                        />
-                      </div>
-                    )
-                  : undefined
-              }
-            />
+            {isDesktop && documentSelector}
 
             <EnvelopeEditorInvalidDirectTemplateAlert />
 
@@ -522,6 +521,7 @@ export const EnvelopeEditorFieldsPage = () => {
           {hasFieldsPanel && (
             <>
               <FieldsPanel
+                isDesktop={isDesktop}
                 id={fieldsPanelId}
                 open={isMobileFieldsPanelOpen}
                 onOpenChange={setIsMobileFieldsPanelOpen}
@@ -875,6 +875,7 @@ export const EnvelopeEditorFieldsPage = () => {
 };
 
 type FieldsPanelProps = {
+  isDesktop: boolean;
   id: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -882,10 +883,7 @@ type FieldsPanelProps = {
   children: ReactNode;
 };
 
-const FieldsPanel = ({ id, open, onOpenChange, triggerRef, children }: FieldsPanelProps) => {
-  const { width } = useWindowSize();
-  const isDesktop = width >= 768;
-
+const FieldsPanel = ({ id, open, onOpenChange, triggerRef, children, isDesktop }: FieldsPanelProps) => {
   useEffect(() => {
     if (isDesktop && open) {
       onOpenChange(false);

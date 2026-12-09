@@ -80,8 +80,7 @@ test('mobile viewer controls can be used during field placement', async ({ page 
   expect(await getFieldCountForPage(page)).toBe(1);
 });
 
-test('the mobile document row switches files and shows the active file’s field count', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
+test('mobile document cards switch PDFs directly and open the matching edit dialog', async ({ page }) => {
   await page.getByTestId('envelope-editor-mobile-step-upload').tap();
   const titles = getEnvelopeItemTitleInputs(page);
   const firstTitle = await titles.first().inputValue();
@@ -90,15 +89,19 @@ test('the mobile document row switches files and shows the active file’s field
   await expect(titles.nth(1)).toHaveValue(secondTitle);
 
   await page.getByTestId('envelope-editor-mobile-step-addFields').tap();
-  await page.getByRole('button', { name: firstTitle }).tap();
-  await page.getByRole('menuitemradio', { name: secondTitle }).tap();
-  const activeDocument = page.getByRole('button', { name: secondTitle });
-  await expect(activeDocument).toContainText('0 Fields');
+  const row = page.getByRole('group', { name: 'Documents', exact: true });
+  const firstDocument = row.getByTitle(firstTitle, { exact: true });
+  const secondDocument = row.getByTitle(secondTitle, { exact: true });
+  const addField = row.getByRole('button', { name: 'Add field', exact: true });
+  await expect(firstDocument).toHaveAttribute('aria-pressed', 'true');
+  await secondDocument.tap();
+  await expect(secondDocument).toHaveAttribute('aria-pressed', 'true');
+  await expect(secondDocument).toContainText('0 Fields');
+  await expect(firstDocument).toHaveAttribute('aria-pressed', 'false');
 
-  const addField = page.getByRole('button', { name: 'Add field', exact: true });
-  const row = page.getByRole('group', { name: 'Active document' });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(addField).toBeInViewport({ ratio: 1 });
   const rowBefore = await row.boundingBox();
-  await expect(addField).toBeInViewport();
   await page.getByRole('button', { name: 'Zoom in' }).tap();
   await page.getByRole('button', { name: 'Zoom in' }).tap();
   const scroller = page
@@ -114,13 +117,15 @@ test('the mobile document row switches files and shows the active file’s field
   await addField.tap();
   await page.getByRole('button', { name: 'Signature', exact: true }).tap();
   await getPageCanvas(page).tap({ position: { x: 120, y: 120 } });
-  await expect(activeDocument).toContainText('1 Field');
+  await expect(secondDocument).toContainText('1 Field');
+  await expect(secondDocument).toBeInViewport({ ratio: 0.95 });
 
-  await activeDocument.tap();
-  await page.getByRole('menuitemradio', { name: firstTitle }).tap();
-  const firstDocument = page.getByRole('button', { name: firstTitle });
-  await expect(firstDocument).toContainText('0 Fields');
+  await row.getByRole('button', { name: `Edit ${firstTitle}`, exact: true }).tap();
+  const editDialog = page.getByRole('dialog', { name: 'Edit Item' });
+  await expect(editDialog.getByTestId('envelope-item-edit-title-input')).toHaveValue(firstTitle);
+  await editDialog.getByRole('button', { name: 'Close', exact: true }).tap();
+  await expect(secondDocument).toHaveAttribute('aria-pressed', 'true');
   await firstDocument.tap();
-  await page.getByRole('menuitem', { name: 'Edit document' }).tap();
-  await expect(page.getByRole('dialog', { name: 'Edit Item' })).toBeVisible();
+  await expect(firstDocument).toHaveAttribute('aria-pressed', 'true');
+  await expect(firstDocument).toContainText('0 Fields');
 });
