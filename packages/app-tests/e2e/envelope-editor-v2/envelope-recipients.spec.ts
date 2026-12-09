@@ -240,6 +240,32 @@ test.describe('document editor', () => {
       ...result,
     });
   });
+
+  test('stacks recipient actions when the tablet sidebar narrows the form', async ({ page }) => {
+    await page.setViewportSize({ width: 767, height: 1100 });
+    await openDocumentEnvelopeEditor(page);
+
+    const sidebarStep = page.getByTestId('envelope-editor-step-upload');
+    const actions = page.getByRole('button', { name: 'Add Signer', exact: true }).locator('..').getByRole('button');
+    const getActionTops = () =>
+      actions.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
+
+    await expect(sidebarStep).toBeHidden();
+    await expect(actions).toHaveCount(3);
+    const [signerTop, myselfTop, detectionTop] = await getActionTops();
+    expect(myselfTop).toBe(signerTop);
+    expect(detectionTop).toBe(signerTop);
+
+    await page.setViewportSize({ width: 850, height: 1100 });
+    await expect(sidebarStep).toBeVisible();
+    const [stackedSignerTop, stackedMyselfTop, stackedDetectionTop] = await getActionTops();
+    expect(stackedMyselfTop).toBeGreaterThan(stackedSignerTop);
+    expect(stackedDetectionTop).toBeGreaterThan(stackedMyselfTop);
+
+    await page.getByRole('button', { name: /Recipient 1.*Signer/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Needs to approve' }).click();
+    await expect(page.getByRole('button', { name: /Recipient 1.*Approver/ })).toBeVisible();
+  });
 });
 
 test.describe('mobile document editor', () => {

@@ -381,8 +381,8 @@ export const EnvelopeEditorRecipientForm = () => {
   );
 
   return (
-    <Card backdropBlur={false} className="border">
-      <CardHeader className="flex flex-col justify-between gap-4 space-y-0 p-4 sm:flex-row sm:p-6">
+    <Card backdropBlur={false} className="sm:@container/recipients border">
+      <CardHeader className="flex @xl/recipients:flex-row flex-col @xl/recipients:flex-wrap justify-between gap-4 space-y-0 p-4 sm:p-6">
         <div>
           <CardTitle>
             <Trans>Recipients</Trans>
@@ -392,11 +392,11 @@ export const EnvelopeEditorRecipientForm = () => {
           </CardDescription>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:[reading-flow:flex-visual]">
+        <div className="flex @xl/recipients:flex-row flex-col @xl/recipients:items-center gap-2 @xl/recipients:[reading-flow:flex-visual]">
           <Button
             variant="outline"
             type="button"
-            className="h-11 sm:order-last sm:h-9 sm:flex-1"
+            className="@xl/recipients:order-last @xl/recipients:h-9 h-11"
             size="sm"
             disabled={isSubmitting || watchedSigners.length >= remaining.recipients}
             onClick={() => onAddSigner()}
@@ -409,7 +409,7 @@ export const EnvelopeEditorRecipientForm = () => {
             <Button
               variant="outline"
               type="button"
-              className="h-11 sm:h-9 sm:flex-none"
+              className="@xl/recipients:h-9 h-11"
               size="sm"
               disabled={isSubmitting || isUserAlreadyARecipient}
               onClick={() => onAddSelfSigner()}
@@ -425,12 +425,12 @@ export const EnvelopeEditorRecipientForm = () => {
                   variant="outline"
                   type="button"
                   size="sm"
-                  className="h-11 sm:order-first sm:h-9"
+                  className="@xl/recipients:order-first @xl/recipients:h-9 h-11"
                   disabled={isSubmitting}
                   onClick={onDetectRecipientsClick}
                 >
                   <SparklesIcon className="h-4 w-4" />
-                  <span className="ml-2 sm:sr-only">{aiDetectionLabel}</span>
+                  <span className="@xl/recipients:sr-only ml-2">{aiDetectionLabel}</span>
                 </Button>
               </TooltipTrigger>
 

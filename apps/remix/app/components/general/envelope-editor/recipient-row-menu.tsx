@@ -42,7 +42,7 @@ export const RecipientRowMenu = ({
         <Button
           type="button"
           variant="ghost"
-          className="col-start-2 row-start-1 -ms-1.5 h-11 w-fit max-w-full justify-start gap-1.5 px-1.5 data-[state=open]:bg-accent sm:hidden"
+          className="col-start-2 row-start-1 -ms-1.5 @xl/recipients:hidden h-11 w-fit max-w-full justify-start gap-1.5 px-1.5 data-[state=open]:bg-accent"
         >
           {ROLE_ICONS[role]}
           <span className="truncate">
@@ -57,7 +57,8 @@ export const RecipientRowMenu = ({
         align="start"
         alignOffset={6}
         collisionPadding={8}
-        className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 overflow-y-auto sm:hidden"
+        hideWhenDetached
+        className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 overflow-y-auto"
       >
         <DropdownMenuGroup aria-label={t`Role`}>
           {getRecipientRoleOptions(roleOptions).map((option) => (

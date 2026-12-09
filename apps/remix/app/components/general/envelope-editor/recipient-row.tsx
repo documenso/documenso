@@ -83,16 +83,20 @@ const RecipientRowInner = ({
   const rowErrors = form.formState.errors.signers?.[signerIndex];
 
   return (
-    <fieldset data-native-id={signer.id} disabled={isSubmitting || !canBeModified} className="min-w-0 py-2 sm:py-1">
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-y-2 sm:flex sm:gap-2">
+    <fieldset
+      data-native-id={signer.id}
+      disabled={isSubmitting || !canBeModified}
+      className="min-w-0 @xl/recipients:py-1 py-2"
+    >
+      <div className="@xl/recipients:flex grid grid-cols-[auto_minmax(0,1fr)] items-center @xl/recipients:gap-2 gap-y-2">
         {isSequential && !isCcRecipient(signer) && (
           <span
             {...(dragHandleProps ?? {})}
             data-testid="recipient-row-drag-handle"
             className={cn(
-              'row-start-1 mt-auto mr-2 -ml-1.5 flex h-10 w-8 flex-shrink-0 cursor-grab items-center justify-center rounded-md hover:bg-foreground/5 active:cursor-grabbing sm:mr-0',
+              'row-start-1 mt-auto @xl/recipients:mr-0 mr-2 -ml-1.5 flex h-10 w-8 flex-shrink-0 cursor-grab items-center justify-center rounded-md hover:bg-foreground/5 active:cursor-grabbing',
               {
-                'sm:mb-6': rowErrors,
+                '@xl/recipients:mb-6': rowErrors,
                 'cursor-default hover:bg-transparent': !dragHandleProps,
               },
             )}
@@ -120,10 +124,10 @@ const RecipientRowInner = ({
           render={({ field }) => (
             <FormItem
               className={cn('relative col-span-full w-full', {
-                'sm:mb-6': rowErrors && !rowErrors.email,
+                '@xl/recipients:mb-6': rowErrors && !rowErrors.email,
               })}
             >
-              <FormLabel className="sm:hidden">
+              <FormLabel className="@xl/recipients:hidden">
                 <Trans>Email</Trans>
               </FormLabel>
               <FormControl>
@@ -156,10 +160,10 @@ const RecipientRowInner = ({
           render={({ field }) => (
             <FormItem
               className={cn('col-span-full w-full', {
-                'sm:mb-6': rowErrors && !rowErrors.name,
+                '@xl/recipients:mb-6': rowErrors && !rowErrors.name,
               })}
             >
-              <FormLabel className="sm:hidden">
+              <FormLabel className="@xl/recipients:hidden">
                 <Trans>Name</Trans>
               </FormLabel>
               <FormControl>
@@ -191,11 +195,11 @@ const RecipientRowInner = ({
           render={({ field }) => (
             <FormItem
               className={cn('col-span-full mt-auto w-fit', {
-                'hidden sm:block': !rowErrors?.role,
-                'sm:mb-6': rowErrors && !rowErrors.role,
+                '@xl/recipients:block hidden': !rowErrors?.role,
+                '@xl/recipients:mb-6': rowErrors && !rowErrors.role,
               })}
             >
-              <div className="hidden sm:block">
+              <div className="@xl/recipients:block hidden">
                 <FormControl>
                   <RecipientRoleSelect
                     {...field}
@@ -217,8 +221,8 @@ const RecipientRowInner = ({
         <Button
           type="button"
           variant="ghost"
-          className={cn('mt-auto hidden px-2 sm:inline-flex', {
-            'sm:mb-6': rowErrors,
+          className={cn('mt-auto @xl/recipients:inline-flex hidden px-2', {
+            '@xl/recipients:mb-6': rowErrors,
           })}
           aria-label={t`Remove recipient`}
           data-testid="remove-signer-button"
@@ -236,8 +240,8 @@ const RecipientRowInner = ({
           render={({ field }) => (
             <FormItem
               className={cn('mt-2 w-full', {
-                'sm:mb-6': rowErrors && !rowErrors.actionAuth,
-                'sm:pl-6': isSequential,
+                '@xl/recipients:mb-6': rowErrors && !rowErrors.actionAuth,
+                '@xl/recipients:pl-6': isSequential,
               })}
             >
               <FormControl>

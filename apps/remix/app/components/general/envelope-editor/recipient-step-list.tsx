@@ -298,7 +298,7 @@ export const RecipientStepList = ({ showAdvancedSettings }: RecipientStepListPro
   return (
     <div>
       {!showAdvancedSettings && !isSequential && (
-        <div className="mb-1 hidden flex-row gap-x-2 text-sm sm:flex">
+        <div className="mb-1 @xl/recipients:flex hidden flex-row gap-x-2 text-sm">
           <span className="w-full">
             <Trans>Email</Trans>
           </span>
@@ -310,7 +310,7 @@ export const RecipientStepList = ({ showAdvancedSettings }: RecipientStepListPro
       )}
 
       {!isSequential ? (
-        <div className="flex w-full flex-col gap-y-3.5 divide-y sm:gap-y-0 sm:divide-y-0">
+        <div className="flex w-full flex-col @xl/recipients:gap-y-0 gap-y-3.5 divide-y @xl/recipients:divide-y-0">
           {watchedSigners.map((signer, index) => (
             <RecipientRow
               key={signer.formId}
