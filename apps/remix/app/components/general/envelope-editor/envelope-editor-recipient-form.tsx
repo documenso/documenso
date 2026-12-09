@@ -392,31 +392,24 @@ export const EnvelopeEditorRecipientForm = () => {
           </CardDescription>
         </div>
 
-        <div className="flex flex-row flex-wrap items-center gap-2">
-          {editorConfig.recipients?.allowAIDetection && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="outline"
-                  type="button"
-                  size="sm"
-                  className="order-last w-full sm:order-none sm:w-auto"
-                  disabled={isSubmitting}
-                  onClick={onDetectRecipientsClick}
-                >
-                  <SparklesIcon className="h-4 w-4" />
-                  <span className="ml-2 sm:hidden">{aiDetectionLabel}</span>
-                </Button>
-              </TooltipTrigger>
-
-              <TooltipContent>{aiDetectionLabel}</TooltipContent>
-            </Tooltip>
-          )}
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:[reading-flow:flex-visual]">
+          <Button
+            variant="outline"
+            type="button"
+            className="h-11 sm:order-last sm:h-9 sm:flex-1"
+            size="sm"
+            disabled={isSubmitting || watchedSigners.length >= remaining.recipients}
+            onClick={() => onAddSigner()}
+          >
+            <PlusIcon className="mr-1 -ml-1 h-5 w-5" />
+            <Trans>Add Signer</Trans>
+          </Button>
 
           {(!isEmbedded || hasCurrentEditorInfo) && (
             <Button
               variant="outline"
-              className="flex flex-1 flex-row items-center sm:flex-none"
+              type="button"
+              className="h-11 sm:h-9 sm:flex-none"
               size="sm"
               disabled={isSubmitting || isUserAlreadyARecipient}
               onClick={() => onAddSelfSigner()}
@@ -425,17 +418,25 @@ export const EnvelopeEditorRecipientForm = () => {
             </Button>
           )}
 
-          <Button
-            variant="outline"
-            type="button"
-            className="flex-1"
-            size="sm"
-            disabled={isSubmitting || watchedSigners.length >= remaining.recipients}
-            onClick={() => onAddSigner()}
-          >
-            <PlusIcon className="mr-1 -ml-1 h-5 w-5" />
-            <Trans>Add Signer</Trans>
-          </Button>
+          {editorConfig.recipients?.allowAIDetection && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  type="button"
+                  size="sm"
+                  className="h-11 sm:order-first sm:h-9"
+                  disabled={isSubmitting}
+                  onClick={onDetectRecipientsClick}
+                >
+                  <SparklesIcon className="h-4 w-4" />
+                  <span className="ml-2 sm:sr-only">{aiDetectionLabel}</span>
+                </Button>
+              </TooltipTrigger>
+
+              <TooltipContent>{aiDetectionLabel}</TooltipContent>
+            </Tooltip>
+          )}
         </div>
       </CardHeader>
 
