@@ -42,13 +42,13 @@ import {
   AlertTriangleIcon,
   FileTextIcon,
   LayoutGridIcon,
-  MousePointerClickIcon,
   MousePointerIcon,
   PencilIcon,
+  PlusIcon,
   SparklesIcon,
   XIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRevalidator, useSearchParams } from 'react-router';
 import { isDeepEqual } from 'remeda';
 import { match } from 'ts-pattern';
@@ -82,6 +82,7 @@ import { EnvelopeEditorContentDragDrop } from './envelope-editor-content-drag-dr
 import { EnvelopeEditorFieldDragDrop } from './envelope-editor-fields-drag-drop';
 import { EnvelopeEditorFieldsPageRenderer } from './envelope-editor-fields-page-renderer';
 import { EnvelopeEditorInvalidDirectTemplateAlert } from './envelope-editor-invalid-direct-template-alert';
+import { EnvelopeEditorViewOptions } from './envelope-editor-view-options';
 import { EnvelopeRendererFileSelector } from './envelope-file-selector';
 import { EnvelopeRecipientSelector } from './envelope-recipient-selector';
 
@@ -124,7 +125,7 @@ export const EnvelopeEditorFieldsPage = () => {
     setSelectedEditorTab,
   } = useCurrentEnvelopeEditor();
 
-  const { currentEnvelopeItem, setCurrentEnvelopeItem, viewerControls } = useCurrentEnvelopeRender();
+  const { currentEnvelopeItem, renderError, viewerControls } = useCurrentEnvelopeRender();
 
   const { _ } = useLingui();
 
@@ -140,6 +141,20 @@ export const EnvelopeEditorFieldsPage = () => {
   const { revalidate } = useRevalidator();
 
   const [isMobileFieldsPanelOpen, setIsMobileFieldsPanelOpen] = useState(false);
+  const fieldsPanelId = useId();
+  const fieldsPanelTriggerRef = useRef<HTMLButtonElement>(null);
+  const closeFieldsPanelButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (isMobileFieldsPanelOpen) {
+      closeFieldsPanelButtonRef.current?.focus({ preventScroll: true });
+    }
+  }, [isMobileFieldsPanelOpen]);
+
+  const dismissFieldsPanel = () => {
+    setIsMobileFieldsPanelOpen(false);
+    fieldsPanelTriggerRef.current?.focus({ preventScroll: true });
+  };
 
   const envelopeItemPermissions = useMemo(
     () => getEnvelopeItemPermissions(envelope, envelope.recipients),
@@ -325,6 +340,8 @@ export const EnvelopeEditorFieldsPage = () => {
   };
 
   const { allowContents } = editorConfig.actions;
+  const hasFieldsPanel = currentEnvelopeItem !== null && envelope.recipients.length > 0;
+  const hasViewOptions = currentEnvelopeItem !== null && !renderError;
 
   if (!editorConfig.general.allowAddFieldsStep) {
     return null;
@@ -334,11 +351,28 @@ export const EnvelopeEditorFieldsPage = () => {
     <>
       {/* Never keyed: remounting it would remount the PDF viewer beneath it. */}
       <ContentSettingsFormProvider content={selectedContent ?? null}>
-        <div className="relative flex h-full">
-          <div
-            className="flex h-full w-full flex-col overflow-x-auto overflow-y-auto px-2"
-            ref={scrollableContainerRef}
-          >
+        <div className="relative flex h-full flex-col md:flex-row">
+          {(hasFieldsPanel || hasViewOptions) && (
+            <div className="flex shrink-0 items-center gap-2 border-border border-b bg-background px-3 py-1.5 md:hidden">
+              {hasFieldsPanel && (
+                <Button
+                  ref={fieldsPanelTriggerRef}
+                  type="button"
+                  aria-controls={fieldsPanelId}
+                  aria-expanded={isMobileFieldsPanelOpen}
+                  className="gap-1.5 px-3"
+                  onClick={() => setIsMobileFieldsPanelOpen(true)}
+                >
+                  <PlusIcon className="h-4 w-4" />
+                  {selectedEditorTab === 'contents' ? <Trans>Add content</Trans> : <Trans>Add field</Trans>}
+                </Button>
+              )}
+
+              {hasViewOptions && <EnvelopeEditorViewOptions allowContents={allowContents} />}
+            </div>
+          )}
+
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto px-2" ref={scrollableContainerRef}>
             {/* Horizontal envelope item selector */}
             <EnvelopeRendererFileSelector
               className="px-0"
@@ -426,6 +460,7 @@ export const EnvelopeEditorFieldsPage = () => {
                   scrollParentRef={scrollableContainerRef}
                   errorMessage={PDF_VIEWER_ERROR_MESSAGES.editor}
                   toolbar={allowContents ? ['zoom', 'fields', 'contents'] : ['zoom', 'fields']}
+                  toolbarClassName="hidden md:flex"
                 />
               ) : (
                 <div className="flex flex-col items-center justify-center py-32">
@@ -442,24 +477,13 @@ export const EnvelopeEditorFieldsPage = () => {
           </div>
 
           {/* Right Section - Form Fields Panel */}
-          {currentEnvelopeItem && envelope.recipients.length > 0 && (
+          {hasFieldsPanel && (
             <>
-              {/* Leave room for the PDF toolbar at the bottom of the viewer. */}
-              <Button
-                type="button"
-                aria-expanded={isMobileFieldsPanelOpen}
-                className="absolute right-4 bottom-20 z-30 shadow-lg md:hidden"
-                onClick={() => setIsMobileFieldsPanelOpen(true)}
-              >
-                <MousePointerClickIcon className="mr-2 h-4 w-4" />
-                <Trans>Fields</Trans>
-              </Button>
-
               {isMobileFieldsPanelOpen && (
                 <div
                   role="presentation"
                   className="fixed inset-0 z-40 bg-background/80 backdrop-blur-sm md:hidden"
-                  onClick={() => setIsMobileFieldsPanelOpen(false)}
+                  onClick={dismissFieldsPanel}
                 />
               )}
 
@@ -471,18 +495,21 @@ export const EnvelopeEditorFieldsPage = () => {
                * the tab order and accessibility tree.
                */}
               <div
+                id={fieldsPanelId}
                 className={cn(
-                  'fixed inset-y-0 right-0 z-50 w-80 max-w-[85vw] overflow-y-auto border-border border-l bg-background py-4 transition-[transform,visibility] duration-200',
-                  isMobileFieldsPanelOpen ? 'translate-x-0 shadow-xl' : 'invisible translate-x-full',
+                  'fixed inset-y-0 right-0 z-50 w-80 max-w-[85vw] overflow-y-auto border-border border-l bg-background py-4 duration-200',
+                  isMobileFieldsPanelOpen
+                    ? 'translate-x-0 shadow-xl transition-transform'
+                    : 'invisible translate-x-full transition-[translate,visibility]',
                   'md:visible md:sticky md:top-0 md:z-auto md:h-full md:w-80 md:max-w-none md:flex-shrink-0 md:translate-x-0 md:transform-none md:py-2 md:shadow-none md:transition-none',
                 )}
               >
                 <div className="mb-4 flex items-center justify-between px-4 md:hidden">
                   <h3 className="font-semibold text-foreground text-sm">
-                    <Trans>Fields</Trans>
+                    {selectedEditorTab === 'contents' ? <Trans>Contents</Trans> : <Trans>Fields</Trans>}
                   </h3>
 
-                  <Button variant="ghost" size="sm" onClick={() => setIsMobileFieldsPanelOpen(false)}>
+                  <Button ref={closeFieldsPanelButtonRef} variant="ghost" size="sm" onClick={dismissFieldsPanel}>
                     <XIcon className="h-4 w-4" />
                     <span className="sr-only">
                       <Trans>Close</Trans>
