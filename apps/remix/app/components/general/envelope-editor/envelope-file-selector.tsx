@@ -1,9 +1,10 @@
 import { useCurrentEnvelopeRender } from '@documenso/lib/client-only/providers/envelope-render-provider';
+import { revealElementHorizontally } from '@documenso/ui/lib/reveal-element-horizontally';
 import { cn } from '@documenso/ui/lib/utils';
 import { ScrollArea, ScrollBar } from '@documenso/ui/primitives/scroll-area';
 import { Plural } from '@lingui/react/macro';
 import type { EnvelopeItem, Field } from '@prisma/client';
-import { type ButtonHTMLAttributes, type ReactNode, useLayoutEffect, useRef } from 'react';
+import { type ButtonHTMLAttributes, type ReactNode, type Ref, useLayoutEffect, useRef } from 'react';
 
 type EnvelopeItemSelectorProps = {
   number: number;
@@ -13,6 +14,7 @@ type EnvelopeItemSelectorProps = {
   buttonProps: ButtonHTMLAttributes<HTMLButtonElement>;
   actionSlot?: ReactNode;
   compact?: boolean;
+  cardRef?: Ref<HTMLDivElement>;
 };
 
 export const EnvelopeItemSelector = ({
@@ -23,45 +25,11 @@ export const EnvelopeItemSelector = ({
   buttonProps,
   actionSlot,
   compact,
+  cardRef,
 }: EnvelopeItemSelectorProps) => {
-  const $cardRef = useRef<HTMLDivElement>(null);
-
-  useLayoutEffect(() => {
-    const $card = $cardRef.current;
-
-    if (!compact || !isSelected || !$card) {
-      return;
-    }
-
-    const $viewport = $card.closest('[data-radix-scroll-area-viewport]');
-
-    if (!$viewport) {
-      return;
-    }
-
-    // Confine scrolling to the strip so selecting a PDF cannot move an embedding page.
-    const revealCard = () => {
-      const cardBounds = $card.getBoundingClientRect();
-      const viewportBounds = $viewport.getBoundingClientRect();
-
-      if (cardBounds.left < viewportBounds.left) {
-        $viewport.scrollBy({ left: cardBounds.left - viewportBounds.left });
-      } else if (cardBounds.right > viewportBounds.right) {
-        $viewport.scrollBy({ left: cardBounds.right - viewportBounds.right });
-      }
-    };
-
-    revealCard();
-
-    const observer = new ResizeObserver(revealCard);
-    observer.observe($viewport);
-
-    return () => observer.disconnect();
-  }, [compact, isSelected]);
-
   return (
     <div
-      ref={$cardRef}
+      ref={cardRef}
       className={cn(
         'group flex h-fit max-w-72 shrink-0 rounded-lg border transition-colors',
         compact && 'max-w-[calc(100cqw-1.5rem)] only:w-[100cqw] only:max-w-[100cqw]',
@@ -117,31 +85,60 @@ export const EnvelopeRendererFileSelector = ({
 }: EnvelopeRendererFileSelectorProps) => {
   const { envelopeItems, currentEnvelopeItem, setCurrentEnvelopeItem } = useCurrentEnvelopeRender();
 
+  const $viewportRef = useRef<HTMLDivElement>(null);
+  const $selectedCardRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const $viewport = $viewportRef.current;
+    const $card = $selectedCardRef.current;
+
+    if (!$viewport || !$card) {
+      return;
+    }
+
+    const revealCard = () => revealElementHorizontally($viewport, $card);
+
+    revealCard();
+
+    const observer = new ResizeObserver(revealCard);
+    observer.observe($viewport);
+
+    return () => observer.disconnect();
+  }, [currentEnvelopeItem?.id, compact]);
+
   return (
-    <ScrollArea className={cn('h-fit w-full shrink-0 px-4 pt-4 pb-1.5', compact && '@container p-0', className)}>
+    <ScrollArea
+      viewportRef={$viewportRef}
+      className={cn('h-fit w-full shrink-0 px-4 pt-4 pb-1.5', compact && '@container p-0', className)}
+    >
       <div className={cn('flex w-max gap-2 pb-2.5', compact && 'pt-1')}>
-        {envelopeItems.map((doc, i) => (
-          <EnvelopeItemSelector
-            key={doc.id}
-            number={i + 1}
-            compact={compact}
-            primaryText={doc.title}
-            secondaryText={
-              secondaryOverride ?? (
-                <Plural
-                  one="1 Field"
-                  other="# Fields"
-                  value={fields.filter((field) => field.envelopeItemId === doc.id).length}
-                />
-              )
-            }
-            isSelected={currentEnvelopeItem?.id === doc.id}
-            buttonProps={{
-              onClick: () => setCurrentEnvelopeItem(doc.id),
-            }}
-            actionSlot={renderItemAction?.(doc)}
-          />
-        ))}
+        {envelopeItems.map((doc, i) => {
+          const isSelected = currentEnvelopeItem?.id === doc.id;
+
+          return (
+            <EnvelopeItemSelector
+              key={doc.id}
+              number={i + 1}
+              compact={compact}
+              cardRef={isSelected ? $selectedCardRef : undefined}
+              primaryText={doc.title}
+              secondaryText={
+                secondaryOverride ?? (
+                  <Plural
+                    one="1 Field"
+                    other="# Fields"
+                    value={fields.filter((field) => field.envelopeItemId === doc.id).length}
+                  />
+                )
+              }
+              isSelected={isSelected}
+              buttonProps={{
+                onClick: () => setCurrentEnvelopeItem(doc.id),
+              }}
+              actionSlot={renderItemAction?.(doc)}
+            />
+          );
+        })}
       </div>
       <ScrollBar
         orientation="horizontal"

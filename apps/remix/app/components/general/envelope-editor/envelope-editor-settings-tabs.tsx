@@ -1,10 +1,12 @@
 import type { TEnvelopeEditorSettings } from '@documenso/lib/types/envelope-editor';
+import { revealElementHorizontally } from '@documenso/ui/lib/reveal-element-horizontally';
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { BellRingIcon, type LucideIcon, MailIcon, SettingsIcon, ShieldIcon } from 'lucide-react';
+import { useRef } from 'react';
 
 type EnvelopeEditorSettingsConfig = NonNullable<TEnvelopeEditorSettings['settings']>;
 
@@ -61,12 +63,13 @@ export const EnvelopeEditorSettingsTabs = ({
   onActiveTabChange,
 }: EnvelopeEditorSettingsTabsProps) => {
   const { t } = useLingui();
+  const $mobileNavRef = useRef<HTMLElement>(null);
 
   const visibleTabs = ENVELOPE_EDITOR_SETTINGS_TABS.filter((tab) => tab.isEnabled(settings));
 
   return (
     <>
-      <nav className="scrollbar-hidden flex overflow-x-auto px-4 md:hidden">
+      <nav ref={$mobileNavRef} className="scrollbar-hidden flex overflow-x-auto px-4 md:hidden">
         {visibleTabs.map((tab) => (
           <button
             key={tab.id}
@@ -75,7 +78,9 @@ export const EnvelopeEditorSettingsTabs = ({
             onClick={(event) => {
               onActiveTabChange(tab.id);
 
-              event.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+              if ($mobileNavRef.current) {
+                revealElementHorizontally($mobileNavRef.current, event.currentTarget);
+              }
             }}
             className={cn(
               'shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 font-medium text-sm transition-colors',
