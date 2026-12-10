@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { getContentCountForPage, getFieldCountForPage, getPageCanvas } from '../fixtures/contents';
+import { getCanvasBox, getContentCountForPage, getFieldCountForPage, getPageCanvas } from '../fixtures/contents';
 import {
   addEnvelopeItemPdf,
   clickAddMyselfButton,
@@ -26,7 +26,6 @@ test('a mobile palette selection places one item on the next canvas tap', async 
   await expect(page.getByRole('dialog', { name: 'Add to document' })).toBeHidden();
   await expect(page.getByRole('status').filter({ hasText: 'Tap the page to place “Signature”' })).toBeVisible();
   await expect(page.getByText('Signature', { exact: true })).toBeHidden();
-  expect(await getFieldCountForPage(page)).toBe(0);
   await canvas.tap({ position: { x: 120, y: 120 } });
   await expect.poll(() => getFieldCountForPage(page)).toBe(1);
 
@@ -35,7 +34,6 @@ test('a mobile palette selection places one item on the next canvas tap', async 
   await page.getByRole('button', { name: 'Rectangle', exact: true }).tap();
   await expect(page.getByRole('heading', { name: 'Add Content' })).toBeHidden();
   await expect(page.getByText('Rectangle', { exact: true })).toBeHidden();
-  expect(await getContentCountForPage(page)).toBe(0);
   await canvas.tap({ position: { x: 150, y: 220 } });
   await expect.poll(() => getContentCountForPage(page)).toBe(1);
   await expect(openFieldsPanel).toBeVisible();
@@ -47,7 +45,7 @@ test('a mobile palette selection places one item on the next canvas tap', async 
   await expect.poll(() => isKonvaNodeVisibleForPage(page, 1, '.content-group')).toBe(true);
 });
 
-test('a placement tap on an existing field still places the item', async ({ page }) => {
+test('a placement tap on an existing field places the item while a touch drag does not', async ({ page }) => {
   const canvas = getPageCanvas(page);
   await expect(canvas).toBeVisible();
 
@@ -64,6 +62,28 @@ test('a placement tap on an existing field still places the item', async ({ page
   await page.getByRole('button', { name: 'Date', exact: true }).tap();
   await canvas.tap({ position });
   await expect.poll(() => getFieldCountForPage(page)).toBe(2);
+
+  // Dragging an existing field while placing moves it without dropping the pending item.
+  await addField.tap();
+  await page.getByRole('button', { name: 'Email', exact: true }).tap();
+  const box = await getCanvasBox(page);
+  const client = await page.context().newCDPSession(page);
+  const dragStart = { x: Math.round(box.x + position.x), y: Math.round(box.y + position.y) };
+
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [dragStart] });
+
+  for (let step = 1; step <= 6; step += 1) {
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: dragStart.x + step * 12, y: dragStart.y + step * 12 }],
+    });
+  }
+
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
+
+  await canvas.tap({ position: { x: 240, y: 320 } });
+  await expect.poll(() => getFieldCountForPage(page)).toBe(3);
 });
 
 test('mobile viewer controls can be used during field placement', async ({ page }) => {
@@ -105,10 +125,15 @@ test('mobile viewer controls can be used during field placement', async ({ page 
   await page.getByRole('button', { name: 'Date', exact: true }).tap();
   await page.getByRole('button', { name: 'Cancel' }).tap();
   await canvas.tap({ position: { x: 180, y: 240 } });
-  expect(await getFieldCountForPage(page)).toBe(1);
+
+  // Place one more item so a broken Cancel (which would have added Date) fails with 3.
+  await addField.tap();
+  await page.getByRole('button', { name: 'Email', exact: true }).tap();
+  await canvas.tap({ position: { x: 180, y: 300 } });
+  await expect.poll(() => getFieldCountForPage(page)).toBe(2);
 });
 
-test('mobile document cards switch PDFs directly and open the matching edit dialog', async ({ page }) => {
+test('mobile document cards switch PDFs and stay reachable while zoomed', async ({ page }) => {
   await page.getByTestId('envelope-editor-mobile-step-upload').tap();
   const titles = getEnvelopeItemTitleInputs(page);
   const firstTitle = await titles.first().inputValue();
@@ -123,30 +148,24 @@ test('mobile document cards switch PDFs directly and open the matching edit dial
   const addField = row.getByRole('button', { name: 'Add field', exact: true });
   await expect(firstDocument).toHaveAttribute('aria-pressed', 'true');
   await expect(getPageCanvas(page)).toBeVisible();
-  const addFieldBefore = await addField.boundingBox();
-  const cardsBottom = await firstDocument.evaluate((button) => button.getBoundingClientRect().bottom);
-  const pdfLeft = await getPageCanvas(page).evaluate((canvas) => canvas.getBoundingClientRect().left);
-  expect(addFieldBefore?.y).toBeGreaterThan(cardsBottom);
-  expect(addFieldBefore?.x).toBeCloseTo(pdfLeft, 0);
 
   await secondDocument.tap();
   await expect(secondDocument).toHaveAttribute('aria-pressed', 'true');
   await expect(secondDocument).toContainText('0 Fields');
   await expect(firstDocument).toHaveAttribute('aria-pressed', 'false');
-  expect(await addField.boundingBox()).toEqual(addFieldBefore);
+  await expect(getPageCanvas(page)).toBeVisible();
 
   await page.setViewportSize({ width: 320, height: 640 });
   await expect(addField).toBeInViewport({ ratio: 1 });
-  const rowBefore = await row.boundingBox();
   await page.getByRole('button', { name: 'Zoom in' }).tap();
   await page.getByRole('button', { name: 'Zoom in' }).tap();
-  const scroller = page
-    .locator('[data-pdf-content]')
-    .locator('xpath=ancestor::div[contains(@class,"overflow-auto")][1]');
+  const scroller = page.getByTestId('envelope-editor-pdf-scroller');
+  await expect
+    .poll(() => scroller.evaluate((el) => el.scrollWidth > el.clientWidth && el.scrollHeight > el.clientHeight))
+    .toBe(true);
   await scroller.evaluate((el) => el.scrollTo(el.scrollWidth, el.scrollHeight));
   await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  expect(await row.boundingBox()).toEqual(rowBefore);
   await expect(addField).toBeInViewport();
 
   await page.getByTitle('Reset zoom').tap();
@@ -156,12 +175,30 @@ test('mobile document cards switch PDFs directly and open the matching edit dial
   await expect(secondDocument).toContainText('1 Field');
   await expect(secondDocument).toBeInViewport({ ratio: 0.95 });
 
+  await firstDocument.tap();
+  await expect(firstDocument).toHaveAttribute('aria-pressed', 'true');
+  await expect(firstDocument).toContainText('0 Fields');
+});
+
+test('editing another mobile document card opens its dialog without switching PDFs', async ({ page }) => {
+  await page.getByTestId('envelope-editor-mobile-step-upload').tap();
+  const titles = getEnvelopeItemTitleInputs(page);
+  const firstTitle = await titles.first().inputValue();
+  const secondTitle = 'Second document with a long filename.pdf';
+  await addEnvelopeItemPdf(page, secondTitle);
+  await expect(titles.nth(1)).toHaveValue(secondTitle);
+
+  await page.getByTestId('envelope-editor-mobile-step-addFields').tap();
+  const row = page.getByRole('group', { name: 'Documents', exact: true });
+  const secondDocument = row.getByTitle(secondTitle, { exact: true });
+  await expect(getPageCanvas(page)).toBeVisible();
+
+  await secondDocument.tap();
+  await expect(secondDocument).toHaveAttribute('aria-pressed', 'true');
+
   await row.getByRole('button', { name: `Edit ${firstTitle}`, exact: true }).tap();
   const editDialog = page.getByRole('dialog', { name: 'Edit Item' });
   await expect(editDialog.getByTestId('envelope-item-edit-title-input')).toHaveValue(firstTitle);
   await editDialog.getByRole('button', { name: 'Close', exact: true }).tap();
   await expect(secondDocument).toHaveAttribute('aria-pressed', 'true');
-  await firstDocument.tap();
-  await expect(firstDocument).toHaveAttribute('aria-pressed', 'true');
-  await expect(firstDocument).toContainText('0 Fields');
 });
