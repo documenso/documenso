@@ -60,7 +60,9 @@ const PREVIEW_STEP: EnvelopeEditorStepData = {
   description: msg`Preview the document before sending`,
 };
 
-const DESKTOP_MEDIA_QUERY = '(min-width: 48rem)';
+// Kept in px to match Tailwind's `md` (768px). A rem query scales with the browser's default
+// font size, so the `md:` classes and this hook would switch layouts at different widths.
+const DESKTOP_MEDIA_QUERY = '(min-width: 768px)';
 
 const subscribeToDesktopQuery = (onStoreChange: () => void) => {
   const mediaQuery = window.matchMedia(DESKTOP_MEDIA_QUERY);
