@@ -73,7 +73,7 @@ export const AdminDocumentRecipientsTable = ({
                   onClick={() => toggleRecipient(recipient.id)}
                 >
                   <TableCell className="font-medium">{recipient.name || '-'}</TableCell>
-                  <TableCell>{recipient.email}</TableCell>
+                  <TableCell>{recipient.identifierValue}</TableCell>
                   <TableCell>
                     <Badge size="small" variant="secondary">
                       {recipient.role}

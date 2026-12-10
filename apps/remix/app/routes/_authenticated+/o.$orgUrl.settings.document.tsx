@@ -37,6 +37,7 @@ export default function OrganisationSettingsDocumentPage() {
         documentTimezone,
         documentDateFormat,
         signatureTypes,
+        allowedRecipientIdentifiers,
         defaultRecipients,
         delegateDocumentOwnership,
         aiFeaturesEnabled,
@@ -46,6 +47,7 @@ export default function OrganisationSettingsDocumentPage() {
         documentVisibility === null ||
         documentLanguage === null ||
         documentDateFormat === null ||
+        allowedRecipientIdentifiers === null ||
         aiFeaturesEnabled === null
       ) {
         throw new Error('Should not be possible.');
@@ -62,6 +64,7 @@ export default function OrganisationSettingsDocumentPage() {
           typedSignatureEnabled: signatureTypes.includes(DocumentSignatureType.TYPE),
           uploadSignatureEnabled: signatureTypes.includes(DocumentSignatureType.UPLOAD),
           drawSignatureEnabled: signatureTypes.includes(DocumentSignatureType.DRAW),
+          allowedRecipientIdentifiers,
           delegateDocumentOwnership,
           aiFeaturesEnabled,
         },

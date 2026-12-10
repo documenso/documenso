@@ -27,6 +27,7 @@ import { fireAndForget } from '@documenso/lib/universal/fire-and-forget';
 import { putNormalizedPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
 import { getPresignPostUrl } from '@documenso/lib/universal/upload/server-actions';
 import { mapSecondaryIdToTemplateId } from '@documenso/lib/utils/envelope';
+import { mapLegacyRecipientEmail, resolveRecipientIdentifier } from '@documenso/lib/utils/recipients';
 import { mapEnvelopeToTemplateLite, mapEnvelopeToTemplateMany } from '@documenso/lib/utils/templates';
 import { prisma } from '@documenso/prisma';
 import type { Envelope } from '@prisma/client';
@@ -563,7 +564,7 @@ export const templateRouter = router({
         },
         teamId,
         userId: ctx.user.id,
-        recipients,
+        recipients: recipients.map(mapLegacyRecipientEmail),
         customDocumentData,
         requestMetadata: ctx.metadata,
         folderId,
@@ -572,6 +573,7 @@ export const templateRouter = router({
         override,
         attachments,
         includeContents,
+        rejectPhoneRecipientOverrides: true,
         formValues,
       });
 
@@ -627,7 +629,8 @@ export const templateRouter = router({
     .mutation(async ({ input, ctx }) => {
       const {
         directRecipientName,
-        directRecipientEmail,
+        directRecipientIdentifierType,
+        directRecipientIdentifierValue,
         directTemplateToken,
         directTemplateExternalId,
         signedFieldValues,
@@ -641,9 +644,15 @@ export const templateRouter = router({
         },
       });
 
+      const directRecipientIdentifier = resolveRecipientIdentifier({
+        identifierType: directRecipientIdentifierType,
+        identifierValue: directRecipientIdentifierValue,
+      });
+
       return await createDocumentFromDirectTemplate({
         directRecipientName,
-        directRecipientEmail,
+        directRecipientIdentifierType: directRecipientIdentifier.identifierType,
+        directRecipientIdentifierValue: directRecipientIdentifier.identifierValue,
         directTemplateToken,
         directTemplateExternalId,
         signedFieldValues,
@@ -839,9 +848,18 @@ export const templateRouter = router({
       });
     }
 
+    if (!template.templateMeta.allowedRecipientIdentifiers.includes('email')) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: 'Bulk send only sends emails, which this template does not allow',
+      });
+    }
+
     const csvValidationResult = validateBulkSendCsv({
       csvContent: csv,
       recipientCount: template.recipients.length,
+      phoneRecipientIndexes: template.recipients.flatMap((recipient, index) =>
+        recipient.identifierType === 'phone' ? [index] : [],
+      ),
     });
 
     if (!csvValidationResult.success) {

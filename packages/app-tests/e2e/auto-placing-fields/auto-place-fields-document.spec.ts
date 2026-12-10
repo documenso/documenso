@@ -106,9 +106,11 @@ test.describe('PDF Placeholders with single recipient', () => {
         where: { envelopeId },
       });
 
-      const placeholderRecipient = recipients.find((recipient) => recipient.email === 'recipient.1@documenso.com');
+      const placeholderRecipient = recipients.find(
+        (recipient) => recipient.identifierValue === 'recipient.1@documenso.com',
+      );
 
-      const defaultRecipient = recipients.find((recipient) => recipient.email === user.email);
+      const defaultRecipient = recipients.find((recipient) => recipient.identifierValue === user.email);
 
       expect(placeholderRecipient).toBeDefined();
       expect(defaultRecipient).toBeDefined();

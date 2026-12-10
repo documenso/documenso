@@ -323,7 +323,9 @@ test.describe('Copy contents to new envelopes', () => {
       expect.arrayContaining(
         copy.fields.map((field) => ({
           fieldId: field.secondaryId,
-          fieldRecipientEmail: signer.email,
+          fieldRecipientEmail: signer.identifierValue,
+          fieldRecipientIdentifierType: signer.identifierType,
+          fieldRecipientIdentifierValue: signer.identifierValue,
           fieldRecipientId: signer.id,
           fieldType: field.type,
         })),

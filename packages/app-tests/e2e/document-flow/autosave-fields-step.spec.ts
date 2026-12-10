@@ -283,7 +283,6 @@ const getFieldsForEnvelope = async ({ envelopeId }: { envelopeId: string }) => {
       recipient: {
         select: {
           name: true,
-          email: true,
           signingStatus: true,
         },
       },

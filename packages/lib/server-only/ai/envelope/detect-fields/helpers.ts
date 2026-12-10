@@ -19,18 +19,18 @@ When you detect a field that should be filled by a specific recipient (based on 
 };
 
 /**
- * Format recipient key as id|name|email for AI context.
+ * Format recipient key as id|name|identifier for AI context.
  */
 export const formatRecipientKey = (recipient: RecipientContext) => {
-  return `${recipient.id}|${recipient.name}|${recipient.email}`;
+  return `${recipient.id}|${recipient.name}|${recipient.identifierValue}`;
 };
 
 /**
- * Parse recipientKey (format: id|name|email) and find matching recipient.
+ * Parse recipientKey (format: id|name|identifier) and find matching recipient.
  *
  * Matching logic:
  * 1. Match on id === id
- * 2. OR match on email && name === email && name
+ * 2. OR match on identifier && name === identifier && name
  * 3. If no match or empty key, use first recipient
  * 4. If no recipients, return null (caller creates blank recipient)
  */
@@ -44,8 +44,8 @@ export const resolveRecipientFromKey = (recipientKey: string, recipients: Recipi
     return recipients[0];
   }
 
-  // Parse the key format: id|name|email
-  const [idStr, name, email] = recipientKey.split('|');
+  // Parse the key format: id|name|identifier
+  const [idStr, name, identifierValue] = recipientKey.split('|');
 
   const id = Number(idStr);
 
@@ -58,12 +58,12 @@ export const resolveRecipientFromKey = (recipientKey: string, recipients: Recipi
     }
   }
 
-  // Try to match by email AND name
-  if (email && name) {
-    const matchByEmailAndName = recipients.find((r) => r.email === email && r.name === name);
+  // Try to match by identifier AND name
+  if (identifierValue && name) {
+    const matchByIdentifierAndName = recipients.find((r) => r.identifierValue === identifierValue && r.name === name);
 
-    if (matchByEmailAndName) {
-      return matchByEmailAndName;
+    if (matchByIdentifierAndName) {
+      return matchByIdentifierAndName;
     }
   }
 

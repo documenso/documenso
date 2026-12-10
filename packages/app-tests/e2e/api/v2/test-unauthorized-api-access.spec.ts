@@ -267,7 +267,8 @@ test.describe('Document API V2', () => {
 
       const userRecipient = await prisma.recipient.create({
         data: {
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           token: nanoid(),
           readStatus: ReadStatus.NOT_OPENED,
@@ -295,7 +296,7 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: doc.id,
-          email: userRecipient.email,
+          identifierValue: userRecipient.identifierValue,
         },
       });
 
@@ -316,7 +317,8 @@ test.describe('Document API V2', () => {
 
       const userRecipient = await prisma.recipient.create({
         data: {
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           token: nanoid(),
           readStatus: ReadStatus.NOT_OPENED,
@@ -344,7 +346,7 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: doc.id,
-          email: userRecipient.email,
+          identifierValue: userRecipient.identifierValue,
         },
       });
 
@@ -396,7 +398,7 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: doc.id,
-          email: userRecipient.email,
+          identifierValue: userRecipient.email,
         },
       });
 
@@ -433,7 +435,7 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.findFirstOrThrow({
         where: {
           envelopeId: doc.id,
-          email: userRecipient.email,
+          identifierValue: userRecipient.email,
         },
       });
 
@@ -908,7 +910,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -945,7 +948,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -984,7 +988,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -1025,7 +1030,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -1068,7 +1074,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -1081,7 +1088,8 @@ test.describe('Document API V2', () => {
       const secondRecipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test2@example.com',
+          identifierType: 'email',
+          identifierValue: 'test2@example.com',
           name: 'Test 2',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -1130,7 +1138,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -1143,7 +1152,8 @@ test.describe('Document API V2', () => {
       const secondRecipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test2@example.com',
+          identifierType: 'email',
+          identifierValue: 'test2@example.com',
           name: 'Test 2',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -1194,7 +1204,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -1243,7 +1254,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -1294,7 +1306,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -1366,7 +1379,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -1440,7 +1454,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -1482,7 +1497,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -1709,14 +1725,14 @@ test.describe('Document API V2', () => {
       const firstDocumentRecipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: doc.id,
-          email: firstRecipient.email,
+          identifierValue: firstRecipient.email,
         },
       });
 
       const secondDocumentRecipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: doc.id,
-          email: secondRecipient.email,
+          identifierValue: secondRecipient.email,
         },
       });
 
@@ -1750,14 +1766,14 @@ test.describe('Document API V2', () => {
       const firstDocumentRecipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: doc.id,
-          email: firstRecipient.email,
+          identifierValue: firstRecipient.email,
         },
       });
 
       const secondDocumentRecipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: doc.id,
-          email: secondRecipient.email,
+          identifierValue: secondRecipient.email,
         },
       });
 
@@ -1828,7 +1844,8 @@ test.describe('Document API V2', () => {
       const templateRecipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test wuth',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -1852,7 +1869,8 @@ test.describe('Document API V2', () => {
       const templateRecipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test wuth',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -1972,7 +1990,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -2003,7 +2022,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -2037,7 +2057,8 @@ test.describe('Document API V2', () => {
         data: [
           {
             envelopeId: template.id,
-            email: 'test@example.com',
+            identifierType: 'email',
+            identifierValue: 'test@example.com',
             name: 'Test',
             token: nanoid(12),
             readStatus: ReadStatus.NOT_OPENED,
@@ -2046,7 +2067,8 @@ test.describe('Document API V2', () => {
           },
           {
             envelopeId: template.id,
-            email: 'test2@example.com',
+            identifierType: 'email',
+            identifierValue: 'test2@example.com',
             name: 'Test 2',
             token: nanoid(12),
             readStatus: ReadStatus.NOT_OPENED,
@@ -2084,7 +2106,8 @@ test.describe('Document API V2', () => {
         data: [
           {
             envelopeId: template.id,
-            email: 'test@example.com',
+            identifierType: 'email',
+            identifierValue: 'test@example.com',
             name: 'Test',
             token: nanoid(12),
             readStatus: ReadStatus.NOT_OPENED,
@@ -2093,7 +2116,8 @@ test.describe('Document API V2', () => {
           },
           {
             envelopeId: template.id,
-            email: 'test2@example.com',
+            identifierType: 'email',
+            identifierValue: 'test2@example.com',
             name: 'Test 2',
             token: nanoid(12),
             readStatus: ReadStatus.NOT_OPENED,
@@ -2132,7 +2156,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -2157,7 +2182,8 @@ test.describe('Document API V2', () => {
       const recipient = await prisma.recipient.create({
         data: {
           envelopeId: template.id,
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           name: 'Test',
           role: RecipientRole.SIGNER,
           token: nanoid(12),
@@ -2342,7 +2368,8 @@ test.describe('Document API V2', () => {
             create: [
               {
                 name: firstRecipientUser.name || '',
-                email: firstRecipientUser.email,
+                identifierType: 'email',
+                identifierValue: firstRecipientUser.email,
                 token: nanoid(12),
                 readStatus: ReadStatus.NOT_OPENED,
                 sendStatus: SendStatus.NOT_SENT,
@@ -2350,7 +2377,8 @@ test.describe('Document API V2', () => {
               },
               {
                 name: secondRecipientUser.name || '',
-                email: secondRecipientUser.email,
+                identifierType: 'email',
+                identifierValue: secondRecipientUser.email,
                 token: nanoid(12),
                 readStatus: ReadStatus.NOT_OPENED,
                 sendStatus: SendStatus.NOT_SENT,
@@ -2365,10 +2393,10 @@ test.describe('Document API V2', () => {
       });
 
       const recipientAId = updatedTemplate.recipients.find(
-        (recipient) => recipient.email === firstRecipientUser.email,
+        (recipient) => recipient.identifierValue === firstRecipientUser.email,
       )?.id;
       const recipientBId = updatedTemplate.recipients.find(
-        (recipient) => recipient.email === secondRecipientUser.email,
+        (recipient) => recipient.identifierValue === secondRecipientUser.email,
       )?.id;
 
       if (!recipientAId || !recipientBId) {
@@ -2413,7 +2441,8 @@ test.describe('Document API V2', () => {
             create: [
               {
                 name: firstRecipientUser.name || '',
-                email: firstRecipientUser.email,
+                identifierType: 'email',
+                identifierValue: firstRecipientUser.email,
                 token: nanoid(12),
                 readStatus: ReadStatus.NOT_OPENED,
                 sendStatus: SendStatus.NOT_SENT,
@@ -2421,7 +2450,8 @@ test.describe('Document API V2', () => {
               },
               {
                 name: secondRecipientUser.name || '',
-                email: secondRecipientUser.email,
+                identifierType: 'email',
+                identifierValue: secondRecipientUser.email,
                 token: nanoid(12),
                 readStatus: ReadStatus.NOT_OPENED,
                 sendStatus: SendStatus.NOT_SENT,
@@ -2436,10 +2466,10 @@ test.describe('Document API V2', () => {
       });
 
       const recipientAId = updatedTemplate.recipients.find(
-        (recipient) => recipient.email === firstRecipientUser.email,
+        (recipient) => recipient.identifierValue === firstRecipientUser.email,
       )?.id;
       const recipientBId = updatedTemplate.recipients.find(
-        (recipient) => recipient.email === secondRecipientUser.email,
+        (recipient) => recipient.identifierValue === secondRecipientUser.email,
       )?.id;
 
       if (!recipientAId || !recipientBId) {
@@ -2506,7 +2536,8 @@ test.describe('Document API V2', () => {
         data: {
           envelopeId: template.id,
           name: 'Test',
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           token: nanoid(12),
         },
       });
@@ -2536,7 +2567,8 @@ test.describe('Document API V2', () => {
         data: {
           envelopeId: template.id,
           name: 'Test',
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           token: nanoid(12),
         },
       });
@@ -2568,7 +2600,8 @@ test.describe('Document API V2', () => {
         data: {
           envelopeId: template.id,
           name: 'Test',
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           token: nanoid(12),
         },
       });
@@ -2598,7 +2631,8 @@ test.describe('Document API V2', () => {
         data: {
           envelopeId: template.id,
           name: 'Test',
-          email: 'test@example.com',
+          identifierType: 'email',
+          identifierValue: 'test@example.com',
           token: nanoid(12),
         },
       });
@@ -3572,7 +3606,7 @@ test.describe('Document API V2', () => {
           recipients: [
             {
               id: doc.recipients[0].id,
-              email: doc.recipients[0].email,
+              email: doc.recipients[0].identifierValue,
               name: 'New Name',
             },
           ],
@@ -3602,7 +3636,7 @@ test.describe('Document API V2', () => {
 
         expect(createdEnvelope).toBeDefined();
         expect(createdEnvelope?.recipients.length).toBe(1);
-        expect(createdEnvelope?.recipients[0].email).toBe(doc.recipients[0].email);
+        expect(createdEnvelope?.recipients[0].identifierValue).toBe(doc.recipients[0].identifierValue);
         expect(createdEnvelope?.recipients[0].name).toBe('New Name');
         expect(createdEnvelope?.recipients[0].token).toBe(data.recipients[0].token);
         expect(createdEnvelope?.recipients[0].token).not.toBe(doc.recipients[0].token);
@@ -3666,7 +3700,8 @@ test.describe('Document API V2', () => {
 
         const userRecipient = await prisma.recipient.create({
           data: {
-            email: 'test@example.com',
+            identifierType: 'email',
+            identifierValue: 'test@example.com',
             name: 'Test',
             token: nanoid(),
             readStatus: ReadStatus.NOT_OPENED,
@@ -3694,7 +3729,7 @@ test.describe('Document API V2', () => {
         const recipient = await prisma.recipient.findFirst({
           where: {
             envelopeId: doc.id,
-            email: userRecipient.email,
+            identifierValue: userRecipient.identifierValue,
           },
         });
 
@@ -3715,7 +3750,8 @@ test.describe('Document API V2', () => {
 
         const userRecipient = await prisma.recipient.create({
           data: {
-            email: 'test@example.com',
+            identifierType: 'email',
+            identifierValue: 'test@example.com',
             name: 'Test',
             token: nanoid(),
             readStatus: ReadStatus.NOT_OPENED,
@@ -3743,7 +3779,7 @@ test.describe('Document API V2', () => {
         const recipient = await prisma.recipient.findFirst({
           where: {
             envelopeId: doc.id,
-            email: userRecipient.email,
+            identifierValue: userRecipient.identifierValue,
           },
         });
 
@@ -3769,7 +3805,7 @@ test.describe('Document API V2', () => {
         const recipient = await prisma.recipient.findFirst({
           where: {
             envelopeId: doc.id,
-            email: userRecipient.email,
+            identifierValue: userRecipient.email,
           },
         });
 
@@ -3806,7 +3842,7 @@ test.describe('Document API V2', () => {
         const recipient = await prisma.recipient.findFirstOrThrow({
           where: {
             envelopeId: doc.id,
-            email: userRecipient.email,
+            identifierValue: userRecipient.email,
           },
         });
 
@@ -4230,14 +4266,14 @@ test.describe('Document API V2', () => {
         const firstDocumentRecipient = await prisma.recipient.findFirst({
           where: {
             envelopeId: doc.id,
-            email: firstRecipient.email,
+            identifierValue: firstRecipient.email,
           },
         });
 
         const secondDocumentRecipient = await prisma.recipient.findFirst({
           where: {
             envelopeId: doc.id,
-            email: secondRecipient.email,
+            identifierValue: secondRecipient.email,
           },
         });
 
@@ -4271,14 +4307,14 @@ test.describe('Document API V2', () => {
         const firstDocumentRecipient = await prisma.recipient.findFirst({
           where: {
             envelopeId: doc.id,
-            email: firstRecipient.email,
+            identifierValue: firstRecipient.email,
           },
         });
 
         const secondDocumentRecipient = await prisma.recipient.findFirst({
           where: {
             envelopeId: doc.id,
-            email: secondRecipient.email,
+            identifierValue: secondRecipient.email,
           },
         });
 

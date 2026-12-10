@@ -87,7 +87,8 @@ const recipientExists = (
   let sub = eb
     .selectFrom('Recipient')
     .whereRef('Recipient.envelopeId', '=', 'Envelope.id')
-    .where('Recipient.email', '=', email);
+    .where('Recipient.identifierType', '=', 'email')
+    .where('Recipient.identifierValue', '=', email);
 
   if (extra) {
     sub = sub.where(extra);
@@ -195,7 +196,7 @@ export const findDocuments = async ({
               .select('Recipient.envelopeId')
               .where(({ or: innerOr, eb: innerEb }) =>
                 innerOr([
-                  innerEb('Recipient.email', 'ilike', searchPattern),
+                  innerEb('Recipient.identifierValue', 'ilike', searchPattern),
                   innerEb('Recipient.name', 'ilike', searchPattern),
                 ]),
               )

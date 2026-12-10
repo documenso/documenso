@@ -1,7 +1,13 @@
 import { useAnalytics } from '@documenso/lib/client-only/hooks/use-analytics';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { type TRecipientAccessAuth, ZDocumentAccessAuthSchema } from '@documenso/lib/types/document-auth';
-import { zEmail } from '@documenso/lib/utils/zod';
+import { ZNonEmptyRecipientIdentifierRequestSchema } from '@documenso/lib/types/recipient';
+import {
+  type TRecipientIdentifier,
+  type TRecipientIdentifierType,
+  ZRecipientIdentifierTypeSchema,
+} from '@documenso/lib/types/recipient-identifier';
+import { normalizeRecipientIdentifier } from '@documenso/lib/utils/recipients';
 import { Button } from '@documenso/ui/primitives/button';
 import {
   Dialog,
@@ -14,11 +20,13 @@ import {
 } from '@documenso/ui/primitives/dialog';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@documenso/ui/primitives/form/form';
 import { Input } from '@documenso/ui/primitives/input';
+import { Select, SelectContent, SelectItem, SelectTrigger } from '@documenso/ui/primitives/select';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { Recipient } from '@prisma/client';
 import { RecipientRole } from '@prisma/client';
+import { MailIcon, PhoneIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -43,21 +51,20 @@ export type DocumentSigningCompleteDialogProps = {
   isComplete: boolean;
   fieldsValidated: () => void | Promise<void>;
   onSignatureComplete: (
-    nextSigner?: { name: string; email: string },
+    nextSigner?: TRecipientIdentifier & { name: string },
     accessAuthOptions?: TRecipientAccessAuth,
-    directRecipient?: { name: string; email: string },
+    directRecipient?: TRecipientIdentifier & { name: string },
   ) => void | Promise<void>;
-  recipient: Pick<Recipient, 'name' | 'email' | 'role' | 'token'>;
+  recipient: Pick<Recipient, 'name' | 'identifierValue' | 'role' | 'token'>;
   disabled?: boolean;
   allowDictateNextSigner?: boolean;
-  defaultNextSigner?: {
-    name: string;
-    email: string;
-  };
-  recipientPayload?: {
-    name: string;
-    email: string;
-  };
+  defaultNextSigner?: TRecipientIdentifier & { name: string };
+  canChooseNextSignerIdentifierType?: boolean;
+  recipientPayload?: TRecipientIdentifier & { name: string };
+  /**
+   * For the signer's own identifier, which they enter when `recipientPayload` has none.
+   */
+  canChooseRecipientIdentifierType?: boolean;
   buttonSize?: 'sm' | 'lg';
   position?: 'start' | 'end' | 'center';
   disableNameInput?: boolean;
@@ -68,18 +75,28 @@ export type DocumentSigningCompleteDialogProps = {
   onOpenChange?: (open: boolean) => void;
 };
 
-const ZNextSignerFormSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
-  email: zEmail('Invalid email address'),
-  accessAuthOptions: ZDocumentAccessAuthSchema.optional(),
-});
+const ZIdentifierFormSchema = z
+  .object({
+    identifierType: ZRecipientIdentifierTypeSchema,
+    identifierValue: z.string(),
+  })
+  .transform(normalizeRecipientIdentifier)
+  .pipe(ZNonEmptyRecipientIdentifierRequestSchema);
+
+const ZNextSignerFormSchema = z
+  .object({
+    name: z.string().min(1, 'Name is required'),
+    accessAuthOptions: ZDocumentAccessAuthSchema.optional(),
+  })
+  .and(ZIdentifierFormSchema);
 
 type TNextSignerFormSchema = z.infer<typeof ZNextSignerFormSchema>;
 
-const ZDirectRecipientFormSchema = z.object({
-  name: z.string(),
-  email: zEmail('Invalid email address'),
-});
+const ZDirectRecipientFormSchema = z
+  .object({
+    name: z.string(),
+  })
+  .and(ZIdentifierFormSchema);
 
 type TDirectRecipientFormSchema = z.infer<typeof ZDirectRecipientFormSchema>;
 
@@ -93,7 +110,9 @@ export const DocumentSigningCompleteDialog = ({
   disabled = false,
   allowDictateNextSigner = false,
   recipientPayload,
+  canChooseRecipientIdentifierType = false,
   defaultNextSigner,
+  canChooseNextSignerIdentifierType = false,
   buttonSize = 'lg',
   position,
   disableNameInput = false,
@@ -111,7 +130,7 @@ export const DocumentSigningCompleteDialog = ({
 
   const { derivedRecipientAccessAuth } = useRequiredDocumentSigningAuthContext();
 
-  const { isNameLocked, isEmailLocked } = useEmbedSigningContext() || {};
+  const { isNameLocked, isIdentifierLocked } = useEmbedSigningContext() || {};
 
   const canDictateNextSigner = allowDictateNextSigner && Boolean(defaultNextSigner);
 
@@ -119,7 +138,8 @@ export const DocumentSigningCompleteDialog = ({
     resolver: canDictateNextSigner ? zodResolver(ZNextSignerFormSchema) : undefined,
     defaultValues: {
       name: defaultNextSigner?.name ?? '',
-      email: defaultNextSigner?.email ?? '',
+      identifierType: defaultNextSigner?.identifierType ?? 'email',
+      identifierValue: defaultNextSigner?.identifierValue ?? '',
     },
   });
 
@@ -127,9 +147,13 @@ export const DocumentSigningCompleteDialog = ({
     resolver: zodResolver(ZDirectRecipientFormSchema),
     values: {
       name: recipientPayload?.name ?? '',
-      email: recipientPayload?.email ?? '',
+      identifierType: recipientPayload?.identifierType ?? 'email',
+      identifierValue: recipientPayload?.identifierValue ?? '',
     },
   });
+
+  const nextSignerIdentifierType = form.watch('identifierType');
+  const recipientIdentifierType = recipientForm.watch('identifierType');
 
   const completionRequires2FA = useMemo(
     () =>
@@ -146,7 +170,8 @@ export const DocumentSigningCompleteDialog = ({
     if (open) {
       form.reset({
         name: defaultNextSigner?.name ?? '',
-        email: defaultNextSigner?.email ?? '',
+        identifierType: defaultNextSigner?.identifierType ?? 'email',
+        identifierValue: defaultNextSigner?.identifierValue ?? '',
       });
     }
 
@@ -156,18 +181,18 @@ export const DocumentSigningCompleteDialog = ({
 
   const onFormSubmit = async (data: TNextSignerFormSchema) => {
     try {
-      let recipientOverridePayload: { name: string; email: string } | undefined;
+      let recipientOverridePayload: (TRecipientIdentifier & { name: string }) | undefined;
 
-      if (recipientPayload && !recipientPayload.email) {
+      if (recipientPayload && !recipientPayload.identifierValue) {
         const isFormValid = await recipientForm.trigger();
 
         if (!isFormValid) {
           return;
         }
 
-        recipientOverridePayload = recipientForm.getValues();
-      } else if (recipientPayload && recipientPayload.email && !recipient.email) {
-        // Form is hidden because we have an email (e.g. from embed context),
+        recipientOverridePayload = ZDirectRecipientFormSchema.parse(recipientForm.getValues());
+      } else if (recipientPayload && !recipient.identifierValue) {
+        // Form is hidden because we have an email or phone number (e.g. from embed context),
         // but the DB recipient doesn't have one yet — send the override.
         recipientOverridePayload = recipientPayload;
       }
@@ -179,7 +204,9 @@ export const DocumentSigningCompleteDialog = ({
       }
 
       const nextSigner =
-        allowDictateNextSigner && data.name && data.email ? { name: data.name, email: data.email } : undefined;
+        allowDictateNextSigner && data.name && data.identifierValue
+          ? { name: data.name, identifierType: data.identifierType, identifierValue: data.identifierValue }
+          : undefined;
 
       await onSignatureComplete(nextSigner, data.accessAuthOptions, recipientOverridePayload);
     } catch (error) {
@@ -302,7 +329,7 @@ export const DocumentSigningCompleteDialog = ({
           ))
           .otherwise(() => (
             <fieldset disabled={form.formState.isSubmitting} className="border-none p-0">
-              {recipientPayload && !recipientPayload.email && (
+              {recipientPayload && !recipientPayload.identifierValue && (
                 <Form {...recipientForm}>
                   <div className="mb-4 flex flex-col gap-4">
                     <div className="flex flex-col gap-4 md:flex-row">
@@ -330,21 +357,41 @@ export const DocumentSigningCompleteDialog = ({
 
                       <FormField
                         control={recipientForm.control}
-                        name="email"
+                        name="identifierValue"
                         render={({ field }) => (
                           <FormItem className="flex-1">
                             <FormLabel>
-                              <Trans>Your Email</Trans>
+                              {recipientIdentifierType === 'phone' ? (
+                                <Trans>Your Phone</Trans>
+                              ) : (
+                                <Trans>Your Email</Trans>
+                              )}
                             </FormLabel>
-                            <FormControl>
-                              <Input
-                                {...field}
-                                type="email"
-                                className="mt-2"
-                                placeholder={t`Enter your email`}
-                                disabled={!!field.value && isEmailLocked}
-                              />
-                            </FormControl>
+                            <div className="mt-2 flex gap-2">
+                              {canChooseRecipientIdentifierType && (
+                                <IdentifierTypeSelect
+                                  value={recipientIdentifierType}
+                                  onValueChange={(type) => {
+                                    recipientForm.setValue('identifierType', type);
+                                    recipientForm.setValue('identifierValue', '');
+                                    recipientForm.clearErrors('identifierValue');
+                                  }}
+                                />
+                              )}
+
+                              <FormControl>
+                                <Input
+                                  {...field}
+                                  type={recipientIdentifierType === 'phone' ? 'tel' : 'email'}
+                                  placeholder={
+                                    recipientIdentifierType === 'phone'
+                                      ? t`Enter your phone number`
+                                      : t`Enter your email`
+                                  }
+                                  disabled={!!field.value && isIdentifierLocked}
+                                />
+                              </FormControl>
+                            </div>
                             <FormMessage />
                           </FormItem>
                         )}
@@ -378,20 +425,40 @@ export const DocumentSigningCompleteDialog = ({
 
                         <FormField
                           control={form.control}
-                          name="email"
+                          name="identifierValue"
                           render={({ field }) => (
                             <FormItem className="flex-1">
                               <FormLabel>
-                                <Trans>Next Recipient Email</Trans>
+                                {nextSignerIdentifierType === 'phone' ? (
+                                  <Trans>Next Recipient Phone</Trans>
+                                ) : (
+                                  <Trans>Next Recipient Email</Trans>
+                                )}
                               </FormLabel>
-                              <FormControl>
-                                <Input
-                                  {...field}
-                                  type="email"
-                                  className="mt-2"
-                                  placeholder={t`Enter the next signer's email`}
-                                />
-                              </FormControl>
+                              <div className="mt-2 flex gap-2">
+                                {canChooseNextSignerIdentifierType && (
+                                  <IdentifierTypeSelect
+                                    value={nextSignerIdentifierType}
+                                    onValueChange={(type) => {
+                                      form.setValue('identifierType', type);
+                                      form.setValue('identifierValue', '');
+                                      form.clearErrors('identifierValue');
+                                    }}
+                                  />
+                                )}
+
+                                <FormControl>
+                                  <Input
+                                    {...field}
+                                    type={nextSignerIdentifierType === 'phone' ? 'tel' : 'email'}
+                                    placeholder={
+                                      nextSignerIdentifierType === 'phone'
+                                        ? t`Enter the next signer's phone number`
+                                        : t`Enter the next signer's email`
+                                    }
+                                  />
+                                </FormControl>
+                              </div>
                               <FormMessage />
                             </FormItem>
                           )}
@@ -428,5 +495,32 @@ export const DocumentSigningCompleteDialog = ({
           ))}
       </DialogContent>
     </Dialog>
+  );
+};
+
+type IdentifierTypeSelectProps = {
+  value: TRecipientIdentifierType;
+  onValueChange: (type: TRecipientIdentifierType) => void;
+};
+
+const IdentifierTypeSelect = ({ value, onValueChange }: IdentifierTypeSelectProps) => {
+  const { t } = useLingui();
+
+  return (
+    <Select value={value} onValueChange={(type) => onValueChange(ZRecipientIdentifierTypeSchema.parse(type))}>
+      <SelectTrigger className="w-[50px] shrink-0 bg-background p-2" aria-label={t`Identifier type`}>
+        {value === 'phone' ? <PhoneIcon className="h-4 w-4" /> : <MailIcon className="h-4 w-4" />}
+      </SelectTrigger>
+
+      <SelectContent align="start">
+        <SelectItem value="email">
+          <Trans>Email</Trans>
+        </SelectItem>
+
+        <SelectItem value="phone">
+          <Trans>Phone</Trans>
+        </SelectItem>
+      </SelectContent>
+    </Select>
   );
 };

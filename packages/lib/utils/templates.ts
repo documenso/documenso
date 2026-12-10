@@ -33,7 +33,7 @@ export const generateRecipientPlaceholder = (index: number) => {
  * @param currentRecipients The current recipients that exist for a template.
  */
 export const generateAvaliableRecipientPlaceholder = (currentRecipients: Recipient[]) => {
-  const recipientEmails = currentRecipients.map((recipient) => recipient.email);
+  const recipientEmails = currentRecipients.map((recipient) => recipient.identifierValue);
   let recipientPlaceholder = generateRecipientPlaceholder(0);
 
   for (let i = 1; i <= currentRecipients.length + 1; i++) {

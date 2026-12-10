@@ -183,7 +183,8 @@ test.describe('Template Search - Recipient Email', () => {
 
     await prisma.recipient.create({
       data: {
-        email: uniqueRecipient.email,
+        identifierType: 'email',
+        identifierValue: uniqueRecipient.email,
         name: uniqueRecipient.name ?? '',
         token: Math.random().toString().slice(2, 7),
         envelopeId: template.id,

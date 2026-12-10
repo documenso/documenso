@@ -48,7 +48,13 @@ import { assertEnvelopeContentLimits, getContentsMissingImages } from '../../uti
 import { assertFieldGroupsValid, groupFieldsByGroupId } from '../../utils/field-groups';
 import { toCheckboxCustomText, toRadioCustomText } from '../../utils/fields';
 import { getRecipientsInActiveSigningStep } from '../../utils/recipient-groups';
-import { getRecipientsWithMissingFields, isRecipientEmailValidForSending } from '../../utils/recipients';
+import {
+  assertRecipientIdentifiersAllowed,
+  getRecipientsWithMissingFields,
+  isRecipientEmailEqual,
+  isRecipientEmailValidForSending,
+  isRecipientIdentifierPlaceholder,
+} from '../../utils/recipients';
 import { loadContentImages } from '../data-content/load-content-images';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { lockEnvelope } from '../envelope/lock-envelope';
@@ -225,6 +231,27 @@ export const sendDocument = async ({
         await injectFormValuesIntoDocument(envelope, envelopeItem);
       }),
     );
+  }
+
+  assertRecipientIdentifiersAllowed({
+    internalVersion: envelope.internalVersion,
+    allowedIdentifierTypes: envelope.documentMeta.allowedRecipientIdentifiers,
+    documentAuthOptions: envelope.authOptions,
+    recipients: envelope.recipients,
+  });
+
+  // A placeholder email is replaced by one the recipient enters when signing, which needs email
+  // recipients to be allowed.
+  const placeholderRecipient = envelope.recipients.find(
+    (recipient) =>
+      isRecipientIdentifierPlaceholder(recipient) &&
+      !envelope.documentMeta.allowedRecipientIdentifiers.includes('email'),
+  );
+
+  if (placeholderRecipient) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: `Recipient ${placeholderRecipient.id} is identified by email, which this document doesn't allow.`,
+    });
   }
 
   // Validate that recipients with auth requirements have a valid email.
@@ -521,7 +548,8 @@ const assertRecipientsUnchangedSinceRead = (
 ) => {
   const toSendDecisionInput = (recipient: Recipient) => ({
     id: recipient.id,
-    email: recipient.email,
+    identifierType: recipient.identifierType,
+    identifierValue: recipient.identifierValue,
     role: recipient.role,
     signingOrder: recipient.signingOrder,
     signingStatus: recipient.signingStatus,
@@ -549,7 +577,7 @@ const assertRecipientsHaveRequiredFields = ({ recipients, fields }: SendFieldsSn
 
   if (recipientsWithMissingFields.length > 0) {
     const missingRecipientDescriptions = recipientsWithMissingFields
-      .map((r) => (r.name ? `${r.name} (${r.email}, id: ${r.id})` : `${r.email} (id: ${r.id})`))
+      .map((r) => (r.name ? `${r.name} (${r.identifierValue}, id: ${r.id})` : `${r.identifierValue} (id: ${r.id})`))
       .join(', ');
 
     throw new AppError(AppErrorCode.MISSING_SIGNATURE_FIELD, {
@@ -639,7 +667,7 @@ export const getSigningRequestRecipients = <T extends SigningRequestRecipient>({
 type AssertAdminRulesAllowSendOptions = {
   envelope: AdminRuleEventEnvelope;
   sender: AdminRuleEventUser;
-  recipientsToNotify: Pick<Recipient, 'email'>[];
+  recipientsToNotify: Pick<Recipient, 'identifierType' | 'identifierValue'>[];
   requestMetadata: ApiRequestMetadata;
 };
 
@@ -720,7 +748,7 @@ const injectFormValuesIntoDocument = async (
  */
 export const extractRecipientAutoInsertValues = (
   fields: Field[],
-  recipient: Pick<Recipient, 'id' | 'email'>,
+  recipient: Pick<Recipient, 'id' | 'identifierType' | 'identifierValue'>,
 ): { fieldId: number; customText: string }[] => {
   const autoInsertValues: { fieldId: number; customText: string }[] = [];
 
@@ -764,7 +792,7 @@ export const extractRecipientAutoInsertValues = (
  */
 const extractFieldAutoInsertValues = (
   unknownField: Field,
-  recipient: Pick<Recipient, 'email'>,
+  recipient: Pick<Recipient, 'identifierType' | 'identifierValue'>,
 ): { fieldId: number; customText: string } | null => {
   const parsedField = ZFieldAndMetaSchema.safeParse(unknownField);
 
@@ -781,11 +809,11 @@ const extractFieldAutoInsertValues = (
   if (
     field.type === FieldType.EMAIL &&
     isRecipientEmailValidForSending(recipient) &&
-    recipient.email !== DIRECT_TEMPLATE_RECIPIENT_EMAIL
+    !isRecipientEmailEqual(recipient, DIRECT_TEMPLATE_RECIPIENT_EMAIL)
   ) {
     return {
       fieldId,
-      customText: recipient.email,
+      customText: recipient.identifierValue,
     };
   }
 

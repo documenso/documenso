@@ -64,7 +64,18 @@ export const getTeamAnalyticsScope = async ({ teamId, userId, userEmail }: GetTe
     teamId: team.id,
     type: EnvelopeType.DOCUMENT,
     deletedAt: null,
-    OR: [{ visibility: { in: allowedVisibilities } }, { userId }, { recipients: { some: { email: userEmail } } }],
+    OR: [
+      { visibility: { in: allowedVisibilities } },
+      { userId },
+      {
+        recipients: {
+          some: {
+            identifierType: 'email',
+            identifierValue: userEmail,
+          },
+        },
+      },
+    ],
   };
 
   /**
@@ -87,7 +98,8 @@ export const getTeamAnalyticsScope = async ({ teamId, userId, userEmail }: GetTe
           eb
             .selectFrom('Recipient')
             .whereRef('Recipient.envelopeId', '=', 'Envelope.id')
-            .where('Recipient.email', '=', userEmail)
+            .where('Recipient.identifierType', '=', 'email')
+            .where('Recipient.identifierValue', '=', userEmail)
             .select(sql.lit(1).as('one')),
         ),
       ]),

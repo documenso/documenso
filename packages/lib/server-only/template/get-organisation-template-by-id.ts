@@ -6,6 +6,7 @@ import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
+import { mapRecipientWithEmail } from '../../utils/recipients';
 import { getMemberRoles } from '../team/get-member-roles';
 import { getTeamById } from '../team/get-team';
 
@@ -95,6 +96,7 @@ export const getOrganisationTemplateById = async ({ id, userId, teamId }: GetOrg
 
   return {
     ...envelope,
+    recipients: envelope.recipients.map(mapRecipientWithEmail),
     user: {
       id: envelope.user.id,
       name: envelope.user.name || '',

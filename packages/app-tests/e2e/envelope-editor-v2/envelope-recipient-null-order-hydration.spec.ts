@@ -67,14 +67,14 @@ test('[NULL_ORDER_HYDRATION]: a null-order recipient does not join an existing s
     .poll(async () => {
       const recipients = await prisma.recipient.findMany({ where: { envelopeId: document.id } });
 
-      return recipients.find((recipient) => recipient.email === unorderedEmail)?.name;
+      return recipients.find((recipient) => recipient.identifierValue === unorderedEmail)?.name;
     })
     .toBe('Renamed Unordered');
 
   const recipients = await prisma.recipient.findMany({ where: { envelopeId: document.id } });
 
-  const orderedRecipient = recipients.find((recipient) => recipient.email === orderedEmail);
-  const unorderedRecipient = recipients.find((recipient) => recipient.email === unorderedEmail);
+  const orderedRecipient = recipients.find((recipient) => recipient.identifierValue === orderedEmail);
+  const unorderedRecipient = recipients.find((recipient) => recipient.identifierValue === unorderedEmail);
 
   expect(orderedRecipient?.signingOrder).not.toBe(unorderedRecipient?.signingOrder);
 });

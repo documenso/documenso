@@ -209,6 +209,8 @@ export const generateDefaultTeamSettings = (): Omit<TeamGlobalSettings, 'id' | '
 
     reminderSettings: null,
 
+    allowedRecipientIdentifiers: null,
+
     aiFeaturesEnabled: null,
   };
 };

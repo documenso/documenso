@@ -11,7 +11,7 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import { extractDerivedDocumentEmailSettings } from '../../types/document-email';
 import type { RequestMetadata } from '../../universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
-import { isRecipientEmailValidForSending } from '../../utils/recipients';
+import { extractRecipientEmail, isRecipientEmailValidForSending } from '../../utils/recipients';
 import { renderEmailWithI18N } from '../../utils/render-email-with-i18n';
 import { getEmailContext } from '../email/get-email-context';
 
@@ -90,7 +90,7 @@ export const adminSuperDeleteDocument = async ({ envelopeId, requestMetadata }: 
 
         await emailTransport.sendMail({
           to: {
-            address: recipient.email,
+            address: extractRecipientEmail(recipient),
             name: recipient.name,
           },
           from: senderEmail,

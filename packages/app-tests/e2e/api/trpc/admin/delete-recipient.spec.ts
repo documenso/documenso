@@ -89,7 +89,7 @@ test('[ADMIN][TRPC][DELETE_RECIPIENT]: admin can remove a recipient who has open
   // Seeded recipients are OPENED with an inserted field, which the non-admin flow refuses to delete.
   const document = await seedPendingDocument(owner, team.id, [recipientEmail, 'other@test.documenso.com']);
 
-  const recipient = document.recipients.find((r) => r.email === recipientEmail);
+  const recipient = document.recipients.find((r) => r.identifierValue === recipientEmail);
 
   if (!recipient) {
     throw new Error('Recipient not seeded');
@@ -109,7 +109,7 @@ test('[ADMIN][TRPC][DELETE_RECIPIENT]: admin can remove a recipient who has open
 
   const remainingRecipients = await prisma.recipient.findMany({ where: { envelopeId: document.id } });
   expect(remainingRecipients).toHaveLength(1);
-  expect(remainingRecipients[0].email).toBe('other@test.documenso.com');
+  expect(remainingRecipients[0].identifierValue).toBe('other@test.documenso.com');
 
   const auditLog = await prisma.documentAuditLog.findFirst({
     where: {
@@ -154,7 +154,7 @@ test('[ADMIN][TRPC][DELETE_RECIPIENT]: admin cannot remove a recipient who has c
 
   const document = await seedPendingDocument(owner, team.id, [recipientEmail, 'other@test.documenso.com']);
 
-  const recipient = document.recipients.find((r) => r.email === recipientEmail);
+  const recipient = document.recipients.find((r) => r.identifierValue === recipientEmail);
 
   if (!recipient) {
     throw new Error('Recipient not seeded');
@@ -245,8 +245,8 @@ test('[ADMIN][TRPC][DELETE_RECIPIENT]: document is sealed when every remaining s
     'blocking@test.documenso.com',
   ]);
 
-  const signedRecipient = document.recipients.find((r) => r.email === 'signed@test.documenso.com');
-  const blockingRecipient = document.recipients.find((r) => r.email === 'blocking@test.documenso.com');
+  const signedRecipient = document.recipients.find((r) => r.identifierValue === 'signed@test.documenso.com');
+  const blockingRecipient = document.recipients.find((r) => r.identifierValue === 'blocking@test.documenso.com');
 
   if (!signedRecipient || !blockingRecipient) {
     throw new Error('Recipients not seeded');
@@ -314,7 +314,7 @@ test('[ADMIN][TRPC][DELETE_RECIPIENT]: sequential signing advances to the next r
   });
 
   const [first, second, third] = ['first', 'second', 'third'].map((prefix) => {
-    const recipient = document.recipients.find((r) => r.email === `${prefix}@test.documenso.com`);
+    const recipient = document.recipients.find((r) => r.identifierValue === `${prefix}@test.documenso.com`);
 
     if (!recipient) {
       throw new Error(`Recipient ${prefix} not seeded`);

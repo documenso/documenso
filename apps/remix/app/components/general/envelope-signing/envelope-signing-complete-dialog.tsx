@@ -6,6 +6,7 @@ import { useCurrentEnvelopeRender } from '@documenso/lib/client-only/providers/e
 import { isBase64Image } from '@documenso/lib/constants/signatures';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import type { TRecipientAccessAuth } from '@documenso/lib/types/document-auth';
+import type { TRecipientIdentifier } from '@documenso/lib/types/recipient-identifier';
 import { isTspEnvelope } from '@documenso/lib/types/signature-level';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { trpc } from '@documenso/trpc/react';
@@ -42,7 +43,9 @@ export const EnvelopeSignerCompleteDialog = () => {
     recipient,
     nextRecipient,
     email,
+    phone,
     fullName,
+    signerIdentifierTypes,
   } = useRequiredEnvelopeSigningContext();
 
   const { currentEnvelopeItem, setCurrentEnvelopeItem } = useCurrentEnvelopeRender();
@@ -176,9 +179,9 @@ export const EnvelopeSignerCompleteDialog = () => {
   };
 
   const handleOnCompleteClick = async (
-    nextSigner?: { name: string; email: string },
+    nextSigner?: TRecipientIdentifier & { name: string },
     accessAuthOptions?: TRecipientAccessAuth,
-    recipientDetails?: { name: string; email: string },
+    recipientDetails?: TRecipientIdentifier & { name: string },
   ) => {
     // Preparing the signing session can outlive the click's user activation,
     // so open the popup now and hand it to `start` later.
@@ -195,8 +198,14 @@ export const EnvelopeSignerCompleteDialog = () => {
         token: recipient.token,
         documentId: mapSecondaryIdToDocumentId(envelope.secondaryId),
         accessAuthOptions,
-        recipientOverride: recipientDetails,
-        ...(nextSigner?.email && nextSigner?.name ? { nextSigner } : {}),
+        recipientOverride: recipientDetails
+          ? {
+              name: recipientDetails.name,
+              email: recipientDetails.identifierType === 'email' ? recipientDetails.identifierValue : undefined,
+              phone: recipientDetails.identifierType === 'phone' ? recipientDetails.identifierValue : undefined,
+            }
+          : undefined,
+        ...(nextSigner?.identifierValue && nextSigner?.name ? { nextSigner } : {}),
       });
 
       // TSP envelopes can't be completed via the SES path; the mutation returns
@@ -259,9 +268,9 @@ export const EnvelopeSignerCompleteDialog = () => {
    * Direct template completion flow.
    */
   const handleDirectTemplateCompleteClick = async (
-    nextSigner?: { name: string; email: string },
+    nextSigner?: TRecipientIdentifier & { name: string },
     accessAuthOptions?: TRecipientAccessAuth,
-    recipientDetails?: { name: string; email: string },
+    recipientDetails?: TRecipientIdentifier & { name: string },
   ) => {
     try {
       let directTemplateExternalId = searchParams?.get('externalId') || undefined;
@@ -274,11 +283,14 @@ export const EnvelopeSignerCompleteDialog = () => {
         throw new Error('Recipient direct token is required');
       }
 
+      const directRecipient = recipientDetails ?? recipientPayload;
+
       const { token } = await createDocumentFromDirectTemplate({
         directTemplateToken: recipient.directToken, // The direct template token is inserted into the recipient token for ease of use.
         directTemplateExternalId,
         directRecipientName: recipientDetails?.name || fullName,
-        directRecipientEmail: recipientDetails?.email || email,
+        directRecipientIdentifierType: directRecipient.identifierType,
+        directRecipientIdentifierValue: directRecipient.identifierValue,
         templateUpdatedAt: envelope.updatedAt,
         signedFieldValues: recipient.fields.map((field) => {
           let value = field.customText;
@@ -334,7 +346,7 @@ export const EnvelopeSignerCompleteDialog = () => {
     }
   };
 
-  const recipientPayload = useMemo(() => {
+  const recipientPayload = useMemo((): TRecipientIdentifier & { name: string } => {
     if (!isDirectTemplate) {
       return {
         name:
@@ -342,19 +354,41 @@ export const EnvelopeSignerCompleteDialog = () => {
           fullName ||
           recipient.fields.find((field) => field.type === FieldType.NAME)?.customText ||
           '',
-        email:
-          recipient.email ||
-          email ||
-          recipient.fields.find((field) => field.type === FieldType.EMAIL)?.customText ||
-          '',
+        identifierType: recipient.identifierType,
+        identifierValue:
+          recipient.identifierType === 'email'
+            ? recipient.identifierValue ||
+              email ||
+              recipient.fields.find((field) => field.type === FieldType.EMAIL)?.customText ||
+              ''
+            : recipient.identifierValue || phone,
+      };
+    }
+
+    if (phone || !signerIdentifierTypes.includes('email')) {
+      return {
+        name: fullName,
+        identifierType: 'phone',
+        identifierValue: phone,
       };
     }
 
     return {
       name: fullName,
-      email: email,
+      identifierType: 'email',
+      identifierValue: email,
     };
-  }, [email, fullName, isDirectTemplate, recipient.email, recipient.name, recipient.fields]);
+  }, [
+    email,
+    phone,
+    fullName,
+    isDirectTemplate,
+    recipient.identifierType,
+    recipient.identifierValue,
+    recipient.name,
+    recipient.fields,
+    signerIdentifierTypes,
+  ]);
 
   const isSubmitting = isPending || isSigningWithCsc || isCscPopupBusy || isRedirecting;
 
@@ -363,6 +397,7 @@ export const EnvelopeSignerCompleteDialog = () => {
       isSubmitting={isSubmitting}
       onOpenChange={onDialogOpenChange}
       recipientPayload={recipientPayload}
+      canChooseRecipientIdentifierType={isDirectTemplate && signerIdentifierTypes.length > 1}
       onSignatureComplete={isDirectTemplate ? handleDirectTemplateCompleteClick : handleOnCompleteClick}
       documentTitle={envelope.title}
       isComplete={pendingRecipientSigningItems.length === 0}
@@ -370,7 +405,8 @@ export const EnvelopeSignerCompleteDialog = () => {
       recipient={recipient}
       allowDictateNextSigner={Boolean(nextRecipient && envelope.documentMeta.allowDictateNextSigner)}
       disableNameInput={!isDirectTemplate && recipient.name !== ''}
-      defaultNextSigner={nextRecipient ? { name: nextRecipient.name, email: nextRecipient.email } : undefined}
+      defaultNextSigner={nextRecipient ?? undefined}
+      canChooseNextSignerIdentifierType={signerIdentifierTypes.length > 1}
       buttonSize="sm"
       position="center"
     >

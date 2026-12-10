@@ -131,12 +131,12 @@ test.describe('Default Recipients', () => {
       expect(envelope.recipients.length).toBe(2);
 
       const defaultRecipient = envelope.recipients.find(
-        (r) => r.email.toLowerCase() === defaultRecipientUser.email.toLowerCase(),
+        (r) => r.identifierValue.toLowerCase() === defaultRecipientUser.email.toLowerCase(),
       );
       expect(defaultRecipient).toBeDefined();
       expect(defaultRecipient?.role).toBe(RecipientRole.CC);
 
-      const regularSigner = envelope.recipients.find((r) => r.email === 'regular-signer@documenso.com');
+      const regularSigner = envelope.recipients.find((r) => r.identifierValue === 'regular-signer@documenso.com');
       expect(regularSigner).toBeDefined();
     }).toPass();
   });
@@ -310,12 +310,12 @@ test.describe('Default Recipients', () => {
 
     expect(envelope.recipients.length).toBe(2);
 
-    const apiRecipient = envelope.recipients.find((r) => r.email === 'api-recipient@documenso.com');
+    const apiRecipient = envelope.recipients.find((r) => r.identifierValue === 'api-recipient@documenso.com');
     expect(apiRecipient).toBeDefined();
     expect(apiRecipient?.role).toBe(RecipientRole.SIGNER);
 
     const defaultRecipient = envelope.recipients.find(
-      (r) => r.email.toLowerCase() === defaultRecipientUser.email.toLowerCase(),
+      (r) => r.identifierValue.toLowerCase() === defaultRecipientUser.email.toLowerCase(),
     );
     expect(defaultRecipient).toBeDefined();
     expect(defaultRecipient?.role).toBe(RecipientRole.CC);
@@ -396,11 +396,11 @@ test.describe('Default Recipients', () => {
 
     expect(document.recipients.length).toBe(2);
 
-    const templateRecipient = document.recipients.find((r) => r.email === 'template-recipient@documenso.com');
+    const templateRecipient = document.recipients.find((r) => r.identifierValue === 'template-recipient@documenso.com');
     expect(templateRecipient).toBeDefined();
 
     const defaultRecipient = document.recipients.find(
-      (r) => r.email.toLowerCase() === defaultRecipientUser.email.toLowerCase(),
+      (r) => r.identifierValue.toLowerCase() === defaultRecipientUser.email.toLowerCase(),
     );
     expect(defaultRecipient).toBeDefined();
     expect(defaultRecipient?.role).toBe(RecipientRole.CC);

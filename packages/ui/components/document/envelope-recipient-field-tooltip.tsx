@@ -31,7 +31,7 @@ interface EnvelopeRecipientFieldTooltipProps {
     Field,
     'id' | 'inserted' | 'positionX' | 'positionY' | 'width' | 'height' | 'page' | 'type' | 'fieldMeta'
   > & {
-    recipient: Pick<Recipient, 'name' | 'email' | 'signingStatus'>;
+    recipient: Pick<Recipient, 'name' | 'identifierValue' | 'signingStatus'>;
   };
   showFieldStatus?: boolean;
   showRecipientTooltip?: boolean;
@@ -148,7 +148,7 @@ export function EnvelopeRecipientFieldTooltip({
         trigger={
           <Avatar className="absolute -top-3 -left-3 z-50 h-6 w-6 border-2 border-gray-200/50 border-solid transition-colors hover:border-gray-200">
             <AvatarFallback className="bg-neutral-50 text-gray-400 text-xs">
-              {extractInitials(field.recipient.name || field.recipient.email)}
+              {extractInitials(field.recipient.name || field.recipient.identifierValue)}
             </AvatarFallback>
           </Avatar>
         }
@@ -195,10 +195,10 @@ export function EnvelopeRecipientFieldTooltip({
 
         <div className="flex items-center gap-3 border-border/50 border-t bg-muted/50 px-3 py-2.5">
           <div className="min-w-0 flex-1">
-            <p className="truncate font-medium text-xs">{field.recipient.name || field.recipient.email}</p>
+            <p className="truncate font-medium text-xs">{field.recipient.name || field.recipient.identifierValue}</p>
 
-            {!isTemplateRecipientEmailPlaceholder(field.recipient.email) && field.recipient.name && (
-              <p className="truncate text-muted-foreground text-xs">{field.recipient.email}</p>
+            {!isTemplateRecipientEmailPlaceholder(field.recipient.identifierValue) && field.recipient.name && (
+              <p className="truncate text-muted-foreground text-xs">{field.recipient.identifierValue}</p>
             )}
           </div>
 

@@ -4,6 +4,7 @@ import { EnvelopeType } from '@prisma/client';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { TDocumentAuthMethods } from '../../types/document-auth';
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
+import { assertV1EnvelopeRecipientsUseEmail } from '../../utils/recipients';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
 import { isRecipientAuthorized } from './is-recipient-authorized';
 
@@ -130,6 +131,22 @@ export const getDocumentAndSenderByToken = async ({
   }
 
   await assertSenderNotDisabled({ userId: result.userId });
+
+  if (result.internalVersion === 1) {
+    const envelopeRecipients = await prisma.recipient.findMany({
+      where: {
+        envelopeId: result.id,
+      },
+      select: {
+        identifierType: true,
+      },
+    });
+
+    assertV1EnvelopeRecipientsUseEmail({
+      internalVersion: result.internalVersion,
+      recipients: envelopeRecipients,
+    });
+  }
 
   let documentAccessValid = true;
 

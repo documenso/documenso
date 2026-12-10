@@ -7,9 +7,10 @@ import type {
   TRecipientAuthOptions,
 } from '@documenso/lib/types/document-auth';
 import { DocumentAuth } from '@documenso/lib/types/document-auth';
+import type { TRecipientLite } from '@documenso/lib/types/recipient';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { trpc } from '@documenso/trpc/react';
-import { type Envelope, FieldType, type Passkey, type Recipient } from '@prisma/client';
+import { type Envelope, FieldType, type Passkey } from '@prisma/client';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 import type { DocumentSigningAuthDialogProps } from './document-signing-auth-dialog';
@@ -22,7 +23,10 @@ type PasskeyData = {
   isError: boolean;
 };
 
-type SigningAuthRecipient = Pick<Recipient, 'authOptions' | 'email' | 'role' | 'name' | 'token' | 'id'>;
+type SigningAuthRecipient = Pick<
+  TRecipientLite,
+  'authOptions' | 'identifierValue' | 'email' | 'role' | 'name' | 'token' | 'id'
+>;
 
 export type DocumentSigningAuthContextValue = {
   executeActionAuthProcedure: (_value: ExecuteActionAuthProcedureOptions) => Promise<void>;

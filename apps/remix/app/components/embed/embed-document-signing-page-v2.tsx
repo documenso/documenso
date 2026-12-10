@@ -31,8 +31,18 @@ export const EmbedSignDocumentV2ClientPage = ({
   const { _ } = useLingui();
   const analytics = useAnalytics();
 
-  const { envelope, recipient, envelopeData, setFullName, setEmail, fullName, email, signature } =
-    useRequiredEnvelopeSigningContext();
+  const {
+    envelope,
+    recipient,
+    envelopeData,
+    setFullName,
+    setEmail,
+    setPhone,
+    fullName,
+    email,
+    signature,
+    signerIdentifierTypes,
+  } = useRequiredEnvelopeSigningContext();
 
   const { isCompleted, isRejected, recipientSignature } = envelopeData;
 
@@ -48,7 +58,7 @@ export const EmbedSignDocumentV2ClientPage = ({
   const [allowDocumentRejection, setAllowDocumentRejection] = useState(false);
   const [allowDownloadPDF, setAllowDownloadPDF] = useState(true);
   const [isNameLocked, setIsNameLocked] = useState(false);
-  const [isEmailLocked, setIsEmailLocked] = useState(envelope.type === EnvelopeType.DOCUMENT && !!email);
+  const [isIdentifierLocked, setIsIdentifierLocked] = useState(envelope.type === EnvelopeType.DOCUMENT && !!email);
 
   // The signing provider's envelope data isn't refreshed on revalidation.
   const [hasCompletedDocument, setHasCompletedDocument] = useState(isCompleted);
@@ -159,12 +169,22 @@ export const EmbedSignDocumentV2ClientPage = ({
       // a to be provided by the parent application, unlike direct templates.
       setIsNameLocked(!!data.lockName);
 
-      if (!isCompleted && data.email) {
-        // For documents, only use the hash email if the recipient doesn't already have one.
-        // For templates, always allow the hash email to be used.
-        if (envelope.type === EnvelopeType.TEMPLATE || !email) {
-          setEmail(data.email);
-          setIsEmailLocked(!!data.lockEmail);
+      if (!isCompleted && data.identifierType) {
+        // For documents, only use the hash identifier if the recipient has the same type and no value yet.
+        // For templates, use it whenever the template allows that type.
+        const canUseIdentifier =
+          envelope.type === EnvelopeType.TEMPLATE
+            ? signerIdentifierTypes.includes(data.identifierType)
+            : recipient.identifierType === data.identifierType && !recipient.identifierValue;
+
+        if (canUseIdentifier) {
+          if (data.identifierType === 'email') {
+            setEmail(data.identifierValue);
+          } else {
+            setPhone(data.identifierValue);
+          }
+
+          setIsIdentifierLocked(!!data.lockIdentifier);
         }
       }
 
@@ -268,7 +288,7 @@ export const EmbedSignDocumentV2ClientPage = ({
   return (
     <EmbedSigningProvider
       isNameLocked={isNameLocked}
-      isEmailLocked={isEmailLocked}
+      isIdentifierLocked={isIdentifierLocked}
       hidePoweredBy={hidePoweredBy}
       allowDocumentRejection={allowDocumentRejection}
       allowDownloadPDF={allowDownloadPDF}

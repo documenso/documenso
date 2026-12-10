@@ -116,21 +116,24 @@ test.describe('document editor', () => {
           createMany: {
             data: [
               {
-                email: SIGNER_A.email,
+                identifierType: 'email',
+                identifierValue: SIGNER_A.email,
                 name: SIGNER_A.name,
                 token: nanoid(),
                 role: RecipientRole.SIGNER,
                 signingOrder: 1,
               },
               {
-                email: CC_RECIPIENT.email,
+                identifierType: 'email',
+                identifierValue: CC_RECIPIENT.email,
                 name: CC_RECIPIENT.name,
                 token: nanoid(),
                 role: RecipientRole.CC,
                 signingOrder: 2,
               },
               {
-                email: SIGNER_B.email,
+                identifierType: 'email',
+                identifierValue: SIGNER_B.email,
                 name: SIGNER_B.name,
                 token: nanoid(),
                 role: RecipientRole.SIGNER,

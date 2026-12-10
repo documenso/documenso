@@ -1,4 +1,5 @@
 import { createEnvelopeRecipients } from '@documenso/lib/server-only/recipient/create-envelope-recipients';
+import { resolveRecipientIdentifier } from '@documenso/lib/utils/recipients';
 
 import { authenticatedProcedure } from '../../trpc';
 import {
@@ -28,7 +29,7 @@ export const createEnvelopeRecipientsRoute = authenticatedProcedure
         type: 'envelopeId',
         id: envelopeId,
       },
-      recipients,
+      recipients: recipients.map(resolveRecipientIdentifier),
       requestMetadata: metadata,
     });
 

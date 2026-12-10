@@ -591,7 +591,7 @@ enum DocumentDistributionMethod {
   NONE
 }
 
-/// @zod.import(["import { ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';", "import { ZEnvelopeExpirationPeriod as ZEnvelopeExpirationPeriodSchema } from '@documenso/lib/constants/envelope-expiration';", "import { ZEnvelopeReminderSettings as ZEnvelopeReminderSettingsSchema } from '@documenso/lib/constants/envelope-reminder';"])
+/// @zod.import(["import { ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';", "import { ZEnvelopeExpirationPeriod as ZEnvelopeExpirationPeriodSchema } from '@documenso/lib/constants/envelope-expiration';", "import { ZEnvelopeReminderSettings as ZEnvelopeReminderSettingsSchema } from '@documenso/lib/constants/envelope-reminder';", "import { ZRecipientIdentifierTypeSchema } from '@documenso/lib/types/recipient-identifier';"])
 model DocumentMeta {
   id                     String               @id @default(cuid())
   subject                String?
@@ -616,6 +616,8 @@ model DocumentMeta {
   envelopeExpirationPeriod Json? /// [EnvelopeExpirationPeriod] @zod.custom.use(ZEnvelopeExpirationPeriodSchema)
 
   reminderSettings Json? /// [EnvelopeReminderSettings] @zod.custom.use(ZEnvelopeReminderSettingsSchema)
+
+  allowedRecipientIdentifiers String[] @default(["email", "phone"]) /// [RecipientIdentifierType] @zod.custom.use(ZRecipientIdentifierTypeSchema)
 
   envelope Envelope?
 }
@@ -662,11 +664,12 @@ enum RecipientRole {
   ASSISTANT
 }
 
-/// @zod.import(["import { ZRecipientAuthOptionsSchema } from '@documenso/lib/types/document-auth';"])
+/// @zod.import(["import { ZRecipientAuthOptionsSchema } from '@documenso/lib/types/document-auth';", "import { ZRecipientIdentifierTypeSchema } from '@documenso/lib/types/recipient-identifier';"])
 model Recipient {
   id                   Int           @id @default(autoincrement())
   envelopeId           String
-  email                String        @db.VarChar(255)
+  identifierType       String /// [RecipientIdentifierType] @zod.custom.use(ZRecipientIdentifierTypeSchema)
+  identifierValue      String        @db.VarChar(255)
   name                 String        @default("") @db.VarChar(255)
   token                String
   documentDeletedAt    DateTime?
@@ -693,15 +696,15 @@ model Recipient {
   cscSession    CscSession?
 
   @@index([token])
-  @@index([email])
+  @@index([identifierValue])
   @@index([envelopeId])
   @@index([signedAt])
   @@index([expiresAt])
-  @@index([email, documentDeletedAt, envelopeId], map: "Recipient_email_documentDeletedAt_envelopeId_idx")
-  @@index([email, envelopeId], map: "Recipient_email_envelopeId_idx")
-  @@index([email, signingStatus, envelopeId, role], map: "Recipient_email_signingStatus_envelopeId_role_idx")
+  @@index([identifierValue, documentDeletedAt, envelopeId])
+  @@index([identifierValue, envelopeId])
+  @@index([identifierValue, signingStatus, envelopeId, role])
   @@index([nextReminderAt])
-  @@index([email(ops: raw("gin_trgm_ops"))], map: "Recipient_email_trgm_idx", type: Gin)
+  @@index([identifierValue(ops: raw("gin_trgm_ops"))], map: "Recipient_identifierValue_trgm_idx", type: Gin)
   @@index([name(ops: raw("gin_trgm_ops"))], map: "Recipient_name_trgm_idx", type: Gin)
 }
 
@@ -1027,7 +1030,7 @@ enum OrganisationMemberInviteStatus {
   DECLINED
 }
 
-/// @zod.import(["import { ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';", "import { ZDefaultRecipientsSchema } from '@documenso/lib/types/default-recipients';", "import { ZEnvelopeExpirationPeriod as ZEnvelopeExpirationPeriodSchema } from '@documenso/lib/constants/envelope-expiration';", "import { ZEnvelopeReminderSettings as ZEnvelopeReminderSettingsSchema } from '@documenso/lib/constants/envelope-reminder';", "import { ZCssVarsSchema } from '@documenso/lib/types/css-vars';"])
+/// @zod.import(["import { ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';", "import { ZDefaultRecipientsSchema } from '@documenso/lib/types/default-recipients';", "import { ZEnvelopeExpirationPeriod as ZEnvelopeExpirationPeriodSchema } from '@documenso/lib/constants/envelope-expiration';", "import { ZEnvelopeReminderSettings as ZEnvelopeReminderSettingsSchema } from '@documenso/lib/constants/envelope-reminder';", "import { ZCssVarsSchema } from '@documenso/lib/types/css-vars';", "import { ZRecipientIdentifierTypeSchema } from '@documenso/lib/types/recipient-identifier';"])
 model OrganisationGlobalSettings {
   id           String        @id
   organisation Organisation?
@@ -1065,11 +1068,13 @@ model OrganisationGlobalSettings {
 
   reminderSettings Json? /// [EnvelopeReminderSettings] @zod.custom.use(ZEnvelopeReminderSettingsSchema)
 
+  allowedRecipientIdentifiers String[] @default(["email", "phone"]) /// [RecipientIdentifierType] @zod.custom.use(ZRecipientIdentifierTypeSchema)
+
   // AI features settings.
   aiFeaturesEnabled Boolean @default(false)
 }
 
-/// @zod.import(["import { ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';", "import { ZDefaultRecipientsSchema } from '@documenso/lib/types/default-recipients';", "import { ZEnvelopeExpirationPeriod as ZEnvelopeExpirationPeriodSchema } from '@documenso/lib/constants/envelope-expiration';", "import { ZEnvelopeReminderSettings as ZEnvelopeReminderSettingsSchema } from '@documenso/lib/constants/envelope-reminder';", "import { ZCssVarsSchema } from '@documenso/lib/types/css-vars';"])
+/// @zod.import(["import { ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';", "import { ZDefaultRecipientsSchema } from '@documenso/lib/types/default-recipients';", "import { ZEnvelopeExpirationPeriod as ZEnvelopeExpirationPeriodSchema } from '@documenso/lib/constants/envelope-expiration';", "import { ZEnvelopeReminderSettings as ZEnvelopeReminderSettingsSchema } from '@documenso/lib/constants/envelope-reminder';", "import { ZCssVarsSchema } from '@documenso/lib/types/css-vars';", "import { ZRecipientIdentifierTypesSchema } from '@documenso/lib/types/recipient-identifier';"])
 model TeamGlobalSettings {
   id   String @id
   team Team?
@@ -1107,6 +1112,9 @@ model TeamGlobalSettings {
   envelopeExpirationPeriod Json? /// [EnvelopeExpirationPeriod] @zod.custom.use(ZEnvelopeExpirationPeriodSchema)
 
   reminderSettings Json? /// [EnvelopeReminderSettings] @zod.custom.use(ZEnvelopeReminderSettingsSchema)
+
+  // Scalar lists can't be optional, so `null` (inherit from the organisation) needs a Json column.
+  allowedRecipientIdentifiers Json? /// [RecipientIdentifierTypes] @zod.custom.use(ZRecipientIdentifierTypesSchema)
 
   // AI features settings.
   aiFeaturesEnabled Boolean?

@@ -11,7 +11,8 @@ import {
 import { ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';
 import { ZEnvelopeAttachmentTypeSchema } from '@documenso/lib/types/envelope-attachment';
 import { ZFieldMetaPrefillFieldsSchema, ZFieldMetaSchema } from '@documenso/lib/types/field-meta';
-import { ZRecipientSigningOrderSchema } from '@documenso/lib/types/recipient';
+import { ZRecipientIdentifierResponseFields, ZRecipientSigningOrderSchema } from '@documenso/lib/types/recipient';
+import { ZRecipientIdentifierTypesSchema } from '@documenso/lib/types/recipient-identifier';
 import { zEmail } from '@documenso/lib/utils/zod';
 import {
   DocumentDataType,
@@ -221,7 +222,7 @@ export const ZCreateDocumentMutationResponseSchema = z.object({
     z.object({
       recipientId: z.number(),
       name: z.string(),
-      email: zEmail().min(1),
+      ...ZRecipientIdentifierResponseFields,
       token: z.string(),
       role: z.nativeEnum(RecipientRole),
       signingOrder: z.number().nullish(),
@@ -292,7 +293,7 @@ export const ZCreateDocumentFromTemplateMutationResponseSchema = z.object({
     z.object({
       recipientId: z.number(),
       name: z.string(),
-      email: zEmail().min(1),
+      ...ZRecipientIdentifierResponseFields,
       token: z.string(),
       role: z.nativeEnum(RecipientRole).optional().default(RecipientRole.SIGNER),
       signingOrder: z.number().nullish(),
@@ -377,7 +378,7 @@ export const ZGenerateDocumentFromTemplateMutationResponseSchema = z.object({
     z.object({
       recipientId: z.number(),
       name: z.string(),
-      email: zEmail().min(1),
+      ...ZRecipientIdentifierResponseFields,
       token: z.string(),
       role: z.nativeEnum(RecipientRole),
       signingOrder: z.number().nullish(),
@@ -428,7 +429,7 @@ export const ZSuccessfulRecipientResponseSchema = z.object({
   // !: This handles the fact that we have null documentId's for templates
   // !: while we won't need the default we must add it to satisfy typescript
   documentId: z.number().nullish().default(-1),
-  email: zEmail().min(1),
+  ...ZRecipientIdentifierResponseFields,
   name: z.string(),
   role: z.nativeEnum(RecipientRole),
   signingOrder: z.number().nullish(),
@@ -547,6 +548,7 @@ export const ZTemplateMetaSchema = z.object({
   templateId: z.number(),
   redirectUrl: z.string().nullish(),
   signingOrder: z.nativeEnum(DocumentSigningOrder).nullish().default(DocumentSigningOrder.PARALLEL),
+  allowedRecipientIdentifiers: ZRecipientIdentifierTypesSchema,
 });
 
 export const ZTemplateSchema = z.object({
@@ -564,7 +566,7 @@ export const ZRecipientSchema = z.object({
   id: z.number(),
   documentId: z.number().nullish(),
   templateId: z.number().nullish(),
-  email: zEmail().min(1),
+  ...ZRecipientIdentifierResponseFields,
   name: z.string(),
   token: z.string(),
   signingOrder: z.number().nullish(),
@@ -625,6 +627,8 @@ export const ZTemplateWithDataSchema = ZTemplateSchema.extend({
   }).array(),
   Recipient: ZRecipientSchema.pick({
     id: true,
+    identifierType: true,
+    identifierValue: true,
     email: true,
     name: true,
     signingOrder: true,

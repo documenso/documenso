@@ -1,5 +1,5 @@
 import { RECIPIENT_ROLES_DESCRIPTION } from '@documenso/lib/constants/recipient-roles';
-import type { TEnvelopeRecipientLite } from '@documenso/lib/types/recipient';
+import type { TEditorEnvelope } from '@documenso/lib/types/envelope-editor';
 import { canRecipientFieldsBeModified } from '@documenso/lib/utils/recipients';
 import { getRecipientColorStyles } from '@documenso/ui/lib/recipient-colors';
 import { cn } from '@documenso/ui/lib/utils';
@@ -18,9 +18,9 @@ import { sortBy } from 'remeda';
 
 export interface EnvelopeRecipientSelectorProps {
   className?: string;
-  selectedRecipient: TEnvelopeRecipientLite | null;
-  onSelectedRecipientChange: (recipient: TEnvelopeRecipientLite) => void;
-  recipients: TEnvelopeRecipientLite[];
+  selectedRecipient: EditorRecipient | null;
+  onSelectedRecipientChange: (recipient: EditorRecipient) => void;
+  recipients: EditorRecipient[];
   fields: Field[];
   align?: 'center' | 'end' | 'start';
 }
@@ -38,7 +38,7 @@ export const EnvelopeRecipientSelector = ({
   const [showRecipientsSelector, setShowRecipientsSelector] = useState(false);
 
   const getRecipientLabel = useCallback(
-    (recipient: TEnvelopeRecipientLite) => extractRecipientLabel(recipient, recipients, i18n),
+    (recipient: EditorRecipient) => extractRecipientLabel(recipient, recipients, i18n),
     [recipients],
   );
 
@@ -80,9 +80,9 @@ export const EnvelopeRecipientSelector = ({
 
 interface EnvelopeRecipientSelectorCommandProps {
   className?: string;
-  selectedRecipient: TEnvelopeRecipientLite | null;
-  onSelectedRecipientChange: (recipient: TEnvelopeRecipientLite) => void;
-  recipients: TEnvelopeRecipientLite[];
+  selectedRecipient: EditorRecipient | null;
+  onSelectedRecipientChange: (recipient: EditorRecipient) => void;
+  recipients: EditorRecipient[];
   fields: Field[];
   placeholder?: string;
 }
@@ -98,7 +98,7 @@ export const EnvelopeRecipientSelectorCommand = ({
   const { t, i18n } = useLingui();
 
   const recipientsByRole = useCallback(() => {
-    const recipientsByRole: Record<RecipientRole, TEnvelopeRecipientLite[]> = {
+    const recipientsByRole: Record<RecipientRole, EditorRecipient[]> = {
       CC: [],
       VIEWER: [],
       SIGNER: [],
@@ -123,7 +123,7 @@ export const EnvelopeRecipientSelectorCommand = ({
           [
             role,
             sortBy(roleRecipients, [(r) => r.signingOrder || Number.MAX_SAFE_INTEGER, 'asc'], [(r) => r.id, 'asc']),
-          ] as [RecipientRole, TEnvelopeRecipientLite[]],
+          ] as [RecipientRole, EditorRecipient[]],
       );
   }, [recipientsByRole]);
 
@@ -138,7 +138,7 @@ export const EnvelopeRecipientSelectorCommand = ({
   );
 
   const getRecipientLabel = useCallback(
-    (recipient: TEnvelopeRecipientLite) => extractRecipientLabel(recipient, recipients, i18n),
+    (recipient: EditorRecipient) => extractRecipientLabel(recipient, recipients, i18n),
     [recipients],
   );
 
@@ -221,17 +221,17 @@ export const EnvelopeRecipientSelectorCommand = ({
   );
 };
 
-const extractRecipientLabel = (recipient: TEnvelopeRecipientLite, recipients: TEnvelopeRecipientLite[], i18n: I18n) => {
-  if (recipient.name && recipient.email) {
-    return `${recipient.name} (${recipient.email})`;
+const extractRecipientLabel = (recipient: EditorRecipient, recipients: EditorRecipient[], i18n: I18n) => {
+  if (recipient.name && recipient.identifierValue) {
+    return `${recipient.name} (${recipient.identifierValue})`;
   }
 
   if (recipient.name) {
     return recipient.name;
   }
 
-  if (recipient.email) {
-    return recipient.email;
+  if (recipient.identifierValue) {
+    return recipient.identifierValue;
   }
 
   // Since objects are basically pointers we can use `indexOf` rather than `findIndex`
@@ -239,3 +239,5 @@ const extractRecipientLabel = (recipient: TEnvelopeRecipientLite, recipients: TE
 
   return i18n._(msg`Recipient ${index + 1}`);
 };
+
+type EditorRecipient = TEditorEnvelope['recipients'][number];

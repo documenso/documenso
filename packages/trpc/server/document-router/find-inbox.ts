@@ -1,5 +1,6 @@
 import type { FindResultResponse } from '@documenso/lib/types/search-params';
 import { mapEnvelopesToDocumentMany } from '@documenso/lib/utils/document';
+import { isRecipientEmailEqual } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import type { Envelope, Prisma } from '@prisma/client';
 import { DocumentStatus, EnvelopeType, RecipientRole } from '@prisma/client';
@@ -72,7 +73,8 @@ export const findInbox = async ({ userId, page = 1, perPage = 10, query = '', st
     deletedAt: null,
     recipients: {
       some: {
-        email: user.email,
+        identifierType: 'email',
+        identifierValue: user.email,
         role: {
           not: RecipientRole.CC,
         },
@@ -131,7 +133,7 @@ export const findInbox = async ({ userId, page = 1, perPage = 10, query = '', st
     ...document,
     recipients: document.recipients.map((recipient) => ({
       ...recipient,
-      token: recipient.email === user.email ? recipient.token : '',
+      token: isRecipientEmailEqual(recipient, user.email) ? recipient.token : '',
     })),
   }));
 

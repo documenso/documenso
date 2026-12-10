@@ -8,6 +8,7 @@ export interface TemplateDocumentRecipientSignedProps {
   documentName: string;
   recipientName: string;
   recipientEmail: string;
+  phoneNextSigners?: string;
   assetBaseUrl: string;
 }
 
@@ -15,6 +16,7 @@ export const TemplateDocumentRecipientSigned = ({
   documentName,
   recipientName,
   recipientEmail,
+  phoneNextSigners,
   assetBaseUrl,
 }: TemplateDocumentRecipientSignedProps) => {
   const recipientReference = recipientName || recipientEmail;
@@ -46,6 +48,15 @@ export const TemplateDocumentRecipientSigned = ({
         <Text className="mx-auto mt-1 mb-6 max-w-[80%] text-center text-base text-muted-foreground">
           <Trans>{recipientReference} has completed signing the document.</Trans>
         </Text>
+
+        {phoneNextSigners && (
+          <Text className="mx-auto mt-0 mb-6 max-w-[80%] text-center text-base text-muted-foreground">
+            <Trans>
+              Next to sign: {phoneNextSigners}. They're identified by a phone number and won't be notified, so share
+              their signing link with them from the document page.
+            </Trans>
+          </Text>
+        )}
       </Section>
     </>
   );

@@ -1,4 +1,5 @@
 import { getEnvelopesByIds } from '@documenso/lib/server-only/envelope/get-envelopes-by-ids';
+import { mapRecipientWithEmail } from '@documenso/lib/utils/recipients';
 
 import { authenticatedProcedure } from '../trpc';
 import {
@@ -29,6 +30,9 @@ export const getEnvelopesByIdsRoute = authenticatedProcedure
     });
 
     return {
-      data: envelopes,
+      data: envelopes.map((envelope) => ({
+        ...envelope,
+        recipients: envelope.recipients.map(mapRecipientWithEmail),
+      })),
     };
   });

@@ -2,7 +2,10 @@ import { DEFAULT_DOCUMENT_DATE_FORMAT } from '@documenso/lib/constants/date-form
 import { DEFAULT_DOCUMENT_TIME_ZONE } from '@documenso/lib/constants/time-zones';
 import { DOCUMENT_AUDIT_LOG_TYPE, RECIPIENT_DIFF_TYPE } from '@documenso/lib/types/document-audit-logs';
 import type { RequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
-import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
+import {
+  createDocumentAuditLogData,
+  extractRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
 import { assertRecipientFieldsComplete } from '@documenso/lib/utils/signing-items';
 import { prisma } from '@documenso/prisma';
 import {
@@ -18,13 +21,19 @@ import { DateTime } from 'luxon';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
 import type { TRecipientAccessAuth } from '../../types/document-auth';
+import type { TRecipientIdentifier } from '../../types/recipient-identifier';
 import { isTspEnvelope } from '../../types/signature-level';
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { getRecipientsInActiveSigningStep, isRecipientTurnBySigningOrder } from '../../utils/recipient-groups';
-import { isRecipientBefore } from '../../utils/recipients';
+import {
+  assertRecipientIdentifiersAllowed,
+  extractRecipientEmail,
+  isRecipientBefore,
+  normalizeRecipientIdentifier,
+} from '../../utils/recipients';
 import { lockEnvelope } from '../envelope/lock-envelope';
 import { getIsRecipientsTurnToSign } from '../recipient/get-is-recipient-turn';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
@@ -38,16 +47,16 @@ export type CompleteDocumentWithTokenOptions = {
   userId?: number;
   accessAuthOptions?: TRecipientAccessAuth;
   requestMetadata?: RequestMetadata;
-  nextSigner?: {
-    email: string;
+  nextSigner?: TRecipientIdentifier & {
     name: string;
   };
   /**
    * Override the recipient information. This will only work if the recipient
-   * does not have a name or email set.
+   * does not have a name, or an email or phone number of the override's type, set.
    */
   recipientOverride?: {
     email?: string;
+    phone?: string;
     name?: string;
   };
 };
@@ -120,6 +129,23 @@ export const completeDocumentWithToken = async ({
 
   await assertRecipientAccess2FA({ envelope, recipient, accessAuthOptions, userId, requestMetadata });
 
+  // Who the dictated signer replaces is only known once this recipient has signed, so they're
+  // checked alongside every current recipient before anything is written.
+  if (dictatedNextSigner && envelope.documentMeta.allowDictateNextSigner) {
+    const envelopeRecipients = await prisma.recipient.findMany({
+      where: {
+        envelopeId: envelope.id,
+      },
+    });
+
+    assertRecipientIdentifiersAllowed({
+      internalVersion: envelope.internalVersion,
+      allowedIdentifierTypes: envelope.documentMeta.allowedRecipientIdentifiers,
+      documentAuthOptions: envelope.authOptions,
+      recipients: [...envelopeRecipients, { ...dictatedNextSigner, role: RecipientRole.SIGNER, authOptions: null }],
+    });
+  }
+
   // Signing a field takes the same lock, so no field can change between the checks below and
   // the recipient being marked as signed.
   const { recipientName, recipientEmail } = await prisma.$transaction(async (tx) => {
@@ -152,7 +178,10 @@ export const completeDocumentWithToken = async ({
     const uninsertedDateFields = fields.filter((field) => field.type === FieldType.DATE && !field.inserted);
 
     let recipientName = lockedRecipient.name;
-    let recipientEmail = lockedRecipient.email;
+    let recipientIdentifier = {
+      identifierType: lockedRecipient.identifierType,
+      identifierValue: lockedRecipient.identifierValue,
+    };
 
     // Only trim the name if it's been derived.
     if (!recipientName) {
@@ -164,21 +193,29 @@ export const completeDocumentWithToken = async ({
     }
 
     // Only trim the email if it's been derived.
-    if (!lockedRecipient.email) {
-      recipientEmail = (
-        recipientOverride?.email ||
-        fields.find((field) => field.type === FieldType.EMAIL)?.customText ||
-        ''
-      )
-        .trim()
-        .toLowerCase();
-    }
-
-    if (!recipientEmail) {
-      throw new AppError(AppErrorCode.INVALID_BODY, {
-        message: 'Recipient email is required',
+    if (lockedRecipient.identifierType === 'email' && !lockedRecipient.identifierValue) {
+      recipientIdentifier = normalizeRecipientIdentifier({
+        identifierType: 'email',
+        identifierValue:
+          recipientOverride?.email || fields.find((field) => field.type === FieldType.EMAIL)?.customText || '',
       });
     }
+
+    // There's no phone field type, so a blank phone number can only come from the override.
+    if (lockedRecipient.identifierType === 'phone' && !lockedRecipient.identifierValue) {
+      recipientIdentifier = normalizeRecipientIdentifier({
+        identifierType: 'phone',
+        identifierValue: recipientOverride?.phone || '',
+      });
+    }
+
+    if (!recipientIdentifier.identifierValue) {
+      throw new AppError(AppErrorCode.INVALID_BODY, {
+        message: 'Missing recipient identifier',
+      });
+    }
+
+    const recipientEmail = extractRecipientEmail(recipientIdentifier);
 
     // Auto-insert all un-inserted date fields for V2 envelopes at completion time.
     if (envelope.internalVersion === 2 && uninsertedDateFields.length > 0) {
@@ -214,7 +251,7 @@ export const completeDocumentWithToken = async ({
             },
             requestMetadata,
             data: {
-              recipientEmail: recipientEmail,
+              ...extractRecipientAuditLogIdentifier(recipientIdentifier),
               recipientId: lockedRecipient.id,
               recipientName: recipientName,
               recipientRole: lockedRecipient.role,
@@ -255,11 +292,14 @@ export const completeDocumentWithToken = async ({
         signingStatus: SigningStatus.SIGNED,
         signedAt: new Date(),
         name: recipientName,
-        email: recipientEmail,
+        ...recipientIdentifier,
       },
     });
 
-    if (recipientEmail !== lockedRecipient.email || recipientName !== lockedRecipient.name) {
+    if (
+      recipientIdentifier.identifierValue !== lockedRecipient.identifierValue ||
+      recipientName !== lockedRecipient.name
+    ) {
       await tx.documentAuditLog.create({
         data: createDocumentAuditLogData({
           type: DOCUMENT_AUDIT_LOG_TYPE.RECIPIENT_UPDATED,
@@ -270,7 +310,7 @@ export const completeDocumentWithToken = async ({
           },
           requestMetadata,
           data: {
-            recipientEmail: lockedRecipient.email,
+            ...extractRecipientAuditLogIdentifier(lockedRecipient),
             recipientName: lockedRecipient.name,
             recipientId: lockedRecipient.id,
             recipientRole: lockedRecipient.role,
@@ -281,9 +321,9 @@ export const completeDocumentWithToken = async ({
                 to: recipientName,
               },
               {
-                type: RECIPIENT_DIFF_TYPE.EMAIL,
-                from: lockedRecipient.email,
-                to: recipientEmail,
+                type: RECIPIENT_DIFF_TYPE.IDENTIFIER,
+                from: lockedRecipient.identifierValue,
+                to: recipientIdentifier.identifierValue,
               },
             ],
           },
@@ -306,7 +346,7 @@ export const completeDocumentWithToken = async ({
         },
         requestMetadata,
         data: {
-          recipientEmail: recipientEmail,
+          ...extractRecipientAuditLogIdentifier(recipientIdentifier),
           recipientName: recipientName,
           recipientId: lockedRecipient.id,
           recipientRole: lockedRecipient.role,
@@ -333,21 +373,14 @@ export const completeDocumentWithToken = async ({
     teamId: envelope.teamId,
   });
 
-  await jobs.triggerJob({
-    name: 'send.recipient.signed.email',
-    payload: {
-      documentId: legacyDocumentId,
-      recipientId: recipient.id,
-    },
-  });
-
   const pendingRecipients = await prisma.recipient.findMany({
     select: {
       id: true,
       signingOrder: true,
       signingStatus: true,
       name: true,
-      email: true,
+      identifierType: true,
+      identifierValue: true,
       role: true,
     },
     where: {
@@ -397,6 +430,8 @@ export const completeDocumentWithToken = async ({
           nextRecipients.length === 1;
 
         if (canDictateNextSigner && dictatedNextSigner) {
+          const nextSignerIdentifier = normalizeRecipientIdentifier(dictatedNextSigner);
+
           await prisma.$transaction(async (tx) => {
             const [nextRecipient] = nextRecipients;
 
@@ -404,7 +439,7 @@ export const completeDocumentWithToken = async ({
               where: { id: nextRecipient.id },
               data: {
                 name: dictatedNextSigner.name,
-                email: dictatedNextSigner.email.toLowerCase(),
+                ...nextSignerIdentifier,
               },
             });
 
@@ -418,7 +453,7 @@ export const completeDocumentWithToken = async ({
                 },
                 requestMetadata,
                 data: {
-                  recipientEmail: nextRecipient.email,
+                  ...extractRecipientAuditLogIdentifier(nextRecipient),
                   recipientName: nextRecipient.name,
                   recipientId: nextRecipient.id,
                   recipientRole: nextRecipient.role,
@@ -429,9 +464,9 @@ export const completeDocumentWithToken = async ({
                       to: dictatedNextSigner.name,
                     },
                     {
-                      type: RECIPIENT_DIFF_TYPE.EMAIL,
-                      from: nextRecipient.email,
-                      to: dictatedNextSigner.email.toLowerCase(),
+                      type: RECIPIENT_DIFF_TYPE.IDENTIFIER,
+                      from: nextRecipient.identifierValue,
+                      to: nextSignerIdentifier.identifierValue,
                     },
                   ],
                 },
@@ -456,6 +491,15 @@ export const completeDocumentWithToken = async ({
       }
     }
   }
+
+  // Queued after the next signer is dictated, since the email tells the owner when that signer can't be notified.
+  await jobs.triggerJob({
+    name: 'send.recipient.signed.email',
+    payload: {
+      documentId: legacyDocumentId,
+      recipientId: recipient.id,
+    },
+  });
 
   const haveAllRecipientsSigned = await prisma.envelope.findFirst({
     where: {

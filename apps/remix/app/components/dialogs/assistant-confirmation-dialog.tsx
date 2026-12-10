@@ -1,3 +1,5 @@
+import type { TRecipientIdentifier } from '@documenso/lib/types/recipient-identifier';
+import { mapLegacyRecipientEmail } from '@documenso/lib/utils/recipients';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { Button } from '@documenso/ui/primitives/button';
 import {
@@ -18,9 +20,8 @@ import { z } from 'zod';
 
 import { DocumentSigningDisclosure } from '../general/document-signing/document-signing-disclosure';
 
-export type NextSigner = {
+export type NextSigner = TRecipientIdentifier & {
   name: string;
-  email: string;
 };
 
 type ConfirmationDialogProps = {
@@ -56,7 +57,8 @@ export function AssistantConfirmationDialog({
     resolver: zodResolver(ZNextSignerFormSchema),
     defaultValues: {
       name: defaultNextSigner?.name ?? '',
-      email: defaultNextSigner?.email ?? '',
+      // Only the V1 signing page uses this dialog, and V1 envelopes are email only.
+      email: defaultNextSigner?.identifierValue ?? '',
     },
   });
 
@@ -67,7 +69,7 @@ export function AssistantConfirmationDialog({
 
     form.reset({
       name: defaultNextSigner?.name ?? '',
-      email: defaultNextSigner?.email ?? '',
+      email: defaultNextSigner?.identifierValue ?? '',
     });
 
     onClose();
@@ -76,7 +78,7 @@ export function AssistantConfirmationDialog({
   const handleSubmit = () => {
     // Validate the form and submit it if dictate signer is enabled.
     if (allowDictateNextSigner) {
-      void form.handleSubmit(onConfirm)();
+      void form.handleSubmit((nextSigner) => onConfirm(mapLegacyRecipientEmail(nextSigner)))();
       return;
     }
 

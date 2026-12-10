@@ -87,7 +87,7 @@ export const adminFindDocuments = async ({ query, page = 1, perPage = 10 }: Admi
         recipients: {
           some: {
             OR: [
-              { email: { contains: recipientQuery, mode: 'insensitive' } },
+              { identifierValue: { contains: recipientQuery, mode: 'insensitive' } },
               { name: { contains: recipientQuery, mode: 'insensitive' } },
             ],
           },

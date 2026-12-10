@@ -1,11 +1,15 @@
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
 import type { RequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
-import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
+import {
+  createDocumentAuditLogData,
+  extractRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType, ReadStatus, SendStatus, WebhookTriggerEvents } from '@prisma/client';
 
 import type { TDocumentAccessAuthTypes } from '../../types/document-auth';
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
+import { extractRecipientEmail } from '../../utils/recipients';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 
 export type ViewedDocumentOptions = {
@@ -34,11 +38,11 @@ export const viewedDocument = async ({ token, recipientAccessAuth, requestMetada
       envelopeId: recipient.envelopeId,
       user: {
         name: recipient.name,
-        email: recipient.email,
+        email: extractRecipientEmail(recipient),
       },
       requestMetadata,
       data: {
-        recipientEmail: recipient.email,
+        ...extractRecipientAuditLogIdentifier(recipient),
         recipientId: recipient.id,
         recipientName: recipient.name,
         recipientRole: recipient.role,
@@ -72,11 +76,11 @@ export const viewedDocument = async ({ token, recipientAccessAuth, requestMetada
         envelopeId: recipient.envelopeId,
         user: {
           name: recipient.name,
-          email: recipient.email,
+          email: extractRecipientEmail(recipient),
         },
         requestMetadata,
         data: {
-          recipientEmail: recipient.email,
+          ...extractRecipientAuditLogIdentifier(recipient),
           recipientId: recipient.id,
           recipientName: recipient.name,
           recipientRole: recipient.role,

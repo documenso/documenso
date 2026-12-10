@@ -1,4 +1,5 @@
 import { getEnvelopeById } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
+import { mapRecipientWithEmail } from '@documenso/lib/utils/recipients';
 
 import { authenticatedProcedure } from '../trpc';
 import { getEnvelopeMeta, ZGetEnvelopeRequestSchema, ZGetEnvelopeResponseSchema } from './get-envelope.types';
@@ -17,7 +18,7 @@ export const getEnvelopeRoute = authenticatedProcedure
       },
     });
 
-    return await getEnvelopeById({
+    const envelope = await getEnvelopeById({
       userId: user.id,
       teamId,
       id: {
@@ -26,4 +27,9 @@ export const getEnvelopeRoute = authenticatedProcedure
       },
       type: null,
     });
+
+    return {
+      ...envelope,
+      recipients: envelope.recipients.map(mapRecipientWithEmail),
+    };
   });

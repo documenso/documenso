@@ -13,6 +13,7 @@ import type { TDocumentAccessAuthTypes, TDocumentActionAuthTypes } from '../../t
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
 import { createDocumentAuthOptions, extractDocumentAuthMethods } from '../../utils/document-auth';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
+import { assertRecipientIdentifiersAllowed, assertV1EnvelopeAllowsOnlyEmail } from '../../utils/recipients';
 import { buildTeamWhereQuery, canAccessTeamDocument } from '../../utils/teams';
 import { recomputeNextReminderForEnvelope } from '../recipient/update-recipient-next-reminder';
 import { assertCompatibleDictateNextSigner } from '../signature-level/assert-compatible-dictate-next-signer';
@@ -39,6 +40,11 @@ export type UpdateEnvelopeOptions = {
   };
   meta?: Partial<Omit<DocumentMeta, 'id'>>;
   requestMetadata: ApiRequestMetadata;
+
+  /**
+   * For callers that replace the recipients, and have already checked the new ones against the new settings.
+   */
+  skipRecipientIdentifierCheck?: boolean;
 };
 
 export const updateEnvelope = async ({
@@ -48,6 +54,7 @@ export const updateEnvelope = async ({
   data = {},
   meta = {},
   requestMetadata,
+  skipRecipientIdentifierCheck,
 }: UpdateEnvelopeOptions) => {
   const { envelopeWhereInput, team } = await getEnvelopeWhereInput({
     id,
@@ -80,6 +87,11 @@ export const updateEnvelope = async ({
   }
 
   assertEnvelopeMutable(envelope);
+
+  assertV1EnvelopeAllowsOnlyEmail({
+    internalVersion: envelope.internalVersion,
+    allowedRecipientIdentifiers: meta.allowedRecipientIdentifiers,
+  });
 
   if (meta.signingOrder !== undefined) {
     assertCompatibleSigningOrder({
@@ -206,6 +218,12 @@ export const updateEnvelope = async ({
   const isPublicDescriptionSame =
     data.publicDescription === undefined || data.publicDescription === envelope.publicDescription;
   const isPublicTitleSame = data.publicTitle === undefined || data.publicTitle === envelope.publicTitle;
+  const isAllowedRecipientIdentifiersSame =
+    meta.allowedRecipientIdentifiers === undefined ||
+    isDeepEqual(meta.allowedRecipientIdentifiers, envelope.documentMeta.allowedRecipientIdentifiers);
+
+  const isRecipientIdentifierCheckRequired =
+    !skipRecipientIdentifierCheck && (!isGlobalAccessSame || !isGlobalActionSame || !isAllowedRecipientIdentifiersSame);
 
   const auditLogs: CreateDocumentAuditLogDataResponse[] = [];
 
@@ -317,6 +335,27 @@ export const updateEnvelope = async ({
 
   const updatedEnvelope = await prisma.$transaction(async (tx) => {
     await assertEnvelopeMutable(envelope, tx);
+
+    if (isRecipientIdentifierCheckRequired) {
+      const recipients = await tx.recipient.findMany({
+        where: {
+          envelopeId: envelope.id,
+        },
+        select: {
+          identifierType: true,
+          identifierValue: true,
+          role: true,
+          authOptions: true,
+        },
+      });
+
+      assertRecipientIdentifiersAllowed({
+        internalVersion: envelope.internalVersion,
+        allowedIdentifierTypes: meta.allowedRecipientIdentifiers ?? envelope.documentMeta.allowedRecipientIdentifiers,
+        documentAuthOptions: authOptions,
+        recipients,
+      });
+    }
 
     const result = await tx.envelope.update({
       where: {

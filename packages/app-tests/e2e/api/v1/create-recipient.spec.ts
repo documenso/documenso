@@ -54,7 +54,7 @@ const getRecipients = async (envelopeId: string) => {
 
   return recipients.map((recipient) => ({
     id: recipient.id,
-    email: recipient.email,
+    email: recipient.identifierValue,
     token: recipient.token,
     signingStatus: recipient.signingStatus,
     sendStatus: recipient.sendStatus,

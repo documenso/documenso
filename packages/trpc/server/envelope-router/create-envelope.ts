@@ -8,6 +8,7 @@ import { normalizePdf } from '@documenso/lib/server-only/pdf/normalize-pdf';
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { putPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
 import { assertEnvelopeContentSaveWithinLimits } from '@documenso/lib/utils/envelope-content';
+import { resolveRecipientIdentifier } from '@documenso/lib/utils/recipients';
 import { EnvelopeType } from '@prisma/client';
 import type { Logger } from 'pino';
 import { match, P } from 'ts-pattern';
@@ -98,6 +99,9 @@ export const createEnvelopeRouteCaller = async ({
     delegatedDocumentOwner,
   } = payload;
 
+  // Resolved before any file is uploaded, so an invalid identifier doesn't leave orphaned files.
+  const resolvedRecipients = recipients?.map(resolveRecipientIdentifier);
+
   const { remaining, maximumEnvelopeItemCount, maximumEnvelopeContentCount, maximumEnvelopeContentImageCount } =
     await getServerLimits({
       userId,
@@ -180,8 +184,9 @@ export const createEnvelopeRouteCaller = async ({
     return documentDataId;
   };
 
-  const recipientsToCreate = recipients?.map((recipient) => ({
-    email: recipient.email,
+  const recipientsToCreate = resolvedRecipients?.map((recipient) => ({
+    identifierType: recipient.identifierType,
+    identifierValue: recipient.identifierValue,
     name: recipient.name,
     role: recipient.role,
     signingOrder: recipient.signingOrder,

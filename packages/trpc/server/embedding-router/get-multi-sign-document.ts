@@ -4,6 +4,7 @@ import { viewedDocument } from '@documenso/lib/server-only/document/viewed-docum
 import { getCompletedFieldsForToken } from '@documenso/lib/server-only/field/get-completed-fields-for-token';
 import { getFieldsForToken } from '@documenso/lib/server-only/field/get-fields-for-token';
 import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-recipient-by-token';
+import { mapRecipientWithEmail } from '@documenso/lib/utils/recipients';
 
 import { procedure } from '../trpc';
 import {
@@ -43,7 +44,7 @@ export const getMultiSignDocumentRoute = procedure
       const transformedFields = fields.map((field) => ({
         ...field,
         recipient: {
-          ...recipient,
+          ...mapRecipientWithEmail(recipient),
           documentId: document.id,
           templateId: null,
         },

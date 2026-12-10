@@ -45,7 +45,8 @@ const seedTemplateWithImageContent = async (page: Page) => {
   const recipient = await prisma.recipient.create({
     data: {
       envelopeId: envelope.id,
-      email: `signer-${nanoid(8)}@example.com`,
+      identifierType: 'email',
+      identifierValue: `signer-${nanoid(8)}@example.com`,
       name: 'Signer',
       token: nanoid(),
     },
@@ -85,14 +86,14 @@ const createDocumentFromTemplate = async (
   page: Page,
   teamId: number,
   templateSecondaryId: string,
-  recipient: { id: number; email: string; name: string },
+  recipient: { id: number; identifierValue: string; name: string },
 ) => {
   const res = await page.context().request.post(`${WEBAPP_BASE_URL}/api/trpc/template.createDocumentFromTemplate`, {
     headers: { ...WEBAPP_ORIGIN_HEADERS, 'content-type': 'application/json', 'x-team-id': teamId.toString() },
     data: JSON.stringify({
       json: {
         templateId: mapSecondaryIdToTemplateId(templateSecondaryId),
-        recipients: [{ id: recipient.id, email: recipient.email, name: recipient.name }],
+        recipients: [{ id: recipient.id, email: recipient.identifierValue, name: recipient.name }],
       },
     }),
   });

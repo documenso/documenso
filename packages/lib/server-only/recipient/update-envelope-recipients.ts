@@ -2,16 +2,26 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-log
 import type { TRecipientAccessAuthTypes } from '@documenso/lib/types/document-auth';
 import { type TRecipientActionAuthTypes, ZRecipientAuthOptionsSchema } from '@documenso/lib/types/document-auth';
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
-import { createDocumentAuditLogData, diffRecipientChanges } from '@documenso/lib/utils/document-audit-logs';
+import {
+  createDocumentAuditLogData,
+  diffRecipientChanges,
+  extractRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
 import { createRecipientAuthOptions } from '@documenso/lib/utils/document-auth';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType, RecipientRole, SendStatus, SigningStatus } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
+import type { TRecipientIdentifier } from '../../types/recipient-identifier';
 import { extractLegacyIds } from '../../universal/id';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { assertRecipientIdsUnique, mapFieldToLegacyField } from '../../utils/fields';
-import { canRecipientBeModified } from '../../utils/recipients';
+import {
+  assertRecipientIdentifiersAllowed,
+  canRecipientBeModified,
+  mapRecipientWithEmail,
+  normalizeRecipientIdentifier,
+} from '../../utils/recipients';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { lockEnvelope } from '../envelope/lock-envelope';
@@ -22,15 +32,19 @@ export interface UpdateEnvelopeRecipientsOptions {
   userId: number;
   teamId: number;
   id: EnvelopeIdOptions;
-  recipients: {
+  recipients: ({
     id: number;
+    /**
+     * For email-only callers (API V1, deprecated API V2 routes). Unlike the identifier fields, it
+     * can't change the type of a recipient that isn't identified by an email.
+     */
     email?: string;
     name?: string;
     role?: RecipientRole;
     signingOrder?: number | null;
     accessAuth?: TRecipientAccessAuthTypes[];
     actionAuth?: TRecipientActionAuthTypes[];
-  }[];
+  } & (TRecipientIdentifier | { identifierType?: undefined; identifierValue?: undefined }))[];
   requestMetadata: ApiRequestMetadata;
 }
 
@@ -53,6 +67,11 @@ export const updateEnvelopeRecipients = async ({
   const envelope = await prisma.envelope.findFirst({
     where: envelopeWhereInput,
     include: {
+      documentMeta: {
+        select: {
+          allowedRecipientIdentifiers: true,
+        },
+      },
       team: {
         select: {
           organisation: {
@@ -157,28 +176,57 @@ export const updateEnvelopeRecipients = async ({
         });
       }
 
+      const { email, identifierType, identifierValue, ...updateData } = recipient;
+
+      if (email !== undefined && originalRecipient.identifierType !== 'email') {
+        throw new AppError(AppErrorCode.INVALID_BODY, {
+          message: `Recipient with id ${recipient.id} is not identified by an email, use the envelope API to update it`,
+        });
+      }
+
+      const updatedIdentifier = normalizeRecipientIdentifier(
+        identifierType !== undefined
+          ? { identifierType, identifierValue }
+          : {
+              identifierType: originalRecipient.identifierType,
+              identifierValue: email ?? originalRecipient.identifierValue,
+            },
+      );
+
+      let authOptions = ZRecipientAuthOptionsSchema.parse(originalRecipient.authOptions);
+
+      if (updateData.actionAuth !== undefined || updateData.accessAuth !== undefined) {
+        authOptions = createRecipientAuthOptions({
+          accessAuth: updateData.accessAuth || authOptions.accessAuth,
+          actionAuth: updateData.actionAuth || authOptions.actionAuth,
+        });
+      }
+
       return {
         originalRecipient,
-        updateData: recipient,
+        mergedRecipient: {
+          ...originalRecipient,
+          ...updateData,
+          ...updatedIdentifier,
+          authOptions,
+        },
       };
     });
 
+    const updatedRecipientIds = new Set(recipientsToUpdate.map(({ originalRecipient }) => originalRecipient.id));
+
+    assertRecipientIdentifiersAllowed({
+      internalVersion: envelope.internalVersion,
+      allowedIdentifierTypes: envelope.documentMeta.allowedRecipientIdentifiers,
+      documentAuthOptions: envelope.authOptions,
+      recipients: [
+        ...lockedEnvelope.recipients.filter((recipient) => !updatedRecipientIds.has(recipient.id)),
+        ...recipientsToUpdate.map(({ mergedRecipient }) => mergedRecipient),
+      ],
+    });
+
     return await Promise.all(
-      recipientsToUpdate.map(async ({ originalRecipient, updateData }) => {
-        let authOptions = ZRecipientAuthOptionsSchema.parse(originalRecipient.authOptions);
-
-        if (updateData.actionAuth !== undefined || updateData.accessAuth !== undefined) {
-          authOptions = createRecipientAuthOptions({
-            accessAuth: updateData.accessAuth || authOptions.accessAuth,
-            actionAuth: updateData.actionAuth || authOptions.actionAuth,
-          });
-        }
-
-        const mergedRecipient = {
-          ...originalRecipient,
-          ...updateData,
-        };
-
+      recipientsToUpdate.map(async ({ originalRecipient, mergedRecipient }) => {
         const updatedRecipient = await tx.recipient.update({
           where: {
             id: originalRecipient.id,
@@ -186,13 +234,14 @@ export const updateEnvelopeRecipients = async ({
           },
           data: {
             name: mergedRecipient.name,
-            email: mergedRecipient.email.toLowerCase(),
+            identifierType: mergedRecipient.identifierType,
+            identifierValue: mergedRecipient.identifierValue,
             role: mergedRecipient.role,
             signingOrder: mergedRecipient.signingOrder,
             envelopeId: envelope.id,
             sendStatus: mergedRecipient.role === RecipientRole.CC ? SendStatus.SENT : SendStatus.NOT_SENT,
             signingStatus: mergedRecipient.role === RecipientRole.CC ? SigningStatus.SIGNED : SigningStatus.NOT_SIGNED,
-            authOptions,
+            authOptions: mergedRecipient.authOptions,
           },
           include: {
             fields: true,
@@ -222,7 +271,7 @@ export const updateEnvelopeRecipients = async ({
                 envelopeId: envelope.id,
                 metadata: requestMetadata,
                 data: {
-                  recipientEmail: updatedRecipient.email,
+                  ...extractRecipientAuditLogIdentifier(updatedRecipient),
                   recipientName: updatedRecipient.name,
                   recipientId: updatedRecipient.id,
                   recipientRole: updatedRecipient.role,
@@ -240,7 +289,7 @@ export const updateEnvelopeRecipients = async ({
 
   return {
     recipients: updatedRecipients.map((recipient) => ({
-      ...recipient,
+      ...mapRecipientWithEmail(recipient),
       ...extractLegacyIds(envelope),
       fields: recipient.fields.map((field) => mapFieldToLegacyField(field, envelope)),
     })),

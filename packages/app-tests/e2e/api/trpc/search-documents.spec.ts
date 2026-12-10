@@ -315,7 +315,10 @@ test.describe('Document Search - Token Masking', () => {
     });
 
     const recipientRecord = await prisma.recipient.findFirstOrThrow({
-      where: { envelopeId: doc.id, email: recipient.email },
+      where: {
+        envelopeId: doc.id,
+        identifierValue: recipient.email,
+      },
       select: { token: true },
     });
 
@@ -363,7 +366,9 @@ test.describe('Document Search - Token Masking', () => {
 
     const recipients = await prisma.recipient.findMany({
       where: { envelopeId: doc.id },
-      select: { token: true, email: true },
+      select: {
+        token: true,
+      },
     });
 
     await apiSignin({ page, email: owner.email });

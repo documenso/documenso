@@ -10,9 +10,14 @@ import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../
 import type { ApiRequestMetadata } from '../../universal/extract-request-metadata';
 import { nanoid, prefixedId } from '../../universal/id';
 import type { CreateDocumentAuditLogDataResponse } from '../../utils/document-audit-logs';
-import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
+import { createDocumentAuditLogData, extractFieldRecipientAuditLogIdentifier } from '../../utils/document-audit-logs';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { buildEnvelopeContentCopyData } from '../../utils/envelope-content';
+import {
+  assertV1EnvelopeRecipientsUseEmail,
+  getAllowedRecipientIdentifiers,
+  normalizeRecipientIdentifier,
+} from '../../utils/recipients';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { incrementDocumentId, incrementTemplateId } from '../envelope/increment-id';
 import { assertOrganisationRatesAndLimits } from '../rate-limit/assert-organisation-rates-and-limits';
@@ -82,7 +87,8 @@ export const duplicateEnvelope = async ({
       contents: true,
       recipients: {
         select: {
-          email: true,
+          identifierType: true,
+          identifierValue: true,
           name: true,
           role: true,
           signingOrder: true,
@@ -104,6 +110,8 @@ export const duplicateEnvelope = async ({
       message: 'Only documents can be saved as templates',
     });
   }
+
+  assertV1EnvelopeRecipientsUseEmail(envelope);
 
   const targetType = duplicateAsTemplate ? EnvelopeType.TEMPLATE : envelope.type;
 
@@ -130,6 +138,10 @@ export const duplicateEnvelope = async ({
       data: {
         ...omit(envelope.documentMeta, ['id']),
         emailSettings: envelope.documentMeta.emailSettings || undefined,
+        allowedRecipientIdentifiers: getAllowedRecipientIdentifiers(
+          envelope.internalVersion,
+          envelope.documentMeta.allowedRecipientIdentifiers,
+        ),
       },
     }),
   ]);
@@ -230,7 +242,7 @@ export const duplicateEnvelope = async ({
           },
           data: {
             envelopeId: duplicatedEnvelope.id,
-            email: recipient.email.toLowerCase(),
+            ...normalizeRecipientIdentifier(recipient),
             name: recipient.name,
             role: recipient.role,
             signingOrder: recipient.signingOrder,
@@ -270,7 +282,7 @@ export const duplicateEnvelope = async ({
             metadata: requestMetadata,
             data: {
               fieldId: field.secondaryId,
-              fieldRecipientEmail: recipient.email,
+              ...extractFieldRecipientAuditLogIdentifier(recipient),
               fieldRecipientId: recipient.id,
               fieldType: field.type,
             },

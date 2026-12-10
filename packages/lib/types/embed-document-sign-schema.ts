@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 import { zEmail } from '../utils/zod';
-import { ZBaseEmbedDataSchema } from './embed-base-schemas';
+import { transformEmbedRecipientIdentifier, ZBaseEmbedDataSchema } from './embed-base-schemas';
+import { ZRecipientIdentifierTypeSchema } from './recipient-identifier';
 
 export const ZSignDocumentEmbedDataSchema = ZBaseEmbedDataSchema.extend({
   email: z
@@ -9,6 +10,9 @@ export const ZSignDocumentEmbedDataSchema = ZBaseEmbedDataSchema.extend({
     .optional()
     .transform((value) => value || undefined),
   lockEmail: z.boolean().optional().default(false),
+  identifierType: ZRecipientIdentifierTypeSchema.optional(),
+  identifierValue: z.string().optional(),
+  lockIdentifier: z.boolean().optional(),
   name: z
     .string()
     .optional()
@@ -17,4 +21,4 @@ export const ZSignDocumentEmbedDataSchema = ZBaseEmbedDataSchema.extend({
   allowDocumentRejection: z.boolean().optional(),
   allowDownloadPDF: z.boolean().optional().default(true),
   showOtherRecipientsCompletedFields: z.boolean().optional(),
-});
+}).transform(transformEmbedRecipientIdentifier);

@@ -19,7 +19,9 @@ import { APP_I18N_OPTIONS } from '../../constants/i18n';
 import { getSignatureFontFamily } from '../../constants/pdf';
 import { RECIPIENT_ROLE_SIGNING_REASONS, RECIPIENT_ROLES_DESCRIPTION } from '../../constants/recipient-roles';
 import type { TDocumentAuditLogBaseSchema } from '../../types/document-audit-logs';
+import type { TRecipientIdentifierType } from '../../types/recipient-identifier';
 import { svgToPng } from '../../utils/images/svg-to-png';
+import { isRecipientEmailEqual } from '../../utils/recipients';
 import { ensureFontLibrary } from './helpers';
 
 type ColumnWidths = [number, number, number];
@@ -29,7 +31,8 @@ type BaseAuditLog = Pick<TDocumentAuditLogBaseSchema, 'createdAt' | 'ipAddress' 
 export type CertificateRecipient = {
   id: number;
   name: string;
-  email: string;
+  identifierType: TRecipientIdentifierType;
+  identifierValue: string;
   role: RecipientRole;
   rejectionReason: string | null;
   signingStatus: SigningStatus;
@@ -230,14 +233,14 @@ const renderColumnOne = (options: RenderColumnOptions) => {
     columnGroup.add(nameText);
   }
 
-  const emailText = new Konva.Text({
+  const identifierText = new Konva.Text({
     y: columnGroup.getClientRect().height,
-    text: recipient.email,
+    text: recipient.identifierValue,
     fontSize: textBase,
     ...textFontStyling,
   });
 
-  columnGroup.add(emailText);
+  columnGroup.add(identifierText);
 
   const roleText = new Konva.Text({
     y: columnGroup.getClientRect().height + textSectionPadding,
@@ -463,7 +466,13 @@ const renderColumnThree = (options: RenderColumnOptions) => {
     });
   }
 
-  const isOwner = recipient.email.toLowerCase() === envelopeOwner.email.toLowerCase();
+  const isOwner = isRecipientEmailEqual(
+    {
+      ...recipient,
+      identifierValue: recipient.identifierValue.toLowerCase(),
+    },
+    envelopeOwner.email.toLowerCase(),
+  );
 
   itemsToRender.push({
     label: i18n._(msg`Reason`),

@@ -40,7 +40,7 @@ type TAdminRecipientDeleteFormSchema = z.infer<typeof ZAdminRecipientDeleteFormS
 export type AdminRecipientDeleteDialogProps = {
   recipientId: number;
   recipientName: string;
-  recipientEmail: string;
+  recipientIdentifier: string;
   /**
    * When set the trigger is disabled and this is shown as the tooltip.
    */
@@ -50,7 +50,7 @@ export type AdminRecipientDeleteDialogProps = {
 export const AdminRecipientDeleteDialog = ({
   recipientId,
   recipientName,
-  recipientEmail,
+  recipientIdentifier,
   disabledReason,
 }: AdminRecipientDeleteDialogProps) => {
   const { _ } = useLingui();
@@ -69,7 +69,9 @@ export const AdminRecipientDeleteDialog = ({
   const { mutateAsync: deleteRecipient } = trpc.admin.recipient.delete.useMutation();
 
   const recipientLabel =
-    recipientName && recipientName !== recipientEmail ? `${recipientName} (${recipientEmail})` : recipientEmail;
+    recipientName && recipientName !== recipientIdentifier
+      ? `${recipientName} (${recipientIdentifier})`
+      : recipientIdentifier;
 
   const onOpenChange = (open: boolean) => {
     if (form.formState.isSubmitting) {

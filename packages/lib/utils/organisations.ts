@@ -150,6 +150,8 @@ export const generateDefaultOrganisationSettings = (): Omit<OrganisationGlobalSe
 
     reminderSettings: DEFAULT_ENVELOPE_REMINDER_SETTINGS,
 
+    allowedRecipientIdentifiers: ['email', 'phone'],
+
     aiFeaturesEnabled: false,
   };
 };

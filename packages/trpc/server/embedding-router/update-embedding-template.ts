@@ -62,7 +62,8 @@ export const updateEmbeddingTemplateRoute = procedure
         },
         recipients: recipients.map((recipient) => ({
           id: recipient.id,
-          email: recipient.email,
+          identifierType: 'email',
+          identifierValue: recipient.email,
           name: recipient.name ?? '',
           role: recipient.role ?? 'SIGNER',
           signingOrder: recipient.signingOrder,

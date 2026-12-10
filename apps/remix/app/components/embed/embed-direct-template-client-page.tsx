@@ -228,7 +228,8 @@ export const EmbedDirectTemplateClientPage = ({
         directTemplateToken: token,
         directTemplateExternalId,
         directRecipientName: fullName,
-        directRecipientEmail: email,
+        directRecipientIdentifierType: 'email',
+        directRecipientIdentifierValue: email,
         templateUpdatedAt: updatedAt,
         signedFieldValues: localFields
           .filter((field) => {
@@ -287,9 +288,9 @@ export const EmbedDirectTemplateClientPage = ({
     try {
       const data = ZDirectTemplateEmbedDataSchema.parse(JSON.parse(decodeURIComponent(atob(hash))));
 
-      if (data.email) {
-        setEmail(data.email);
-        setIsEmailLocked(!!data.lockEmail);
+      if (data.identifierType === 'email') {
+        setEmail(data.identifierValue);
+        setIsEmailLocked(!!data.lockIdentifier);
       }
 
       if (data.name) {

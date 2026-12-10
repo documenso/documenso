@@ -46,7 +46,10 @@ export const DocumentRecipientLinkCopyDialog = ({ trigger, recipients }: Documen
   const onBulkCopy = async () => {
     const generatedString = recipients
       .filter((recipient) => recipient.role !== RecipientRole.CC)
-      .map((recipient) => `${recipient.email}\n${NEXT_PUBLIC_WEBAPP_URL()}/sign/${recipient.token}`)
+      .map(
+        (recipient) =>
+          `${recipient.identifierValue || recipient.name}\n${NEXT_PUBLIC_WEBAPP_URL()}/sign/${recipient.token}`,
+      )
       .join('\n\n');
 
     await copy(generatedString).then(() => {
@@ -91,8 +94,10 @@ export const DocumentRecipientLinkCopyDialog = ({ trigger, recipients }: Documen
           {recipients.map((recipient) => (
             <li key={recipient.id} className="flex items-center justify-between px-4 py-3 text-sm">
               <AvatarWithText
-                avatarFallback={recipient.email.slice(0, 1).toUpperCase()}
-                primaryText={<p className="text-muted-foreground text-sm">{recipient.email}</p>}
+                avatarFallback={(recipient.identifierValue || recipient.name).slice(0, 1).toUpperCase()}
+                primaryText={
+                  <p className="text-muted-foreground text-sm">{recipient.identifierValue || recipient.name}</p>
+                }
                 secondaryText={
                   <p className="text-muted-foreground/70 text-xs">
                     {_(RECIPIENT_ROLES_DESCRIPTION[recipient.role].roleName)}

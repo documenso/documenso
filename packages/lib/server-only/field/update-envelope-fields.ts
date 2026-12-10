@@ -2,9 +2,13 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-log
 import type { TFieldMetaSchema } from '@documenso/lib/types/field-meta';
 import { FIELD_META_DEFAULT_VALUES } from '@documenso/lib/types/field-meta';
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
-import { createDocumentAuditLogData, diffFieldChanges } from '@documenso/lib/utils/document-audit-logs';
+import {
+  createDocumentAuditLogData,
+  diffFieldChanges,
+  extractFieldRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
 import { prisma } from '@documenso/prisma';
-import { EnvelopeType, type Field, type FieldType } from '@prisma/client';
+import { EnvelopeType, type Field, type FieldType, type Recipient } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
@@ -181,7 +185,7 @@ export const updateEnvelopeFields = async ({
           groupId,
           externalId,
         },
-        recipientEmail: recipient.email,
+        recipient,
       };
     });
 
@@ -296,7 +300,7 @@ export const updateEnvelopeFields = async ({
       );
     }
 
-    const createFieldUpdatedAuditLog = async (originalField: Field, updatedField: Field, recipientEmail: string) => {
+    const createFieldUpdatedAuditLog = async (originalField: Field, updatedField: Field, recipient?: Recipient) => {
       if (envelope.type !== EnvelopeType.DOCUMENT) {
         return;
       }
@@ -314,7 +318,7 @@ export const updateEnvelopeFields = async ({
           metadata: requestMetadata,
           data: {
             fieldId: updatedField.secondaryId,
-            fieldRecipientEmail: recipientEmail,
+            ...extractFieldRecipientAuditLogIdentifier(recipient),
             fieldRecipientId: updatedField.recipientId,
             fieldType: updatedField.type,
             changes,
@@ -324,7 +328,7 @@ export const updateEnvelopeFields = async ({
     };
 
     const primaryUpdates = await Promise.all(
-      fieldsToUpdate.map(async ({ originalField, updateData, recipientEmail }) => {
+      fieldsToUpdate.map(async ({ originalField, updateData, recipient }) => {
         const updatedField = await tx.field.update({
           where: {
             id: updateData.id,
@@ -343,7 +347,7 @@ export const updateEnvelopeFields = async ({
           },
         });
 
-        await createFieldUpdatedAuditLog(originalField, updatedField, recipientEmail);
+        await createFieldUpdatedAuditLog(originalField, updatedField, recipient);
 
         return updatedField;
       }),
@@ -362,7 +366,7 @@ export const updateEnvelopeFields = async ({
 
         const recipient = envelope.recipients.find((recipient) => recipient.id === originalField.recipientId);
 
-        await createFieldUpdatedAuditLog(originalField, updatedField, recipient?.email ?? '');
+        await createFieldUpdatedAuditLog(originalField, updatedField, recipient);
 
         return updatedField;
       }),

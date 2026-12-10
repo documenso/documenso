@@ -2,7 +2,7 @@ import { AdminRuleEngine } from '@documenso/ee/server-only/admin-rules/admin-rul
 import { mailer } from '@documenso/email/mailer';
 import DocumentRejectedEmail from '@documenso/email/templates/document-rejected';
 import DocumentRejectionConfirmedEmail from '@documenso/email/templates/document-rejection-confirmed';
-import { isRecipientEmailValidForSending } from '@documenso/lib/utils/recipients';
+import { extractRecipientEmail, isRecipientEmailValidForSending } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { msg } from '@lingui/core/macro';
 import { EnvelopeType, SendStatus, SigningStatus } from '@prisma/client';
@@ -44,7 +44,8 @@ export const run = async ({ payload, io }: { payload: TSendSigningRejectionEmail
         documentMeta: true,
         recipients: {
           select: {
-            email: true,
+            identifierType: true,
+            identifierValue: true,
           },
         },
         team: {
@@ -122,7 +123,13 @@ export const run = async ({ payload, io }: { payload: TSendSigningRejectionEmail
       },
       sender: documentOwner,
       emailType: 'rejected',
-      recipients: shouldEmailRecipient ? [recipient, documentOwner] : [documentOwner],
+      recipients: [
+        ...(shouldEmailRecipient ? [recipient] : []),
+        {
+          identifierType: 'email',
+          identifierValue: documentOwner.email,
+        },
+      ],
     });
 
     return {
@@ -161,7 +168,7 @@ export const run = async ({ payload, io }: { payload: TSendSigningRejectionEmail
       await emailTransport.sendMail({
         to: {
           name: recipient.name,
-          address: recipient.email,
+          address: extractRecipientEmail(recipient),
         },
         from: senderEmail,
         replyTo: replyToEmail,
@@ -175,7 +182,7 @@ export const run = async ({ payload, io }: { payload: TSendSigningRejectionEmail
   // Send notification email to document owner
   await io.runTask('send-owner-notification-email', async () => {
     const ownerTemplate = createElement(DocumentRejectedEmail, {
-      recipientName: recipient.name,
+      recipientName: recipient.name || recipient.identifierValue,
       documentName: envelope.title,
       documentUrl: `${NEXT_PUBLIC_WEBAPP_URL()}${formatDocumentsPath(envelope.team?.url)}/${envelope.id}`,
       rejectionReason: recipient.rejectionReason || '',
@@ -197,7 +204,7 @@ export const run = async ({ payload, io }: { payload: TSendSigningRejectionEmail
         address: documentOwner.email,
       },
       from: DOCUMENSO_INTERNAL_EMAIL, // Purposefully using internal email here.
-      subject: i18n._(msg`Document "${envelope.title}" - Rejected by ${recipient.name}`),
+      subject: i18n._(msg`Document "${envelope.title}" - Rejected by ${recipient.name || recipient.identifierValue}`),
       html,
       text,
     });

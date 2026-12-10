@@ -17,7 +17,8 @@ export const getDocumentByTokenRoute = authenticatedProcedure
         recipients: {
           some: {
             token,
-            email: ctx.user.email,
+            identifierType: 'email',
+            identifierValue: ctx.user.email,
           },
         },
       },

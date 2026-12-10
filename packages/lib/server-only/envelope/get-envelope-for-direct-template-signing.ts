@@ -6,7 +6,7 @@ import { AppError, AppErrorCode } from '../../errors/app-error';
 import { DocumentAccessAuth, type TDocumentAuthMethods } from '../../types/document-auth';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import { getContentsMissingImages } from '../../utils/envelope-content';
-import { getRecipientsWithMissingFields } from '../../utils/recipients';
+import { getRecipientsWithMissingFields, mapRecipientWithEmail } from '../../utils/recipients';
 import { extractRecipientAutoInsertValues } from '../document/send-document';
 import { getTeamSettings } from '../team/get-team-settings';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
@@ -171,9 +171,12 @@ export const getEnvelopeForDirectTemplateSigning = async ({
   );
 
   return ZEnvelopeForSigningResponse.parse({
-    envelope,
+    envelope: {
+      ...envelope,
+      recipients: envelope.recipients.map(mapRecipientWithEmail),
+    },
     recipient: {
-      ...recipient,
+      ...mapRecipientWithEmail(recipient),
       directToken: envelope.directLink?.token || '',
       fields: recipient.fields.map((field) => {
         const autoInsertText = autoInsertTextByFieldId.get(field.id);

@@ -69,6 +69,7 @@ export const ZDocumentSchema = LegacyDocumentSchema.pick({
     emailReplyTo: true,
     envelopeExpirationPeriod: true,
     reminderSettings: true,
+    allowedRecipientIdentifiers: true,
   }).extend({
     password: z.string().nullable().default(null),
     documentId: z.number().default(-1).optional(),

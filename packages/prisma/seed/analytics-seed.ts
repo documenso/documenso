@@ -636,7 +636,8 @@ const seedDocument = async ({
     data: {
       envelopeId: envelope.id,
       name: recipientName,
-      email: `${toEmailSlug(recipientName)}@example.com`,
+      identifierType: 'email',
+      identifierValue: `${toEmailSlug(recipientName)}@example.com`,
       token: nanoid(),
       sendStatus: isSent ? SendStatus.SENT : SendStatus.NOT_SENT,
       readStatus: isSent ? ReadStatus.OPENED : ReadStatus.NOT_OPENED,

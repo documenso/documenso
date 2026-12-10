@@ -11,7 +11,7 @@ import type { ApiRequestMetadata } from '../../universal/extract-request-metadat
 import { isDocumentCompleted } from '../../utils/document';
 import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { type EnvelopeIdOptions, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
-import { isRecipientEmailValidForSending } from '../../utils/recipients';
+import { extractRecipientEmail, isRecipientEmailEqual, isRecipientEmailValidForSending } from '../../utils/recipients';
 import { getEmailContext } from '../email/get-email-context';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
@@ -73,7 +73,7 @@ export const deleteDocument = async ({ id, userId, teamId, requestMetadata }: De
     .then((result) => Boolean(result))
     .catch(() => false);
 
-  const userRecipient = envelope.recipients.find((recipient) => recipient.email === user.email);
+  const userRecipient = envelope.recipients.find((recipient) => isRecipientEmailEqual(recipient, user.email));
 
   if (!hasDeleteAccess && !userRecipient) {
     throw new AppError(AppErrorCode.UNAUTHORIZED, {
@@ -211,7 +211,7 @@ const handleDocumentOwnerDelete = async ({ envelope, user, requestMetadata }: Ha
         isRecipientEmailValidForSending(recipient),
     )
     .map((recipient) => ({
-      email: recipient.email,
+      email: extractRecipientEmail(recipient),
       name: recipient.name,
     }));
 

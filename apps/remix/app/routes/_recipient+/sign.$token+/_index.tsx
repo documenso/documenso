@@ -28,7 +28,7 @@ import { getUserByEmail } from '@documenso/lib/server-only/user/get-user-by-emai
 import { DocumentAccessAuth } from '@documenso/lib/types/document-auth';
 import { isTspEnvelope } from '@documenso/lib/types/signature-level';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
-import { isRecipientExpired } from '@documenso/lib/utils/recipients';
+import { isRecipientExpired, mapRecipientWithEmail } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { SigningCard3D } from '@documenso/ui/components/signing-card';
 import { Trans } from '@lingui/react/macro';
@@ -71,7 +71,9 @@ const handleV1Loader = async ({ params, request }: Route.LoaderArgs) => {
       userId: user?.id,
       requireAccessAuth: false,
     }).catch(() => null),
-    getRecipientByToken({ token }).catch(() => null),
+    getRecipientByToken({ token })
+      .then(mapRecipientWithEmail)
+      .catch(() => null),
     getFieldsForToken({ token }),
     getCompletedFieldsForToken({ token }),
   ]);
@@ -110,7 +112,11 @@ const handleV1Loader = async ({ params, request }: Route.LoaderArgs) => {
 
   // Only the identity is needed client-side (dictation flag + prefill).
   const nextRecipient = nextPendingRecipient
-    ? { name: nextPendingRecipient.name, email: nextPendingRecipient.email }
+    ? {
+        name: nextPendingRecipient.name,
+        identifierType: nextPendingRecipient.identifierType,
+        identifierValue: nextPendingRecipient.identifierValue,
+      }
     : null;
 
   const { derivedRecipientAccessAuth } = extractDocumentAuthMethods({

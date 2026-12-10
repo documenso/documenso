@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
+import { mapRecipientWithEmail } from '@documenso/lib/utils/recipients';
 import { buildTeamWhereQuery } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
 
@@ -63,5 +64,5 @@ export const getEnvelopeRecipientRoute = authenticatedProcedure
       });
     }
 
-    return recipient;
+    return mapRecipientWithEmail(recipient);
   });

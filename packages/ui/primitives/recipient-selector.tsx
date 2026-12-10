@@ -14,26 +14,26 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from '
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 
-export interface RecipientSelectorProps {
+export interface RecipientSelectorProps<T extends Omit<TRecipientLite, 'email'>> {
   className?: string;
-  selectedRecipient: TRecipientLite | null;
-  onSelectedRecipientChange: (recipient: TRecipientLite) => void;
-  recipients: TRecipientLite[];
+  selectedRecipient: T | null;
+  onSelectedRecipientChange: (recipient: T) => void;
+  recipients: T[];
   align?: 'center' | 'end' | 'start';
 }
 
-export const RecipientSelector = ({
+export const RecipientSelector = <T extends Omit<TRecipientLite, 'email'>>({
   className,
   selectedRecipient,
   onSelectedRecipientChange,
   recipients,
   align = 'start',
-}: RecipientSelectorProps) => {
+}: RecipientSelectorProps<T>) => {
   const { _ } = useLingui();
   const [showRecipientsSelector, setShowRecipientsSelector] = useState(false);
 
   const recipientsByRole = useMemo(() => {
-    const recipientsWithRole: Record<RecipientRole, TRecipientLite[]> = {
+    const recipientsWithRole: Record<RecipientRole, T[]> = {
       CC: [],
       VIEWER: [],
       SIGNER: [],
@@ -58,22 +58,22 @@ export const RecipientSelector = ({
           [
             role,
             sortBy(roleRecipients, [(r) => r.signingOrder || Number.MAX_SAFE_INTEGER, 'asc'], [(r) => r.id, 'asc']),
-          ] as [RecipientRole, TRecipientLite[]],
+          ] as [RecipientRole, T[]],
       );
   }, [recipientsByRole]);
 
   const getRecipientLabel = useCallback(
-    (recipient: TRecipientLite) => {
-      if (recipient.name && recipient.email) {
-        return `${recipient.name} (${recipient.email})`;
+    (recipient: T) => {
+      if (recipient.name && recipient.identifierValue) {
+        return `${recipient.name} (${recipient.identifierValue})`;
       }
 
       if (recipient.name) {
         return recipient.name;
       }
 
-      if (recipient.email) {
-        return recipient.email;
+      if (recipient.identifierValue) {
+        return recipient.identifierValue;
       }
 
       // Since objects are basically pointers we can use `indexOf` rather than `findIndex`

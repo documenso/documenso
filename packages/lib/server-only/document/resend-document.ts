@@ -5,7 +5,10 @@ import { RECIPIENT_ROLE_TO_EMAIL_TYPE, RECIPIENT_ROLES_DESCRIPTION } from '@docu
 import { AppError } from '@documenso/lib/errors/app-error';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
-import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
+import {
+  createDocumentAuditLogData,
+  extractRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
 import { renderCustomEmailTemplate } from '@documenso/lib/utils/render-custom-email-template';
 import { prisma } from '@documenso/prisma';
 import { msg } from '@lingui/core/macro';
@@ -25,7 +28,7 @@ import { extractDerivedDocumentEmailSettings } from '../../types/document-email'
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
 import { isDocumentCompleted } from '../../utils/document';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
-import { isRecipientEmailValidForSending } from '../../utils/recipients';
+import { extractRecipientEmail, isRecipientEmailEqual, isRecipientEmailValidForSending } from '../../utils/recipients';
 import { renderEmailWithI18N } from '../../utils/render-email-with-i18n';
 import { shouldShowNewAccountWarning } from '../../utils/sender-trust';
 import { buildEnvelopeEmailHeaders } from '../email/build-envelope-email-headers';
@@ -195,7 +198,7 @@ export const resendDocument = async ({ id, userId, recipients, teamId, requestMe
   const resentAt = new Date();
 
   await Promise.all(
-    recipientsToRemind.map((recipient) =>
+    validRecipients.map((recipient) =>
       updateRecipientNextReminder({
         recipientId: recipient.id,
         envelopeId: envelope.id,
@@ -246,8 +249,9 @@ export const resendDocument = async ({ id, userId, recipients, teamId, requestMe
 
       const recipientEmailType = RECIPIENT_ROLE_TO_EMAIL_TYPE[recipient.role];
 
-      const { email, name } = recipient;
-      const selfSigner = email === user.email;
+      const { name } = recipient;
+      const email = extractRecipientEmail(recipient);
+      const selfSigner = isRecipientEmailEqual(recipient, user.email);
 
       const recipientActionVerb = i18n._(RECIPIENT_ROLES_DESCRIPTION[recipient.role].actionVerb).toLowerCase();
 
@@ -356,7 +360,7 @@ export const resendDocument = async ({ id, userId, recipients, teamId, requestMe
           metadata: requestMetadata,
           data: {
             emailType: recipientEmailType,
-            recipientEmail: recipient.email,
+            ...extractRecipientAuditLogIdentifier(recipient),
             recipientName: recipient.name,
             recipientRole: recipient.role,
             recipientId: recipient.id,

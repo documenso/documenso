@@ -9,6 +9,7 @@ import { DocumentAuth } from '../../types/document-auth';
 import type { TAuthenticationResponseJSONSchema } from '../../types/webauthn';
 import { getAuthenticatorOptions } from '../../utils/authenticator';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
+import { extractRecipientEmail } from '../../utils/recipients';
 import { validateTwoFactorTokenFromEmail } from '../2fa/email/validate-2fa-token-from-email';
 import { verifyTwoFactorAuthenticationToken } from '../2fa/verify-2fa-token';
 import { verifyPassword } from '../2fa/verify-password';
@@ -18,7 +19,7 @@ type IsRecipientAuthorizedOptions = {
   // !: Probably find a better name than 'ACCESS_2FA' if requirements change.
   type: 'ACCESS' | 'ACCESS_2FA' | 'ACTION';
   documentAuthOptions: Envelope['authOptions'];
-  recipient: Pick<Recipient, 'id' | 'authOptions' | 'email' | 'envelopeId'>;
+  recipient: Pick<Recipient, 'id' | 'authOptions' | 'identifierType' | 'identifierValue' | 'envelopeId'>;
 
   /**
    * The ID of the user who initiated the request.
@@ -107,7 +108,7 @@ export const isRecipientAuthorized = async ({
         return false;
       }
 
-      const recipientUser = await getUserByEmail(recipient.email);
+      const recipientUser = await getUserByEmail(extractRecipientEmail(recipient));
 
       if (!recipientUser) {
         return false;
@@ -134,7 +135,7 @@ export const isRecipientAuthorized = async ({
       if (type === 'ACCESS_2FA' && method === 'email') {
         return await validateTwoFactorTokenFromEmail({
           envelopeId: recipient.envelopeId,
-          email: recipient.email,
+          email: extractRecipientEmail(recipient),
           code: token,
           window: 10, // 5 minutes worth of tokens
         });

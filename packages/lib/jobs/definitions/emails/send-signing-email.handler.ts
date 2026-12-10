@@ -1,6 +1,10 @@
 import { AdminRuleEngine } from '@documenso/ee/server-only/admin-rules/admin-rule-engine';
 import DocumentInviteEmailTemplate from '@documenso/email/templates/document-invite';
-import { isRecipientEmailValidForSending } from '@documenso/lib/utils/recipients';
+import {
+  extractRecipientEmail,
+  isRecipientEmailEqual,
+  isRecipientEmailValidForSending,
+} from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { msg } from '@lingui/core/macro';
 import {
@@ -22,7 +26,7 @@ import { assertOrganisationRatesAndLimits } from '../../../server-only/rate-limi
 import { updateRecipientNextReminder } from '../../../server-only/recipient/update-recipient-next-reminder';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { extractDerivedDocumentEmailSettings } from '../../../types/document-email';
-import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
+import { createDocumentAuditLogData, extractRecipientAuditLogIdentifier } from '../../../utils/document-audit-logs';
 import { unsafeBuildEnvelopeIdQuery } from '../../../utils/envelope';
 import { renderCustomEmailTemplate } from '../../../utils/render-custom-email-template';
 import { renderEmailWithI18N } from '../../../utils/render-email-with-i18n';
@@ -121,17 +125,20 @@ export const run = async ({ payload, io }: { payload: TSendSigningEmailJobDefini
     return;
   }
 
+  const recipientEmail = extractRecipientEmail(recipient);
+
   // Every email that goes out is checked against what's sent now, even when the send that queued it
   // checked it already, since the recipient or the document can change in between.
   if (isRecipientEmailValidForSending(recipient)) {
     // Keyed by the address, so a retry reuses the result unless the address changed in between.
-    const adminRuleResult = await io.runTask(`check-admin-rules-${recipient.email}`, async () => {
+    const adminRuleResult = await io.runTask(`check-admin-rules-${recipientEmail}`, async () => {
       const recipients = await prisma.recipient.findMany({
         where: {
           envelopeId: envelope.id,
         },
         select: {
-          email: true,
+          identifierType: true,
+          identifierValue: true,
         },
       });
 
@@ -178,8 +185,8 @@ export const run = async ({ payload, io }: { payload: TSendSigningEmailJobDefini
 
   const recipientEmailType = RECIPIENT_ROLE_TO_EMAIL_TYPE[recipient.role];
 
-  const { email, name } = recipient;
-  const selfSigner = email === user.email;
+  const { name } = recipient;
+  const selfSigner = isRecipientEmailEqual(recipient, user.email);
 
   const i18n = await getI18nInstance(emailLanguage);
 
@@ -219,7 +226,7 @@ export const run = async ({ payload, io }: { payload: TSendSigningEmailJobDefini
 
   const customEmailTemplate = {
     'signer.name': name,
-    'signer.email': email,
+    'signer.email': recipientEmail,
     'document.name': envelope.title,
   };
 
@@ -285,7 +292,7 @@ export const run = async ({ payload, io }: { payload: TSendSigningEmailJobDefini
       await emailTransport.sendMail({
         to: {
           name: recipient.name,
-          address: recipient.email,
+          address: recipientEmail,
         },
         from: senderEmail,
         replyTo: replyToEmail,
@@ -315,6 +322,25 @@ export const run = async ({ payload, io }: { payload: TSendSigningEmailJobDefini
     });
   });
 
+  if (!isRecipientEmailValidForSending(recipient)) {
+    await prisma.documentAuditLog.create({
+      data: createDocumentAuditLogData({
+        type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_LINK_ISSUED,
+        envelopeId: envelope.id,
+        user,
+        requestMetadata,
+        data: {
+          recipientId: recipient.id,
+          recipientName: recipient.name,
+          ...extractRecipientAuditLogIdentifier(recipient),
+          recipientRole: recipient.role,
+        },
+      }),
+    });
+
+    return;
+  }
+
   // Compute the first reminder time based on the envelope's effective settings.
   await updateRecipientNextReminder({
     recipientId: recipient.id,
@@ -333,7 +359,7 @@ export const run = async ({ payload, io }: { payload: TSendSigningEmailJobDefini
         emailType: recipientEmailType,
         recipientId: recipient.id,
         recipientName: recipient.name,
-        recipientEmail: recipient.email,
+        ...extractRecipientAuditLogIdentifier(recipient),
         recipientRole: recipient.role,
         isResending: false,
       },

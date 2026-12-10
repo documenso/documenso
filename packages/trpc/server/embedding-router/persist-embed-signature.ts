@@ -31,7 +31,7 @@ export const persistEmbedSignatureRoute = procedure
       },
       select: {
         id: true,
-        email: true,
+        identifierValue: true,
         expiresAt: true,
         envelope: {
           select: {
@@ -69,7 +69,7 @@ export const persistEmbedSignatureRoute = procedure
     await upsertEmbedSignature({
       organisationId,
       recipientId: recipient.id,
-      email: recipient.email,
+      identifierValue: recipient.identifierValue,
       clientUserId,
       signature,
     });

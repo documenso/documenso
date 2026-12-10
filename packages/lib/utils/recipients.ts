@@ -1,12 +1,17 @@
 import { isSignatureFieldType } from '@documenso/prisma/guards/is-signature-field';
 import type { Envelope, Field, Recipient } from '@prisma/client';
 import { EnvelopeType, RecipientRole, SigningStatus } from '@prisma/client';
+import { isDeepEqual } from 'remeda';
 
 import { NEXT_PUBLIC_WEBAPP_URL } from '../constants/app';
+import { DIRECT_TEMPLATE_RECIPIENT_EMAIL } from '../constants/direct-templates';
+import { isTemplateRecipientEmailPlaceholder } from '../constants/template-placeholders';
 import { AppError, AppErrorCode } from '../errors/app-error';
 import type { TEditorEnvelope } from '../types/envelope-editor';
-import type { TRecipientLite } from '../types/recipient';
+import { type TRecipientLite, ZRecipientIdentifierRequestSchema } from '../types/recipient';
+import type { TRecipientIdentifier, TRecipientIdentifierType } from '../types/recipient-identifier';
 import { extractLegacyIds } from '../universal/id';
+import { extractDocumentAuthMethods } from './document-auth';
 import { zEmail } from './zod';
 
 // signingOrder isn't required when submitting the recipient form (Zod: z.number().optional())
@@ -176,7 +181,7 @@ export const formatSigningLink = (token: string) => `${NEXT_PUBLIC_WEBAPP_URL()}
  * Whether a recipient can be modified by the document owner.
  */
 export const canRecipientBeModified = (
-  recipient: TRecipientLite,
+  recipient: Pick<TRecipientLite, 'id' | 'role' | 'signingStatus'>,
   fields: Pick<Field, 'recipientId' | 'inserted'>[],
 ) => {
   if (!recipient) {
@@ -239,7 +244,7 @@ export const canEditorRecipientBeModified = (
  * - They can be modified (canRecipientBeModified)
  */
 export const canRecipientFieldsBeModified = (
-  recipient: TRecipientLite,
+  recipient: Pick<TRecipientLite, 'id' | 'role' | 'signingStatus'>,
   fields: Pick<Field, 'recipientId' | 'inserted'>[],
 ) => {
   if (!canRecipientBeModified(recipient, fields)) {
@@ -250,18 +255,38 @@ export const canRecipientFieldsBeModified = (
 };
 
 export const mapRecipientToLegacyRecipient = (
-  recipient: TRecipientLite,
+  recipient: Recipient,
   envelope: Pick<Envelope, 'type' | 'secondaryId'>,
 ) => {
   const legacyId = extractLegacyIds(envelope);
 
   return {
-    ...recipient,
+    ...mapRecipientWithEmail(recipient),
     ...legacyId,
   };
 };
 
-export const findRecipientByEmail = <T extends { email: string }>({
+/**
+ * The recipient's email, or an empty string when they're identified by something else.
+ */
+export const extractRecipientEmail = (recipient: TRecipientIdentifier) =>
+  recipient.identifierType === 'email' ? recipient.identifierValue : '';
+
+/**
+ * Adds the `email` that responses still return for integrations that predate the identifier fields.
+ */
+export const mapRecipientWithEmail = <T extends TRecipientIdentifier>(recipient: T) => ({
+  ...recipient,
+  email: extractRecipientEmail(recipient),
+});
+
+export const mapLegacyRecipientEmail = <T extends { email: string }>({ email, ...recipient }: T) => ({
+  ...recipient,
+  identifierType: 'email' as const,
+  identifierValue: email,
+});
+
+export const findRecipientByEmail = <T extends TRecipientIdentifier>({
   recipients,
   userEmail,
   teamEmail,
@@ -269,10 +294,221 @@ export const findRecipientByEmail = <T extends { email: string }>({
   recipients: T[];
   userEmail: string;
   teamEmail?: string | null;
-}) => recipients.find((r) => r.email === userEmail || (teamEmail && r.email === teamEmail));
+}) => recipients.find((r) => isRecipientEmailEqual(r, userEmail) || isRecipientEmailEqual(r, teamEmail));
 
-export const isRecipientEmailValidForSending = (recipient: Pick<TRecipientLite, 'email'>) => {
-  return zEmail().safeParse(recipient.email).success;
+/**
+ * Exact match: callers lowercase both sides themselves when they need to. A blank email never
+ * matches, so a blank email recipient isn't matched by a missing email.
+ */
+export const isRecipientEmailEqual = (recipient: TRecipientIdentifier, email: string | null | undefined) => {
+  if (!email) {
+    return false;
+  }
+
+  return recipient.identifierType === 'email' && recipient.identifierValue === email;
+};
+
+export const isRecipientEmailValidForSending = (recipient: TRecipientIdentifier) => {
+  return recipient.identifierType === 'email' && zEmail().safeParse(recipient.identifierValue).success;
+};
+
+/**
+ * Lowercases emails, and strips the spaces, dashes and brackets people type in phone numbers.
+ */
+export const normalizeRecipientIdentifier = ({
+  identifierType,
+  identifierValue,
+}: TRecipientIdentifier): TRecipientIdentifier => {
+  if (identifierType === 'phone') {
+    return {
+      identifierType: 'phone',
+      identifierValue: identifierValue.replace(/[\s()-]/g, ''),
+    };
+  }
+
+  return {
+    identifierType: 'email',
+    identifierValue: identifierValue.trim().toLowerCase(),
+  };
+};
+
+/**
+ * Blank and stand-in emails are replaced before anyone is identified by them, so they don't
+ * count as using the email type until the document is sent.
+ */
+export const isRecipientIdentifierPlaceholder = ({ identifierType, identifierValue }: TRecipientIdentifier) =>
+  identifierType === 'email' &&
+  (identifierValue === '' ||
+    identifierValue === DIRECT_TEMPLATE_RECIPIENT_EMAIL ||
+    isTemplateRecipientEmailPlaceholder(identifierValue));
+
+/**
+ * Whether recipient auth applies anywhere on the document, globally or on any recipient.
+ */
+export const hasDocumentRecipientAuth = ({
+  documentAuthOptions,
+  recipients,
+}: {
+  documentAuthOptions: Envelope['authOptions'];
+  recipients: Pick<Recipient, 'authOptions'>[];
+}) => {
+  const { documentAuthOption } = extractDocumentAuthMethods({
+    documentAuth: documentAuthOptions,
+  });
+
+  return (
+    documentAuthOption.globalAccessAuth.length > 0 ||
+    documentAuthOption.globalActionAuth.length > 0 ||
+    recipients.some((recipient) => {
+      const { recipientAccessAuthRequired, recipientActionAuthRequired } = extractDocumentAuthMethods({
+        documentAuth: documentAuthOptions,
+        recipientAuth: recipient.authOptions,
+      });
+
+      return recipientAccessAuthRequired || recipientActionAuthRequired;
+    })
+  );
+};
+
+/**
+ * Public API requests can still send the legacy `email` instead of the identifier fields.
+ * When both are sent, the identifier fields win and `email` is ignored.
+ * Returns the recipient with its identifier resolved and `email` removed.
+ *
+ * The identifier fields are validated here rather than in the request schemas, because a zod 3
+ * refinement would stop those schemas from being extended.
+ */
+export const resolveRecipientIdentifier = <
+  T extends { email?: string; identifierType?: string; identifierValue?: string },
+>({
+  email,
+  identifierType,
+  identifierValue,
+  ...recipient
+}: T) => {
+  if (identifierType !== undefined || identifierValue !== undefined) {
+    const result = ZRecipientIdentifierRequestSchema.safeParse({
+      identifierType,
+      identifierValue,
+    });
+
+    if (!result.success) {
+      const [issue] = result.error.issues;
+
+      throw new AppError(AppErrorCode.INVALID_BODY, {
+        message: `${issue.path.join('.')}: ${issue.message}`,
+      });
+    }
+
+    return { ...recipient, ...result.data };
+  }
+
+  if (email === undefined) {
+    throw new AppError(AppErrorCode.INVALID_BODY, {
+      message: 'A recipient identifier is required.',
+    });
+  }
+
+  return mapLegacyRecipientEmail({ ...recipient, email });
+};
+
+type AssertRecipientIdentifiersAllowedOptions = {
+  internalVersion: number;
+  allowedIdentifierTypes: TRecipientIdentifierType[];
+  documentAuthOptions: Envelope['authOptions'];
+  recipients: Pick<Recipient, 'identifierType' | 'identifierValue' | 'role' | 'authOptions'>[];
+};
+
+/**
+ * Validates the final recipients of a document. Phone recipients can't receive emails, so
+ * anything that relies on one is rejected.
+ */
+export const assertRecipientIdentifiersAllowed = ({
+  internalVersion,
+  allowedIdentifierTypes,
+  documentAuthOptions,
+  recipients,
+}: AssertRecipientIdentifiersAllowedOptions) => {
+  // Sending rejects placeholders when the document doesn't allow email recipients.
+  const disallowedRecipient = recipients.find(
+    (recipient) =>
+      !isRecipientIdentifierPlaceholder(recipient) && !allowedIdentifierTypes.includes(recipient.identifierType),
+  );
+
+  if (disallowedRecipient) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: `Recipients identified by ${disallowedRecipient.identifierType} are not allowed on this document.`,
+    });
+  }
+
+  const phoneRecipients = recipients.filter((recipient) => recipient.identifierType === 'phone');
+
+  if (phoneRecipients.length === 0) {
+    return;
+  }
+
+  if (internalVersion !== 2) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'Phone recipients are only supported on V2 envelopes.',
+    });
+  }
+
+  if (phoneRecipients.some((recipient) => isCcRecipient(recipient))) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'Phone recipients can not be CC recipients, since CC recipients only receive emails.',
+    });
+  }
+
+  if (hasDocumentRecipientAuth({ documentAuthOptions, recipients })) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'Recipient authentication requires an email, so it can not be used on a document with phone recipients.',
+    });
+  }
+};
+
+/**
+ * The legacy editor and signing flows only support email, so a V1 envelope only allows email,
+ * whatever the team allows or the V1 envelope it's copied from was saved with.
+ */
+export const getAllowedRecipientIdentifiers = (
+  internalVersion: number,
+  allowedRecipientIdentifiers: TRecipientIdentifierType[],
+): TRecipientIdentifierType[] => (internalVersion === 1 ? ['email'] : allowedRecipientIdentifiers);
+
+/**
+ * V1 envelopes are only ever written with email recipients, since the legacy editor and signing
+ * flows can't handle anything else.
+ */
+export const assertV1EnvelopeRecipientsUseEmail = ({
+  internalVersion,
+  recipients,
+}: {
+  internalVersion: number;
+  recipients: Pick<Recipient, 'identifierType'>[];
+}) => {
+  if (internalVersion === 1 && recipients.some((recipient) => recipient.identifierType !== 'email')) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'V1 envelopes only support email recipients.',
+    });
+  }
+};
+
+export const assertV1EnvelopeAllowsOnlyEmail = ({
+  internalVersion,
+  allowedRecipientIdentifiers,
+}: {
+  internalVersion: number;
+  allowedRecipientIdentifiers: TRecipientIdentifierType[] | undefined;
+}) => {
+  if (
+    internalVersion === 1 &&
+    allowedRecipientIdentifiers !== undefined &&
+    !isDeepEqual(allowedRecipientIdentifiers, ['email'])
+  ) {
+    throw new AppError(AppErrorCode.INVALID_BODY, {
+      message: 'V1 envelopes only support email recipients.',
+    });
+  }
 };
 
 /**

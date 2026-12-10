@@ -92,7 +92,7 @@ const seedGroupedDocument = async () => {
   });
 
   const findByEmail = (email: string) => {
-    const recipient = recipients.find((item) => item.email === email);
+    const recipient = recipients.find((item) => item.identifierValue === email);
 
     if (!recipient) {
       throw new Error(`Seeded recipient ${email} not found`);

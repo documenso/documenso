@@ -26,7 +26,7 @@ export default function EnvelopeSignerForm() {
     setSelectedAssistantRecipientId,
   } = useRequiredEnvelopeSigningContext();
 
-  const { isNameLocked, isEmailLocked, onSignatureChanged } = useEmbedSigningContext() || {};
+  const { isNameLocked, onSignatureChanged } = useEmbedSigningContext() || {};
 
   const hasSignatureField = useMemo(() => {
     return recipientFields.some((field) => isSignatureFieldType(field.type));
@@ -70,7 +70,7 @@ export default function EnvelopeSignerForm() {
                           </span>
                         )}
                       </Label>
-                      <p className="text-muted-foreground text-xs">{r.email}</p>
+                      <p className="text-muted-foreground text-xs">{r.identifierValue}</p>
                     </div>
                   </div>
                   <div className="text-muted-foreground text-xs leading-[inherit]">

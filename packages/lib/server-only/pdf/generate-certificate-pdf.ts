@@ -64,9 +64,11 @@ export const generateCertificatePdf = async (options: GenerateCertificatePdfOpti
         (field) => field.recipientId === recipient.id && field.type === FieldType.SIGNATURE,
       );
 
-      const emailSent: TDocumentAuditLogBaseSchema | undefined = auditLogs['EMAIL_SENT'].find(
-        (log) => log.type === 'EMAIL_SENT' && log.data.recipientId === recipientId,
-      );
+      const emailSent: TDocumentAuditLogBaseSchema | undefined =
+        auditLogs['EMAIL_SENT'].find((log) => log.type === 'EMAIL_SENT' && log.data.recipientId === recipientId) ??
+        auditLogs.DOCUMENT_RECIPIENT_LINK_ISSUED.find(
+          (log) => log.type === 'DOCUMENT_RECIPIENT_LINK_ISSUED' && log.data.recipientId === recipientId,
+        );
 
       const documentSent: TDocumentAuditLogBaseSchema | undefined = auditLogs['DOCUMENT_SENT'].find(
         (log) => log.type === 'DOCUMENT_SENT',
@@ -128,7 +130,8 @@ export const generateCertificatePdf = async (options: GenerateCertificatePdfOpti
       return {
         id: recipient.id,
         name: recipient.name,
-        email: recipient.email,
+        identifierType: recipient.identifierType,
+        identifierValue: recipient.identifierValue,
         role: recipient.role,
         signingStatus: recipient.signingStatus,
         signatureField,

@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { isRecipientEmailEqual } from '@documenso/lib/utils/recipients';
 import { FontLibrary } from '@documenso/skia-canvas';
 import type { Recipient } from '@prisma/client';
 import { FieldType } from '@prisma/client';
@@ -151,9 +152,9 @@ const extractRecipientPlaceholder = (placeholder: string): RecipientPlaceholderI
 export const findRecipientByPlaceholder = (
   recipientPlaceholder: string,
   placeholder: string,
-  recipients: Pick<Recipient, 'id' | 'email'>[] | undefined,
-  createdRecipients: Pick<Recipient, 'id' | 'email'>[],
-): Pick<Recipient, 'id' | 'email'> => {
+  recipients: Pick<Recipient, 'id'>[] | undefined,
+  createdRecipients: Pick<Recipient, 'id' | 'identifierType' | 'identifierValue'>[],
+): Pick<Recipient, 'id'> => {
   if (recipients && recipients.length > 0) {
     /*
       Map placeholder by index: r1 -> recipients[0], r2 -> recipients[1], etc.
@@ -175,7 +176,7 @@ export const findRecipientByPlaceholder = (
     Use email-based matching for placeholder recipients.
   */
   const { email } = extractRecipientPlaceholder(recipientPlaceholder);
-  const recipient = createdRecipients.find((r) => r.email === email);
+  const recipient = createdRecipients.find((r) => isRecipientEmailEqual(r, email));
 
   if (!recipient) {
     throw new AppError(AppErrorCode.INVALID_BODY, {

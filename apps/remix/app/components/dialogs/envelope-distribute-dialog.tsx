@@ -6,7 +6,7 @@ import { AppError } from '@documenso/lib/errors/app-error';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { getContentsMissingImages, resolveEnvelopeContentLimits } from '@documenso/lib/utils/envelope-content';
 import { hasOverlappingFields } from '@documenso/lib/utils/fields-overlap';
-import { getRecipientsWithMissingFields } from '@documenso/lib/utils/recipients';
+import { getRecipientsWithMissingFields, hasDocumentRecipientAuth } from '@documenso/lib/utils/recipients';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { trpc, trpc as trpcReact } from '@documenso/trpc/react';
 import { DocumentSendEmailMessageHelper } from '@documenso/ui/components/document/document-send-email-message-helper';
@@ -138,9 +138,38 @@ export const EnvelopeDistributeDialog = ({
         recipientAuth: recipient.authOptions,
       });
 
-      return (auth.recipientAccessAuthRequired || auth.recipientActionAuthRequired) && !recipient.email;
+      return (
+        (auth.recipientAccessAuthRequired || auth.recipientActionAuthRequired) &&
+        recipient.identifierType === 'email' &&
+        !recipient.identifierValue
+      );
     });
   }, [recipientsWithIndex, envelope.authOptions]);
+
+  const phoneRecipients = useMemo(
+    () => recipientsWithIndex.filter((recipient) => recipient.identifierType === 'phone'),
+    [recipientsWithIndex],
+  );
+
+  /**
+   * Recipient auth needs an email, so any auth on the document blocks every phone recipient.
+   */
+  const phoneRecipientsBlockedByAuth = useMemo(() => {
+    const hasRecipientAuth = hasDocumentRecipientAuth({
+      documentAuthOptions: envelope.authOptions,
+      recipients: envelope.recipients,
+    });
+
+    return hasRecipientAuth ? phoneRecipients : [];
+  }, [phoneRecipients, envelope.recipients, envelope.authOptions]);
+
+  const recipientsWithDisallowedIdentifier = useMemo(
+    () =>
+      recipientsWithIndex.filter(
+        (recipient) => !envelope.documentMeta.allowedRecipientIdentifiers.includes(recipient.identifierType),
+      ),
+    [recipientsWithIndex, envelope.documentMeta.allowedRecipientIdentifiers],
+  );
 
   /**
    * Whether any fields significantly overlap each other. This is surfaced as a
@@ -189,6 +218,14 @@ export const EnvelopeDistributeDialog = ({
       return 'MISSING_REQUIRED_EMAIL';
     }
 
+    if (recipientsWithDisallowedIdentifier.length > 0) {
+      return 'RECIPIENT_IDENTIFIER_NOT_ALLOWED';
+    }
+
+    if (phoneRecipientsBlockedByAuth.length > 0) {
+      return 'PHONE_RECIPIENTS_WITH_AUTH';
+    }
+
     if (contentsMissingImages.length > 0) {
       return 'MISSING_CONTENT_IMAGES';
     }
@@ -205,6 +242,8 @@ export const EnvelopeDistributeDialog = ({
   }, [
     envelope.recipients,
     recipientsMissingRequiredEmail,
+    recipientsWithDisallowedIdentifier,
+    phoneRecipientsBlockedByAuth,
     recipientsMissingSignatureFields,
     contentsMissingImages,
     contentLimits,
@@ -218,7 +257,8 @@ export const EnvelopeDistributeDialog = ({
 
       let redirectPath = `${documentRootPath}/${envelope.id}`;
 
-      if (meta.distributionMethod === DocumentDistributionMethod.NONE) {
+      // Phone recipients aren't notified, so their links have to be copied either way.
+      if (meta.distributionMethod === DocumentDistributionMethod.NONE || phoneRecipients.length > 0) {
         redirectPath += '?action=copy-links';
       }
 
@@ -314,6 +354,24 @@ export const EnvelopeDistributeDialog = ({
                         <Trans>
                           Some fields are placed on top of each other. This may complicate the signing process or cause
                           fields to not work as expected.
+                        </Trans>
+                      </AlertDescription>
+                    </div>
+                  </Alert>
+                )}
+
+                {distributionMethod === DocumentDistributionMethod.EMAIL && phoneRecipients.length > 0 && (
+                  <Alert variant="warning" className="mb-4 flex flex-row items-start gap-3">
+                    <AlertTriangleIcon className="mt-0.5 h-5 w-5 flex-shrink-0" />
+
+                    <div className="flex flex-col gap-1">
+                      <AlertTitle>
+                        <Trans>Phone recipients won't be notified</Trans>
+                      </AlertTitle>
+                      <AlertDescription>
+                        <Trans>
+                          Nothing is sent to recipients identified by a phone number. Copy their signing links from the
+                          document page and share them yourself.
                         </Trans>
                       </AlertDescription>
                     </div>
@@ -533,7 +591,7 @@ export const EnvelopeDistributeDialog = ({
                     <ul className="mt-1 ml-2 list-inside list-disc">
                       {recipientsMissingSignatureFields.map((recipient) => (
                         <li key={recipient.id}>
-                          {recipient.email || recipient.name || t`Recipient ${recipient.index + 1}`}
+                          {recipient.identifierValue || recipient.name || t`Recipient ${recipient.index + 1}`}
                         </li>
                       ))}
                     </ul>
@@ -546,7 +604,39 @@ export const EnvelopeDistributeDialog = ({
                     <ul className="mt-1 ml-2 list-inside list-disc">
                       {recipientsMissingRequiredEmail.map((recipient) => (
                         <li key={recipient.id}>
-                          {recipient.email || recipient.name || t`Recipient ${recipient.index + 1}`}
+                          {recipient.identifierValue || recipient.name || t`Recipient ${recipient.index + 1}`}
+                        </li>
+                      ))}
+                    </ul>
+                  </AlertDescription>
+                ))
+                .with('RECIPIENT_IDENTIFIER_NOT_ALLOWED', () => (
+                  <AlertDescription>
+                    <Trans>
+                      The document settings don't allow the identifier used by the following recipients. Change the
+                      recipients, or the allowed recipient identifiers in the document settings:
+                    </Trans>
+
+                    <ul className="mt-1 ml-2 list-inside list-disc">
+                      {recipientsWithDisallowedIdentifier.map((recipient) => (
+                        <li key={recipient.id}>
+                          {recipient.identifierValue || recipient.name || t`Recipient ${recipient.index + 1}`}
+                        </li>
+                      ))}
+                    </ul>
+                  </AlertDescription>
+                ))
+                .with('PHONE_RECIPIENTS_WITH_AUTH', () => (
+                  <AlertDescription>
+                    <Trans>
+                      Recipient authentication needs an email, so it can't be used on a document with phone recipients.
+                      Remove the authentication, or change the following recipients to email:
+                    </Trans>
+
+                    <ul className="mt-1 ml-2 list-inside list-disc">
+                      {phoneRecipientsBlockedByAuth.map((recipient) => (
+                        <li key={recipient.id}>
+                          {recipient.identifierValue || recipient.name || t`Recipient ${recipient.index + 1}`}
                         </li>
                       ))}
                     </ul>

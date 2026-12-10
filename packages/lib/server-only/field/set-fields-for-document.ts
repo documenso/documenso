@@ -5,7 +5,11 @@ import {
   ZFieldMetaSchema,
 } from '@documenso/lib/types/field-meta';
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
-import { createDocumentAuditLogData, diffFieldChanges } from '@documenso/lib/utils/document-audit-logs';
+import {
+  createDocumentAuditLogData,
+  diffFieldChanges,
+  extractFieldRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType, type Field, type FieldType } from '@prisma/client';
 import { isDeepEqual } from 'remeda';
@@ -14,7 +18,7 @@ import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { assertFieldGroupAllowedForType, assertFieldGroupsValid } from '../../utils/field-groups';
 import { assertFieldIdsUnique, mapFieldToLegacyField } from '../../utils/fields';
-import { canRecipientFieldsBeModified } from '../../utils/recipients';
+import { canRecipientFieldsBeModified, extractRecipientEmail } from '../../utils/recipients';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { lockEnvelope } from '../envelope/lock-envelope';
 import { assertFieldMetaProvided, assertFieldMetaValid } from './validate-field-meta';
@@ -215,8 +219,6 @@ export const setFieldsForDocument = async ({
 
     const persistedFields = await Promise.all(
       linkedFields.map(async (field) => {
-        const fieldSignerEmail = field._recipient.email.toLowerCase();
-
         const parsedFieldMeta = field._parsedFieldMeta;
 
         const upsertedField = await tx.field.upsert({
@@ -273,7 +275,9 @@ export const setFieldsForDocument = async ({
 
         const baseAuditLog = {
           fieldId: upsertedField.secondaryId,
-          fieldRecipientEmail: fieldSignerEmail,
+          fieldRecipientEmail: extractRecipientEmail(field._recipient).toLowerCase(),
+          fieldRecipientIdentifierType: field._recipient.identifierType,
+          fieldRecipientIdentifierValue: field._recipient.identifierValue,
           fieldRecipientId: upsertedField.recipientId,
           fieldType: upsertedField.type,
         };
@@ -333,7 +337,7 @@ export const setFieldsForDocument = async ({
             metadata: requestMetadata,
             data: {
               fieldId: field.secondaryId,
-              fieldRecipientEmail: field.recipient?.email ?? '',
+              ...extractFieldRecipientAuditLogIdentifier(field.recipient),
               fieldRecipientId: field.recipientId ?? -1,
               fieldType: field.type,
             },

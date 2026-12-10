@@ -105,7 +105,8 @@ const seedScenario = async () => {
   await prisma.recipient.create({
     data: {
       envelopeId: document.id,
-      email: recipient.email,
+      identifierType: 'email',
+      identifierValue: recipient.email,
       name: 'Analytics Recipient',
       token: nanoid(),
     },

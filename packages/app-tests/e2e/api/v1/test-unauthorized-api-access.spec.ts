@@ -381,7 +381,7 @@ test.describe('Document Access API V1', () => {
       const recipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: documentA.id,
-          email: userRecipient.email,
+          identifierValue: userRecipient.email,
         },
       });
 
@@ -422,7 +422,7 @@ test.describe('Document Access API V1', () => {
       const recipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: documentA.id,
-          email: userRecipient.email,
+          identifierValue: userRecipient.email,
         },
       });
 
@@ -467,7 +467,7 @@ test.describe('Document Access API V1', () => {
       const recipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: documentA.id,
-          email: userRecipient.email,
+          identifierValue: userRecipient.email,
         },
       });
 
@@ -499,7 +499,7 @@ test.describe('Document Access API V1', () => {
       const recipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: documentA.id,
-          email: userRecipient.email,
+          identifierValue: userRecipient.email,
         },
       });
 
@@ -535,7 +535,7 @@ test.describe('Document Access API V1', () => {
       const documentRecipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: documentA.id,
-          email: recipientUser.email,
+          identifierValue: recipientUser.email,
         },
       });
 
@@ -575,7 +575,7 @@ test.describe('Document Access API V1', () => {
       const documentRecipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: documentA.id,
-          email: recipientUser.email,
+          identifierValue: recipientUser.email,
         },
       });
 
@@ -716,7 +716,7 @@ test.describe('Document Access API V1', () => {
       const recipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: documentA.id,
-          email: userRecipient.email,
+          identifierValue: userRecipient.email,
         },
       });
 
@@ -780,7 +780,7 @@ test.describe('Document Access API V1', () => {
       const recipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: documentA.id,
-          email: userRecipient.email,
+          identifierValue: userRecipient.email,
         },
       });
 
@@ -848,7 +848,7 @@ test.describe('Document Access API V1', () => {
       const recipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: documentA.id,
-          email: userRecipient.email,
+          identifierValue: userRecipient.email,
         },
       });
 
@@ -901,7 +901,7 @@ test.describe('Document Access API V1', () => {
       const recipient = await prisma.recipient.findFirst({
         where: {
           envelopeId: documentA.id,
-          email: userRecipient.email,
+          identifierValue: userRecipient.email,
         },
       });
 

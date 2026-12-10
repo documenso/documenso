@@ -31,6 +31,7 @@ export default function TeamsSettingsPage() {
         documentTimezone,
         documentDateFormat,
         signatureTypes,
+        allowedRecipientIdentifiers,
         defaultRecipients,
         delegateDocumentOwnership,
         aiFeaturesEnabled,
@@ -44,6 +45,7 @@ export default function TeamsSettingsPage() {
           documentTimezone,
           documentDateFormat,
           defaultRecipients,
+          allowedRecipientIdentifiers,
           aiFeaturesEnabled,
           ...(signatureTypes.length === 0
             ? {

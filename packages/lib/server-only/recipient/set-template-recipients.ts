@@ -8,10 +8,16 @@ import { EnvelopeType, RecipientRole } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { type TRecipientActionAuthTypes, ZRecipientAuthOptionsSchema } from '../../types/document-auth';
+import type { TRecipientIdentifier } from '../../types/recipient-identifier';
 import { nanoid } from '../../universal/id';
 import { createRecipientAuthOptions } from '../../utils/document-auth';
 import { type EnvelopeIdOptions, mapSecondaryIdToTemplateId } from '../../utils/envelope';
 import { assertRecipientIdsUnique } from '../../utils/fields';
+import {
+  assertRecipientIdentifiersAllowed,
+  mapRecipientWithEmail,
+  normalizeRecipientIdentifier,
+} from '../../utils/recipients';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { lockEnvelope } from '../envelope/lock-envelope';
 import { assertCompatibleRecipientGrouping } from '../signature-level/assert-compatible-recipient-grouping';
@@ -38,6 +44,11 @@ export const setTemplateRecipients = async ({ userId, teamId, id, recipients }: 
   const envelope = await prisma.envelope.findFirst({
     where: envelopeWhereInput,
     include: {
+      documentMeta: {
+        select: {
+          allowedRecipientIdentifiers: true,
+        },
+      },
       team: {
         select: {
           organisation: {
@@ -89,18 +100,19 @@ export const setTemplateRecipients = async ({ userId, teamId, id, recipients }: 
 
     const { recipients: normalizedRecipients, requestedOrderRecipients } = resolveReplacedRecipientSigningOrders({
       recipients: recipients.map((recipient) => {
-        // Force replace any changes to the name or email of the direct recipient.
+        // Force replace any changes to the name or identifier of the direct recipient.
         if (lockedEnvelope.directLink && recipient.id === lockedEnvelope.directLink.directTemplateRecipientId) {
           return {
             ...recipient,
-            email: DIRECT_TEMPLATE_RECIPIENT_EMAIL,
+            identifierType: 'email' as const,
+            identifierValue: DIRECT_TEMPLATE_RECIPIENT_EMAIL,
             name: DIRECT_TEMPLATE_RECIPIENT_NAME,
           };
         }
 
         return {
           ...recipient,
-          email: recipient.email.toLowerCase(),
+          ...normalizeRecipientIdentifier(recipient),
         };
       }),
       existingRecipients,
@@ -141,23 +153,31 @@ export const setTemplateRecipients = async ({ userId, teamId, id, recipients }: 
     const linkedRecipients = normalizedRecipients.map((recipient) => {
       const existing = existingRecipients.find((existingRecipient) => existingRecipient.id === recipient.id);
 
+      let authOptions = ZRecipientAuthOptionsSchema.parse(existing?.authOptions);
+
+      if (recipient.actionAuth !== undefined) {
+        authOptions = createRecipientAuthOptions({
+          accessAuth: authOptions.accessAuth,
+          actionAuth: recipient.actionAuth,
+        });
+      }
+
       return {
         ...recipient,
+        authOptions,
         _persisted: existing,
       };
     });
 
+    assertRecipientIdentifiersAllowed({
+      internalVersion: envelope.internalVersion,
+      allowedIdentifierTypes: envelope.documentMeta.allowedRecipientIdentifiers,
+      documentAuthOptions: envelope.authOptions,
+      recipients: linkedRecipients,
+    });
+
     const persistedRecipients = await Promise.all(
       linkedRecipients.map(async (recipient) => {
-        let authOptions = ZRecipientAuthOptionsSchema.parse(recipient._persisted?.authOptions);
-
-        if (recipient.actionAuth !== undefined) {
-          authOptions = createRecipientAuthOptions({
-            accessAuth: authOptions.accessAuth,
-            actionAuth: recipient.actionAuth,
-          });
-        }
-
         const upsertedRecipient = await tx.recipient.upsert({
           where: {
             id: recipient._persisted?.id ?? -1,
@@ -165,20 +185,22 @@ export const setTemplateRecipients = async ({ userId, teamId, id, recipients }: 
           },
           update: {
             name: recipient.name,
-            email: recipient.email,
+            identifierType: recipient.identifierType,
+            identifierValue: recipient.identifierValue,
             role: recipient.role,
             signingOrder: recipient.signingOrder,
             envelopeId: envelope.id,
-            authOptions,
+            authOptions: recipient.authOptions,
           },
           create: {
             name: recipient.name,
-            email: recipient.email,
+            identifierType: recipient.identifierType,
+            identifierValue: recipient.identifierValue,
             role: recipient.role,
             signingOrder: recipient.signingOrder,
             token: nanoid(),
             envelopeId: envelope.id,
-            authOptions,
+            authOptions: recipient.authOptions,
           },
         });
 
@@ -231,17 +253,16 @@ export const setTemplateRecipients = async ({ userId, teamId, id, recipients }: 
 
   return {
     recipients: [...filteredRecipients, ...persistedRecipients].map((recipient) => ({
-      ...recipient,
+      ...mapRecipientWithEmail(recipient),
       documentId: null,
       templateId: mapSecondaryIdToTemplateId(envelope.secondaryId),
     })),
   };
 };
 
-type RecipientData = {
+type RecipientData = TRecipientIdentifier & {
   id?: number;
   clientId?: string | null;
-  email: string;
   name: string;
   role: RecipientRole;
   signingOrder?: number | null;

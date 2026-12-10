@@ -30,7 +30,9 @@ const expectRecipientOrders = async (surface: TEnvelopeEditorSurface, expected: 
           where: { envelopeId },
         });
 
-        return recipients.map((r) => [r.email, r.signingOrder] as const).sort((a, b) => a[0].localeCompare(b[0]));
+        return recipients
+          .map((r) => [r.identifierValue, r.signingOrder] as const)
+          .sort((a, b) => a[0].localeCompare(b[0]));
       },
       { timeout: 15_000 },
     )

@@ -64,7 +64,8 @@ const toFieldPayload = (field: StoredField) => ({
 // The request schema has no `accessAuth`, so the editor never sends it.
 const toRecipientPayload = (recipient: Recipient) => ({
   id: recipient.id,
-  email: recipient.email,
+  identifierType: recipient.identifierType,
+  identifierValue: recipient.identifierValue,
   name: recipient.name,
   role: recipient.role,
   signingOrder: recipient.signingOrder ?? undefined,

@@ -1,6 +1,8 @@
 import type { EnvelopeWithRecipients } from '@documenso/prisma/types/document-with-recipient';
 import type { User } from '@prisma/client';
 
+import { isRecipientEmailEqual } from './recipients';
+
 export type MaskRecipientTokensForDocumentOptions<T extends EnvelopeWithRecipients> = {
   document: T;
   user?: Pick<User, 'id' | 'email'>;
@@ -17,7 +19,7 @@ export const maskRecipientTokensForDocument = <T extends EnvelopeWithRecipients>
       return recipient;
     }
 
-    if (recipient.email === user?.email) {
+    if (isRecipientEmailEqual(recipient, user?.email)) {
       return recipient;
     }
 

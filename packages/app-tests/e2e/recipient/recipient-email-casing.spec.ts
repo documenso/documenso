@@ -33,7 +33,8 @@ test('[RECIPIENT][EMAIL_CASING]: document from template stores a mixed-case reci
     recipients: [
       {
         id: template.recipients[0].id,
-        email: mixedCaseEmail,
+        identifierType: 'email',
+        identifierValue: mixedCaseEmail,
         name: 'Signer',
       },
     ],
@@ -46,5 +47,5 @@ test('[RECIPIENT][EMAIL_CASING]: document from template stores a mixed-case reci
     },
   });
 
-  expect(recipients.map((recipient) => recipient.email)).toEqual([mixedCaseEmail.toLowerCase()]);
+  expect(recipients.map((recipient) => recipient.identifierValue)).toEqual([mixedCaseEmail.toLowerCase()]);
 });

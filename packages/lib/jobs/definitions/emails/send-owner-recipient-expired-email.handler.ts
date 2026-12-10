@@ -81,8 +81,8 @@ export const run = async ({ payload, io }: { payload: TSendOwnerRecipientExpired
 
   const template = createElement(RecipientExpiredTemplate, {
     documentName: envelope.title,
-    recipientName: recipient.name || recipient.email,
-    recipientEmail: recipient.email,
+    recipientName: recipient.name || recipient.identifierValue,
+    recipientEmail: recipient.identifierValue,
     documentLink,
     assetBaseUrl: NEXT_PUBLIC_WEBAPP_URL(),
   });
@@ -103,7 +103,9 @@ export const run = async ({ payload, io }: { payload: TSendOwnerRecipientExpired
         address: documentOwner.email,
       },
       from: senderEmail,
-      subject: i18n._(msg`Signing window expired for "${recipient.name || recipient.email}" on "${envelope.title}"`),
+      subject: i18n._(
+        msg`Signing window expired for "${recipient.name || recipient.identifierValue}" on "${envelope.title}"`,
+      ),
       html,
       text,
     });

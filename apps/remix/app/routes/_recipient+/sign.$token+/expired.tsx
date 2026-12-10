@@ -4,6 +4,7 @@ import { loadRecipientBrandingByTeamId } from '@documenso/lib/server-only/brandi
 import { getDocumentAndSenderByToken } from '@documenso/lib/server-only/document/get-document-by-token';
 import { isRecipientAuthorized } from '@documenso/lib/server-only/document/is-recipient-authorized';
 import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-recipient-by-token';
+import { extractRecipientEmail } from '@documenso/lib/utils/recipients';
 import { Badge } from '@documenso/ui/primitives/badge';
 import { Button } from '@documenso/ui/primitives/button';
 import { Trans } from '@lingui/react/macro';
@@ -52,7 +53,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     userId: user?.id,
   });
 
-  const recipientEmail = recipient.email;
+  const recipientEmail = extractRecipientEmail(recipient);
 
   if (isDocumentAccessValid) {
     return {

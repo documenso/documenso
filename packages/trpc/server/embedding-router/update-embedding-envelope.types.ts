@@ -101,23 +101,25 @@ export const ZUpdateEmbeddingEnvelopePayloadSchema = z.object({
     /**
      * This is a set command.
      */
-    recipients: ZSetEnvelopeRecipientSchema.extend({
-      fields: ZEnvelopeFieldAndMetaSchema.and(
-        z.object({
-          id: z.number().optional(),
-          page: ZFieldPageNumberSchema,
-          positionX: ZClampedFieldPositionXSchema,
-          positionY: ZClampedFieldPositionYSchema,
-          width: ZClampedFieldWidthSchema,
-          height: ZClampedFieldHeightSchema,
-          envelopeItemId: z.string(),
-          groupId: ZFieldGroupIdSchema,
-          externalId: ZFieldExternalIdSchema,
-        }),
-      )
-        .superRefine(refineFieldGroupIdAllowedForType)
-        .array(),
-    }).array(),
+    recipients: ZSetEnvelopeRecipientSchema.and(
+      z.object({
+        fields: ZEnvelopeFieldAndMetaSchema.and(
+          z.object({
+            id: z.number().optional(),
+            page: ZFieldPageNumberSchema,
+            positionX: ZClampedFieldPositionXSchema,
+            positionY: ZClampedFieldPositionYSchema,
+            width: ZClampedFieldWidthSchema,
+            height: ZClampedFieldHeightSchema,
+            envelopeItemId: z.string(),
+            groupId: ZFieldGroupIdSchema,
+            externalId: ZFieldExternalIdSchema,
+          }),
+        )
+          .superRefine(refineFieldGroupIdAllowedForType)
+          .array(),
+      }),
+    ).array(),
 
     /**
      * The list of attachments for the envelope.

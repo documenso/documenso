@@ -1,10 +1,11 @@
-import { zEmail } from '@documenso/lib/utils/zod';
+import { ZRecipientIdentifierTypeSchema } from '@documenso/lib/types/recipient-identifier';
 import { z } from 'zod';
 
 export const ZUpdateRecipientRequestSchema = z.object({
   id: z.number().min(1),
   name: z.string().optional(),
-  email: zEmail().optional(),
+  identifierType: ZRecipientIdentifierTypeSchema.optional(),
+  identifierValue: z.string().min(1).optional(),
   role: z.enum(['CC', 'SIGNER', 'VIEWER', 'APPROVER', 'ASSISTANT']).optional(),
 });
 

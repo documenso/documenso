@@ -1,7 +1,10 @@
 import { useUpdateSearchParams } from '@documenso/lib/client-only/hooks/use-update-search-params';
 import type { TDocumentAuditLog } from '@documenso/lib/types/document-audit-logs';
 import { ZUrlSearchParamsSchema } from '@documenso/lib/types/search-params';
-import { formatDocumentAuditLogAction } from '@documenso/lib/utils/document-audit-logs';
+import {
+  extractDocumentAuditLogActorIdentifier,
+  formatDocumentAuditLogAction,
+} from '@documenso/lib/utils/document-audit-logs';
 import { trpc } from '@documenso/trpc/react';
 import { CopyTextButton } from '@documenso/ui/components/common/copy-text-button';
 import { Button } from '@documenso/ui/primitives/button';
@@ -78,8 +81,10 @@ export const AdminDocumentLogsTable = ({ envelopeId }: AdminDocumentLogsTablePro
       {
         header: _(msg`User`),
         accessorKey: 'name',
-        cell: ({ row }) =>
-          row.original.name || row.original.email ? (
+        cell: ({ row }) => {
+          const identifier = extractDocumentAuditLogActorIdentifier(row.original);
+
+          return row.original.name || identifier ? (
             <div>
               {row.original.name && (
                 <p className="truncate" title={row.original.name}>
@@ -87,9 +92,9 @@ export const AdminDocumentLogsTable = ({ envelopeId }: AdminDocumentLogsTablePro
                 </p>
               )}
 
-              {row.original.email && (
-                <p className="truncate" title={row.original.email}>
-                  {row.original.email}
+              {identifier && (
+                <p className="truncate" title={identifier}>
+                  {identifier}
                 </p>
               )}
             </div>
@@ -97,7 +102,8 @@ export const AdminDocumentLogsTable = ({ envelopeId }: AdminDocumentLogsTablePro
             <p>
               <Trans>N/A</Trans>
             </p>
-          ),
+          );
+        },
       },
       {
         header: _(msg`Action`),

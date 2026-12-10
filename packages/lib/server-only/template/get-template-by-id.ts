@@ -4,6 +4,7 @@ import { EnvelopeType } from '@prisma/client';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToTemplateId } from '../../utils/envelope';
+import { assertV1EnvelopeRecipientsUseEmail, mapRecipientWithEmail } from '../../utils/recipients';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 
 export type GetTemplateByIdOptions = {
@@ -51,6 +52,8 @@ export const getTemplateById = async ({ id, userId, teamId }: GetTemplateByIdOpt
     });
   }
 
+  assertV1EnvelopeRecipientsUseEmail(envelope);
+
   const firstTemplateDocumentData = envelope.envelopeItems[0].documentData;
 
   if (!firstTemplateDocumentData) {
@@ -83,7 +86,7 @@ export const getTemplateById = async ({ id, userId, teamId }: GetTemplateByIdOpt
       templateId: legacyTemplateId,
     })),
     recipients: envelope.recipients.map((recipient) => ({
-      ...recipient,
+      ...mapRecipientWithEmail(recipient),
       documentId: null,
       templateId: legacyTemplateId,
     })),

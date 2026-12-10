@@ -3,7 +3,11 @@ import type { TRecipientAccessAuthTypes } from '@documenso/lib/types/document-au
 import { type TRecipientActionAuthTypes, ZRecipientAuthOptionsSchema } from '@documenso/lib/types/document-auth';
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { nanoid } from '@documenso/lib/universal/id';
-import { createDocumentAuditLogData, diffRecipientChanges } from '@documenso/lib/utils/document-audit-logs';
+import {
+  createDocumentAuditLogData,
+  diffRecipientChanges,
+  extractRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
 import { createRecipientAuthOptions } from '@documenso/lib/utils/document-auth';
 import { prisma } from '@documenso/prisma';
 import type { Recipient } from '@prisma/client';
@@ -13,9 +17,17 @@ import { isDeepEqual } from 'remeda';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
 import { extractDerivedDocumentEmailSettings } from '../../types/document-email';
+import type { TRecipientIdentifier } from '../../types/recipient-identifier';
 import { type EnvelopeIdOptions, mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { assertRecipientIdsUnique } from '../../utils/fields';
-import { canRecipientBeModified, isRecipientEmailValidForSending } from '../../utils/recipients';
+import {
+  assertRecipientIdentifiersAllowed,
+  canRecipientBeModified,
+  extractRecipientEmail,
+  isRecipientEmailValidForSending,
+  mapRecipientWithEmail,
+  normalizeRecipientIdentifier,
+} from '../../utils/recipients';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { lockEnvelope } from '../envelope/lock-envelope';
@@ -128,7 +140,7 @@ export const setDocumentRecipients = async ({
     const { recipients: normalizedRecipients, requestedOrderRecipients } = resolveReplacedRecipientSigningOrders({
       recipients: recipients.map((recipient) => ({
         ...recipient,
-        email: recipient.email.toLowerCase(),
+        ...normalizeRecipientIdentifier(recipient),
       })),
       existingRecipients,
     });
@@ -166,24 +178,32 @@ export const setDocumentRecipients = async ({
         });
       }
 
+      let authOptions = ZRecipientAuthOptionsSchema.parse(existing?.authOptions);
+
+      if (recipient.actionAuth !== undefined || recipient.accessAuth !== undefined) {
+        authOptions = createRecipientAuthOptions({
+          accessAuth: recipient.accessAuth || authOptions.accessAuth,
+          actionAuth: recipient.actionAuth || authOptions.actionAuth,
+        });
+      }
+
       return {
         ...recipient,
+        authOptions,
         _persisted: existing,
         canPersistedRecipientBeModified,
       };
     });
 
+    assertRecipientIdentifiersAllowed({
+      internalVersion: envelope.internalVersion,
+      allowedIdentifierTypes: envelope.documentMeta.allowedRecipientIdentifiers,
+      documentAuthOptions: envelope.authOptions,
+      recipients: linkedRecipients,
+    });
+
     const persistedRecipients = await Promise.all(
       linkedRecipients.map(async (recipient) => {
-        let authOptions = ZRecipientAuthOptionsSchema.parse(recipient._persisted?.authOptions);
-
-        if (recipient.actionAuth !== undefined || recipient.accessAuth !== undefined) {
-          authOptions = createRecipientAuthOptions({
-            accessAuth: recipient.accessAuth || authOptions.accessAuth,
-            actionAuth: recipient.actionAuth || authOptions.actionAuth,
-          });
-        }
-
         if (recipient._persisted && !recipient.canPersistedRecipientBeModified) {
           return {
             ...recipient._persisted,
@@ -198,24 +218,26 @@ export const setDocumentRecipients = async ({
           },
           update: {
             name: recipient.name,
-            email: recipient.email,
+            identifierType: recipient.identifierType,
+            identifierValue: recipient.identifierValue,
             role: recipient.role,
             signingOrder: recipient.signingOrder,
             envelopeId: envelope.id,
             sendStatus: recipient.role === RecipientRole.CC ? SendStatus.SENT : SendStatus.NOT_SENT,
             signingStatus: recipient.role === RecipientRole.CC ? SigningStatus.SIGNED : SigningStatus.NOT_SIGNED,
-            authOptions,
+            authOptions: recipient.authOptions,
           },
           create: {
             name: recipient.name,
-            email: recipient.email,
+            identifierType: recipient.identifierType,
+            identifierValue: recipient.identifierValue,
             role: recipient.role,
             signingOrder: recipient.signingOrder,
             token: nanoid(),
             envelopeId: envelope.id,
             sendStatus: recipient.role === RecipientRole.CC ? SendStatus.SENT : SendStatus.NOT_SENT,
             signingStatus: recipient.role === RecipientRole.CC ? SigningStatus.SIGNED : SigningStatus.NOT_SIGNED,
-            authOptions,
+            authOptions: recipient.authOptions,
           },
         });
 
@@ -235,7 +257,7 @@ export const setDocumentRecipients = async ({
         }
 
         const baseAuditLog = {
-          recipientEmail: upsertedRecipient.email,
+          ...extractRecipientAuditLogIdentifier(upsertedRecipient),
           recipientName: upsertedRecipient.name,
           recipientId,
           recipientRole: upsertedRecipient.role,
@@ -297,7 +319,7 @@ export const setDocumentRecipients = async ({
             envelopeId: envelope.id,
             metadata: requestMetadata,
             data: {
-              recipientEmail: recipient.email,
+              ...extractRecipientAuditLogIdentifier(recipient),
               recipientName: recipient.name,
               recipientId: recipient.id,
               recipientRole: recipient.role,
@@ -332,7 +354,7 @@ export const setDocumentRecipients = async ({
             name: 'send.recipient.removed.email',
             payload: {
               envelopeId: envelope.id,
-              recipientEmail: recipient.email,
+              recipientEmail: extractRecipientEmail(recipient),
               recipientName: recipient.name,
               inviterName: user.name || undefined,
             },
@@ -352,7 +374,7 @@ export const setDocumentRecipients = async ({
 
   return {
     recipients: [...filteredRecipients, ...persistedRecipients].map((recipient) => ({
-      ...recipient,
+      ...mapRecipientWithEmail(recipient),
       documentId: mapSecondaryIdToDocumentId(envelope.secondaryId),
       templateId: null,
     })),
@@ -362,10 +384,9 @@ export const setDocumentRecipients = async ({
 /**
  * If you change this you MUST update the `hasRecipientBeenChanged` function.
  */
-type RecipientData = {
+type RecipientData = TRecipientIdentifier & {
   id?: number | null;
   clientId?: string | null;
-  email: string;
   name: string;
   role: RecipientRole;
   signingOrder?: number | null;
@@ -388,7 +409,8 @@ const hasRecipientBeenChanged = (recipient: Recipient, newRecipientData: Recipie
     newRecipientData.actionAuth !== undefined && !isDeepEqual(authOptions.actionAuth, newRecipientData.actionAuth);
 
   return (
-    recipient.email !== newRecipientData.email ||
+    recipient.identifierType !== newRecipientData.identifierType ||
+    recipient.identifierValue !== newRecipientData.identifierValue ||
     recipient.name !== newRecipientData.name ||
     recipient.role !== newRecipientData.role ||
     // Null and undefined both mean "no order": the request schema cannot

@@ -5,6 +5,7 @@ import { match, P } from 'ts-pattern';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { alphaid } from '../../universal/id';
 import { unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
+import { extractRecipientEmail } from '../../utils/recipients';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 
 export type CreateSharingIdOptions =
@@ -45,7 +46,7 @@ export const createOrGetShareLink = async ({ documentId, ...options }: CreateSha
             token,
           },
         })
-        .then((recipient) => recipient?.email);
+        .then((recipient) => recipient && extractRecipientEmail(recipient));
     })
     .with({ userId: P.number }, async ({ userId }) => {
       // Ensure the authenticated user actually has visibility-aware access to the

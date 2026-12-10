@@ -2,6 +2,7 @@ import { prisma } from '@documenso/prisma';
 import { EnvelopeType, type Webhook } from '@prisma/client';
 
 import { mapSecondaryIdToDocumentId } from '../../../utils/envelope';
+import { extractRecipientEmail } from '../../../utils/recipients';
 import { getWebhooksByTeamId } from '../get-webhooks-by-team-id';
 import { validateApiToken } from './validateApiToken';
 
@@ -62,7 +63,9 @@ export const listDocumentsHandler = async (req: Request) => {
           id: recipient.id,
           documentId: legacyDocumentId,
           templateId: null,
-          email: recipient.email,
+          email: extractRecipientEmail(recipient),
+          identifierType: recipient.identifierType,
+          identifierValue: recipient.identifierValue,
           name: recipient.name,
           token: recipient.token,
           documentDeletedAt: recipient.documentDeletedAt,

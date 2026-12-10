@@ -57,7 +57,7 @@ import { useRequiredEnvelopeSigningContext } from '../document-signing/envelope-
 import { useEnvelopeSigningFieldGroups } from './envelope-signing-field-group-provider';
 
 type GenericLocalField = TEnvelope['fields'][number] & {
-  recipient: Pick<Recipient, 'id' | 'name' | 'email' | 'signingStatus'>;
+  recipient: Pick<Recipient, 'id' | 'name' | 'identifierValue' | 'signingStatus'>;
 };
 
 /**
@@ -194,7 +194,7 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
           recipient: {
             id: recipient.id,
             name: recipient.name,
-            email: recipient.email,
+            identifierValue: recipient.identifierValue,
             signingStatus: recipient.signingStatus,
             role: recipient.role,
           },

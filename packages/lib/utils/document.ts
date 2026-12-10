@@ -70,6 +70,8 @@ export const extractDerivedDocumentMeta = (
 
     // Reminder settings.
     reminderSettings: meta.reminderSettings ?? settings.reminderSettings ?? null,
+
+    allowedRecipientIdentifiers: meta.allowedRecipientIdentifiers ?? settings.allowedRecipientIdentifiers,
   } satisfies Omit<DocumentMeta, 'id'>;
 };
 

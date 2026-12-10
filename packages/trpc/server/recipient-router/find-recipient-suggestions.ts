@@ -14,11 +14,12 @@ export const findRecipientSuggestionsRoute = authenticatedProcedure
   .output(ZGetRecipientSuggestionsResponseSchema)
   .query(async ({ input, ctx }) => {
     const { teamId, user } = ctx;
-    const { query } = input;
+    const { query, identifierType } = input;
 
     ctx.logger.info({
       input: {
         query,
+        identifierType,
       },
     });
 
@@ -26,6 +27,7 @@ export const findRecipientSuggestionsRoute = authenticatedProcedure
       userId: user.id,
       teamId,
       query,
+      identifierType,
     });
 
     return {

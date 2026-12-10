@@ -17,7 +17,7 @@ export type AdminRuleEventTeam = Pick<Team, 'id' | 'url' | 'name'> & {
 };
 
 export type AdminRuleEventEnvelope = Pick<Envelope, 'id' | 'title' | 'source'> & {
-  recipients: Pick<Recipient, 'email'>[];
+  recipients: Pick<Recipient, 'identifierType' | 'identifierValue'>[];
   documentMeta: Pick<DocumentMeta, 'subject' | 'message'> | null;
   team: AdminRuleEventTeam;
 };
@@ -35,7 +35,7 @@ export type AdminRuleEvent =
       envelope: AdminRuleEventEnvelope;
       sender: AdminRuleEventUser;
       emailType: AdminRuleEmailType;
-      recipients: Pick<Recipient, 'email'>[];
+      recipients: Pick<Recipient, 'identifierType' | 'identifierValue'>[];
     }
   | {
       trigger: 'USER_NAME_CHANGED';

@@ -347,11 +347,9 @@ test('[DOCUMENT_FLOW]: should be able to approve a document', async ({ page }) =
     recipients: ['user@documenso.com', 'approver@documenso.com'],
     recipientsCreateOptions: [
       {
-        email: 'user@documenso.com',
         role: RecipientRole.SIGNER,
       },
       {
-        email: 'approver@documenso.com',
         role: RecipientRole.APPROVER,
       },
     ],
@@ -439,7 +437,7 @@ test('[DOCUMENT_FLOW]: should be able to create, send with redirect url, sign a 
       envelope: {
         id: documentId,
       },
-      email: 'user1@example.com',
+      identifierValue: 'user1@example.com',
     },
   });
 
@@ -496,7 +494,7 @@ test('[DOCUMENT_FLOW]: should be able to sign a document with custom date', asyn
   const field = await prisma.field.findFirst({
     where: {
       recipient: {
-        email: 'user1@example.com',
+        identifierValue: 'user1@example.com',
       },
       envelopeId: document.id,
     },
@@ -595,7 +593,7 @@ test('[DOCUMENT_FLOW]: should be able to create and sign a document with 3 recip
   expect(createdDocument?.recipients.length).toBe(3);
 
   for (let i = 0; i < 3; i++) {
-    const recipient = createdDocument?.recipients.find((r) => r.email === `user${i + 1}@example.com`);
+    const recipient = createdDocument?.recipients.find((r) => r.identifierValue === `user${i + 1}@example.com`);
     expect(recipient).not.toBeNull();
 
     const fields = await prisma.field.findMany({
@@ -605,7 +603,10 @@ test('[DOCUMENT_FLOW]: should be able to create and sign a document with 3 recip
 
     if (i > 0) {
       const previousRecipient = await prisma.recipient.findFirst({
-        where: { email: `user${i}@example.com`, envelopeId: createdDocument?.id },
+        where: {
+          identifierValue: `user${i}@example.com`,
+          envelopeId: createdDocument?.id,
+        },
       });
 
       expect(previousRecipient?.signingStatus).toBe(SigningStatus.SIGNED);
@@ -704,9 +705,9 @@ test('[DOCUMENT_FLOW]: should skip CC recipients in sequential signing order', a
     },
   });
 
-  const firstSigner = recipients.find((r) => r.email === 'signer1@example.com');
-  const ccRecipient = recipients.find((r) => r.email === 'cc@example.com');
-  const lastSigner = recipients.find((r) => r.email === 'signer2@example.com');
+  const firstSigner = recipients.find((r) => r.identifierValue === 'signer1@example.com');
+  const ccRecipient = recipients.find((r) => r.identifierValue === 'cc@example.com');
+  const lastSigner = recipients.find((r) => r.identifierValue === 'signer2@example.com');
 
   // CC recipients cannot have fields.
   await prisma.field.deleteMany({
@@ -795,9 +796,9 @@ test('[DOCUMENT_FLOW]: should skip unsigned CC recipients in sequential signing 
     },
   });
 
-  const firstSigner = recipients.find((r) => r.email === 'signer1@example.com');
-  const ccRecipient = recipients.find((r) => r.email === 'cc@example.com');
-  const lastSigner = recipients.find((r) => r.email === 'signer2@example.com');
+  const firstSigner = recipients.find((r) => r.identifierValue === 'signer1@example.com');
+  const ccRecipient = recipients.find((r) => r.identifierValue === 'cc@example.com');
+  const lastSigner = recipients.find((r) => r.identifierValue === 'signer2@example.com');
 
   // CC recipients cannot have fields.
   await prisma.field.deleteMany({

@@ -218,7 +218,8 @@ const submitDirectLink = async (
     data: JSON.stringify({
       json: {
         directTemplateToken: template.directLink?.token,
-        directRecipientEmail: seedTestEmail(),
+        directRecipientIdentifierType: 'email',
+        directRecipientIdentifierValue: seedTestEmail(),
         directRecipientName: 'Direct Signer',
         templateUpdatedAt: template.updatedAt.toISOString(),
         signedFieldValues,
@@ -539,7 +540,8 @@ test('[DIRECT_TEMPLATES]: V1 use direct template link with 2 recipients with nex
     data: {
       signingOrder: 2,
       envelopeId: template.id,
-      email: originalSecondSignerEmail,
+      identifierType: 'email',
+      identifierValue: originalSecondSignerEmail,
       name: originalName,
       token: Math.random().toString().slice(2, 7),
       role: RecipientRole.SIGNER,
@@ -603,7 +605,7 @@ test('[DIRECT_TEMPLATES]: V1 use direct template link with 2 recipients with nex
   }
 
   expect(updatedSecondRecipient.name).toBe(newName);
-  expect(updatedSecondRecipient.email).toBe(newSecondSignerEmail);
+  expect(updatedSecondRecipient.identifierValue).toBe(newSecondSignerEmail);
   await expectSigningRequestJobForRecipient(updatedSecondRecipient.id);
 });
 
@@ -647,7 +649,8 @@ test('[DIRECT_TEMPLATES]: V2 use direct template link with 2 recipients with nex
     data: {
       signingOrder: 2,
       envelopeId: template.id,
-      email: originalSecondSignerEmail,
+      identifierType: 'email',
+      identifierValue: originalSecondSignerEmail,
       name: originalName,
       token: Math.random().toString().slice(2, 7),
       role: RecipientRole.SIGNER,
@@ -731,7 +734,7 @@ test('[DIRECT_TEMPLATES]: V2 use direct template link with 2 recipients with nex
   }
 
   expect(updatedSecondRecipient.name).toBe(newName);
-  expect(updatedSecondRecipient.email).toBe(newSecondSignerEmail);
+  expect(updatedSecondRecipient.identifierValue).toBe(newSecondSignerEmail);
   await expectSigningRequestJobForRecipient(updatedSecondRecipient.id);
 });
 
@@ -795,7 +798,8 @@ test('[DIRECT_TEMPLATES]: V1 advanced field values sent by the signing page are 
   const secondRecipient = await prisma.recipient.create({
     data: {
       envelopeId: template.id,
-      email: seedTestEmail(),
+      identifierType: 'email',
+      identifierValue: seedTestEmail(),
       name: 'Second Signer',
       token: nanoid(),
       role: RecipientRole.SIGNER,
@@ -898,7 +902,7 @@ test('[DIRECT_TEMPLATES]: V1 advanced field values sent by the signing page are 
   const findCreatedRecipient = async (email: string) =>
     await prisma.recipient.findFirstOrThrow({
       where: {
-        email,
+        identifierValue: email,
         envelope: {
           templateId: mapSecondaryIdToTemplateId(template.secondaryId),
         },
@@ -906,7 +910,7 @@ test('[DIRECT_TEMPLATES]: V1 advanced field values sent by the signing page are 
     });
 
   const createdDirectRecipient = await findCreatedRecipient(directRecipientEmail);
-  const createdSecondRecipient = await findCreatedRecipient(secondRecipient.email);
+  const createdSecondRecipient = await findCreatedRecipient(secondRecipient.identifierValue);
 
   await page.goto(`/sign/${createdSecondRecipient.token}`);
 

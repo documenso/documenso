@@ -382,7 +382,8 @@ test.describe('Organisation Templates - Use from different team', () => {
     // Add a recipient to the org template so we can use it.
     await prisma.recipient.create({
       data: {
-        email: 'recipient@test.documenso.com',
+        identifierType: 'email',
+        identifierValue: 'recipient@test.documenso.com',
         name: 'Recipient',
         token: Math.random().toString().slice(2, 7),
         envelopeId: orgTemplate.id,
@@ -405,7 +406,7 @@ test.describe('Organisation Templates - Use from different team', () => {
         templateId,
         recipients: orgTemplateWithRecipients.recipients.map((r) => ({
           id: r.id,
-          email: r.email,
+          email: r.identifierValue,
           name: r.name ?? '',
         })),
       },

@@ -4,6 +4,7 @@ import {
   updateEditorSigners,
 } from '@documenso/lib/client-only/hooks/use-editor-recipients';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
+import type { TRecipientIdentifierType } from '@documenso/lib/types/recipient-identifier';
 import {
   extractRecipientToNewStep,
   getLastLockedStepIndex,
@@ -35,9 +36,15 @@ type TEditorSigner = TEditorRecipientsFormSchema['signers'][number];
 
 export type RecipientStepListProps = {
   showAdvancedSettings: boolean;
+  hasPhoneRecipient: boolean;
+  hasRecipientAuth: boolean;
 };
 
-export const RecipientStepList = ({ showAdvancedSettings }: RecipientStepListProps) => {
+export const RecipientStepList = ({
+  showAdvancedSettings,
+  hasPhoneRecipient,
+  hasRecipientAuth,
+}: RecipientStepListProps) => {
   const { t } = useLingui();
   const { toast } = useToast();
   const cspNonce = useCspNonce();
@@ -53,12 +60,14 @@ export const RecipientStepList = ({ showAdvancedSettings }: RecipientStepListPro
 
   const [draggingType, setDraggingType] = useState<DraggingType>(null);
   const [recipientSearchQuery, setRecipientSearchQuery] = useState('');
+  const [recipientSearchIdentifierType, setRecipientSearchIdentifierType] = useState<TRecipientIdentifierType>();
 
   const debouncedRecipientSearchQuery = useDebouncedValue(recipientSearchQuery, 500);
 
   const { data: recipientSuggestionsData, isLoading } = trpc.recipient.suggestions.find.useQuery(
     {
       query: debouncedRecipientSearchQuery,
+      identifierType: recipientSearchIdentifierType,
     },
     {
       enabled: debouncedRecipientSearchQuery.length > 1 && !isEmbedded,
@@ -89,6 +98,10 @@ export const RecipientStepList = ({ showAdvancedSettings }: RecipientStepListPro
   );
 
   const isRemoveDisabled = watchedSigners.length === 1;
+
+  const allowedIdentifierTypes = envelope.documentMeta.allowedRecipientIdentifiers;
+  const isIdentifierTypeSelectable =
+    allowedIdentifierTypes.includes('email') && allowedIdentifierTypes.includes('phone');
 
   const flatIndexByFormId = useMemo(
     () => new Map(watchedSigners.map((signer, index) => [signer.formId, index])),
@@ -186,9 +199,14 @@ export const RecipientStepList = ({ showAdvancedSettings }: RecipientStepListPro
     [form, canSignerBeModified, applySigners],
   );
 
+  const handleSearchQueryChange = useCallback((query: string, identifierType: TRecipientIdentifierType) => {
+    setRecipientSearchQuery(query);
+    setRecipientSearchIdentifierType(identifierType);
+  }, []);
+
   const handleAutoCompleteSelect = useCallback(
     (signerIndex: number, suggestion: RecipientAutoCompleteOption) => {
-      form.setValue(`signers.${signerIndex}.email`, suggestion.email, {
+      form.setValue(`signers.${signerIndex}.identifierValue`, suggestion.identifierValue, {
         shouldValidate: true,
         shouldDirty: true,
       });
@@ -287,12 +305,15 @@ export const RecipientStepList = ({ showAdvancedSettings }: RecipientStepListPro
 
   const sharedRowProps = {
     showAdvancedSettings,
+    isIdentifierTypeSelectable,
+    hasPhoneRecipient,
+    hasRecipientAuth,
     recipientSuggestions,
     isLoadingSuggestions: isLoading,
     onRoleChange: handleRoleChange,
     onRemove: handleRemove,
     onAutoCompleteSelect: handleAutoCompleteSelect,
-    onSearchQueryChange: setRecipientSearchQuery,
+    onSearchQueryChange: handleSearchQueryChange,
   };
 
   return (
@@ -300,7 +321,13 @@ export const RecipientStepList = ({ showAdvancedSettings }: RecipientStepListPro
       {!showAdvancedSettings && !isSequential && (
         <div className="mb-1 flex flex-row gap-x-2 text-sm">
           <span className="w-full">
-            <Trans>Email</Trans>
+            {isIdentifierTypeSelectable ? (
+              <Trans>Email or phone</Trans>
+            ) : allowedIdentifierTypes.includes('email') ? (
+              <Trans>Email</Trans>
+            ) : (
+              <Trans>Phone</Trans>
+            )}
           </span>
           <span className="w-full">
             <Trans>Name</Trans>

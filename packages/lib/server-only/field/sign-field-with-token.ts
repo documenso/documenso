@@ -9,10 +9,10 @@ import { AppError, AppErrorCode } from '../../errors/app-error';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import type { TRecipientActionAuth } from '../../types/document-auth';
 import type { RequestMetadata } from '../../universal/extract-request-metadata';
-import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
+import { createDocumentAuditLogData, extractRecipientAuditLogIdentifier } from '../../utils/document-audit-logs';
 import { assertLegacyFieldValueAllowed } from '../../utils/legacy-field-signing';
 import { getRecipientFieldsWhereInput } from '../../utils/recipient-queries';
-import { assertRecipientNotExpired } from '../../utils/recipients';
+import { assertRecipientNotExpired, extractRecipientEmail } from '../../utils/recipients';
 import { validateFieldAuth } from '../document/validate-field-auth';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
 import { lockFieldForSigning } from './lock-field-for-signing';
@@ -214,12 +214,12 @@ export const signFieldWithToken = async ({
             : DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_FIELD_INSERTED,
         envelopeId: envelope.id,
         user: {
-          email: assistant?.email ?? recipient.email,
+          email: extractRecipientEmail(assistant ?? recipient),
           name: assistant?.name ?? recipient.name,
         },
         requestMetadata,
         data: {
-          recipientEmail: recipient.email,
+          ...extractRecipientAuditLogIdentifier(recipient),
           recipientId: recipient.id,
           recipientName: recipient.name,
           recipientRole: recipient.role,

@@ -1,6 +1,7 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { rejectDocumentOnBehalfOf } from '@documenso/lib/server-only/document/reject-document-on-behalf-of';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
+import { mapRecipientWithEmail } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType } from '@prisma/client';
 
@@ -61,5 +62,5 @@ export const rejectEnvelopeRecipientOnBehalfOfRoute = authenticatedProcedure
       },
     });
 
-    return recipient;
+    return mapRecipientWithEmail(recipient);
   });

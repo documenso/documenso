@@ -10,6 +10,7 @@ import { DocumentDistributionMethod, DocumentSigningOrder } from '@prisma/client
 import { z } from 'zod';
 
 import { ZDocumentEmailSettingsSchema } from './document-email';
+import { ZRecipientIdentifierTypesRequestSchema } from './recipient';
 
 /**
  * The full document response schema.
@@ -128,6 +129,9 @@ export const ZDocumentMetaCreateSchema = z.object({
   emailSettings: ZDocumentEmailSettingsSchema.nullish(),
   envelopeExpirationPeriod: ZEnvelopeExpirationPeriod.nullish(),
   reminderSettings: ZEnvelopeReminderSettings.nullish(),
+  allowedRecipientIdentifiers: ZRecipientIdentifierTypesRequestSchema.describe(
+    'How recipients can be identified on the document: by email, phone or both.',
+  ).optional(),
 });
 
 export type TDocumentMetaCreate = z.infer<typeof ZDocumentMetaCreateSchema>;

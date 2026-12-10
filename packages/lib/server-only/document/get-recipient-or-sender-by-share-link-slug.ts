@@ -36,12 +36,13 @@ export const getRecipientOrSenderByShareLinkSlug = async ({ slug }: GetRecipient
   const recipient = await prisma.recipient.findFirst({
     where: {
       envelopeId,
-      email: {
+      identifierType: 'email',
+      identifierValue: {
         in: emails,
       },
     },
     select: {
-      email: true,
+      identifierValue: true,
       name: true,
       signatures: true,
     },

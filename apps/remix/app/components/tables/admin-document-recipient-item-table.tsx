@@ -1,5 +1,7 @@
+import { ZNonEmptyRecipientIdentifierRequestSchema } from '@documenso/lib/types/recipient';
+import { ZRecipientIdentifierTypeSchema } from '@documenso/lib/types/recipient-identifier';
 import { formatDocumentAuditLogAction } from '@documenso/lib/utils/document-audit-logs';
-import { zEmail } from '@documenso/lib/utils/zod';
+import { normalizeRecipientIdentifier } from '@documenso/lib/utils/recipients';
 import { trpc } from '@documenso/trpc/react';
 import { Button } from '@documenso/ui/primitives/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@documenso/ui/primitives/collapsible';
@@ -9,6 +11,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@documenso/ui/primitives/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@documenso/ui/primitives/select';
 import { useToast } from '@documenso/ui/primitives/use-toast';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
@@ -29,11 +32,21 @@ const RECIPIENT_ROLE_LABELS: Record<RecipientRole, string> = {
   [RecipientRole.ASSISTANT]: 'Assistant',
 };
 
-const ZAdminUpdateRecipientFormSchema = z.object({
-  name: z.string().min(1),
-  email: zEmail(),
-  role: z.nativeEnum(RecipientRole),
-});
+// Recipients can have no name, so it isn't required here.
+const ZAdminUpdateRecipientFormSchema = z
+  .object({
+    name: z.string(),
+    role: z.nativeEnum(RecipientRole),
+  })
+  .and(
+    z
+      .object({
+        identifierType: ZRecipientIdentifierTypeSchema,
+        identifierValue: z.string(),
+      })
+      .transform(normalizeRecipientIdentifier)
+      .pipe(ZNonEmptyRecipientIdentifierRequestSchema),
+  );
 
 type TAdminUpdateRecipientFormSchema = z.infer<typeof ZAdminUpdateRecipientFormSchema>;
 
@@ -65,12 +78,16 @@ export const AdminDocumentRecipientItemTable = ({ envelopeId, isDocumentComplete
   }
 
   const form = useForm<TAdminUpdateRecipientFormSchema>({
+    resolver: zodResolver(ZAdminUpdateRecipientFormSchema),
     defaultValues: {
       name: recipient.name,
-      email: recipient.email,
+      identifierType: recipient.identifierType,
+      identifierValue: recipient.identifierValue,
       role: recipient.role,
     },
   });
+
+  const identifierType = form.watch('identifierType');
 
   const { mutateAsync: updateRecipient } = trpc.admin.recipient.update.useMutation();
 
@@ -116,12 +133,12 @@ export const AdminDocumentRecipientItemTable = ({ envelopeId, isDocumentComplete
     ] satisfies DataTableColumnDef<(typeof recipient)['fields'][number]>[];
   }, []);
 
-  const onUpdateRecipientFormSubmit = async ({ name, email, role }: TAdminUpdateRecipientFormSchema) => {
+  const onUpdateRecipientFormSubmit = async ({ name, role, ...identifier }: TAdminUpdateRecipientFormSchema) => {
     try {
       await updateRecipient({
         id: recipient.id,
         name,
-        email,
+        ...identifier,
         role,
       });
 
@@ -200,16 +217,41 @@ export const AdminDocumentRecipientItemTable = ({ envelopeId, isDocumentComplete
 
             <FormField
               control={form.control}
-              name="email"
+              name="identifierValue"
               render={({ field }) => (
                 <FormItem className="flex-1">
                   <FormLabel required>
-                    <Trans>Email</Trans>
+                    {identifierType === 'phone' ? <Trans>Phone</Trans> : <Trans>Email</Trans>}
                   </FormLabel>
 
-                  <FormControl>
-                    <Input type="email" {...field} />
-                  </FormControl>
+                  <div className="flex gap-2">
+                    <Select
+                      value={identifierType}
+                      onValueChange={(type) => {
+                        form.setValue('identifierType', ZRecipientIdentifierTypeSchema.parse(type));
+                        form.setValue('identifierValue', '');
+                        form.clearErrors('identifierValue');
+                      }}
+                      disabled={form.formState.isSubmitting || isRecipientSigned}
+                    >
+                      <SelectTrigger className="w-32 bg-background">
+                        <SelectValue />
+                      </SelectTrigger>
+
+                      <SelectContent>
+                        <SelectItem value="email">
+                          <Trans>Email</Trans>
+                        </SelectItem>
+                        <SelectItem value="phone">
+                          <Trans>Phone</Trans>
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+
+                    <FormControl>
+                      <Input type={identifierType === 'phone' ? 'tel' : 'email'} {...field} />
+                    </FormControl>
+                  </div>
 
                   <FormMessage />
                 </FormItem>
@@ -263,7 +305,7 @@ export const AdminDocumentRecipientItemTable = ({ envelopeId, isDocumentComplete
             <AdminRecipientDeleteDialog
               recipientId={recipient.id}
               recipientName={recipient.name}
-              recipientEmail={recipient.email}
+              recipientIdentifier={recipient.identifierValue}
               disabledReason={removeDisabledReason}
             />
           </div>

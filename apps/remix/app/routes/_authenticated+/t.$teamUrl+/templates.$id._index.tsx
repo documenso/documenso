@@ -94,7 +94,7 @@ export default function TemplatePage({ params }: Route.ComponentProps) {
   const readOnlyFields = envelope.fields.map((field) => {
     const recipient = envelope.recipients.find((recipient) => recipient.id === field.recipientId) || {
       name: '',
-      email: '',
+      identifierValue: '',
       signingStatus: SigningStatus.NOT_SIGNED,
     };
 
@@ -136,6 +136,7 @@ export default function TemplatePage({ params }: Route.ComponentProps) {
               <TemplateBulkSendDialog
                 templateId={mapSecondaryIdToTemplateId(envelope.secondaryId)}
                 recipients={envelope.recipients}
+                allowedRecipientIdentifiers={envelope.documentMeta.allowedRecipientIdentifiers}
               />
 
               <Button asChild size="sm">
@@ -237,6 +238,7 @@ export default function TemplatePage({ params }: Route.ComponentProps) {
                       ...envelope,
                       id: mapSecondaryIdToTemplateId(envelope.secondaryId),
                       envelopeId: envelope.id,
+                      templateMeta: envelope.documentMeta,
                     }}
                     teamId={team?.id}
                     templateRootPath={templateRootPath}

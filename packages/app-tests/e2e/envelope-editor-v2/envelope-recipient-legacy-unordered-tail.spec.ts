@@ -61,7 +61,7 @@ test('[LEGACY_UNORDERED_TAIL]: additions queue behind a locked unordered recipie
     .poll(async () => {
       const recipients = await prisma.recipient.findMany({ where: { envelopeId: document.id } });
 
-      return recipients.find((recipient) => recipient.email === 'carol@example.com')?.id ?? null;
+      return recipients.find((recipient) => recipient.identifierValue === 'carol@example.com')?.id ?? null;
     })
     .not.toBeNull();
 
@@ -70,7 +70,7 @@ test('[LEGACY_UNORDERED_TAIL]: additions queue behind a locked unordered recipie
     orderBy: { id: 'asc' },
   });
 
-  expect(recipients.map((recipient) => [recipient.email, recipient.signingOrder])).toEqual([
+  expect(recipients.map((recipient) => [recipient.identifierValue, recipient.signingOrder])).toEqual([
     [alice.email, null],
     [bob.email, null],
     ['carol@example.com', null],

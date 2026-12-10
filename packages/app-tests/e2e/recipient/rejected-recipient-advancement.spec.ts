@@ -61,9 +61,9 @@ test('[REJECTED_ADVANCEMENT]: no step is activated past a rejected recipient', a
     },
   });
 
-  const first = recipients.find((recipient) => recipient.email === firstSigner.email);
-  const rejected = recipients.find((recipient) => recipient.email === rejectedSigner.email);
-  const later = recipients.find((recipient) => recipient.email === laterSigner.email);
+  const first = recipients.find((recipient) => recipient.identifierValue === firstSigner.email);
+  const rejected = recipients.find((recipient) => recipient.identifierValue === rejectedSigner.email);
+  const later = recipients.find((recipient) => recipient.identifierValue === laterSigner.email);
 
   if (!first || !rejected || !later) {
     throw new Error('Seeded recipients not found');

@@ -5,8 +5,13 @@ import {
   ZRecipientActionAuthSchema,
   ZRecipientActionAuthTypesSchema,
 } from '@documenso/lib/types/document-auth';
-import { ZRecipientLiteSchema, ZRecipientSchema, ZRecipientSigningOrderSchema } from '@documenso/lib/types/recipient';
-import { zEmail } from '@documenso/lib/utils/zod';
+import {
+  ZNonEmptyRecipientIdentifierRequestSchema,
+  ZRecipientLiteSchema,
+  ZRecipientSchema,
+  ZRecipientSigningOrderSchema,
+} from '@documenso/lib/types/recipient';
+import { zEmail, zPhone } from '@documenso/lib/utils/zod';
 import { RecipientRole } from '@prisma/client';
 import { z } from 'zod';
 
@@ -164,13 +169,14 @@ export const ZCompleteDocumentWithTokenMutationSchema = z.object({
   accessAuthOptions: ZRecipientAccessAuthSchema.optional(),
   nextSigner: z
     .object({
-      email: zEmail().max(254),
       name: z.string().min(1).max(255),
     })
+    .and(ZNonEmptyRecipientIdentifierRequestSchema)
     .optional(),
   recipientOverride: z
     .object({
       email: zEmail().trim().toLowerCase().max(254).optional(),
+      phone: zPhone().optional(),
       name: z.string().max(255).optional(),
     })
     .optional(),

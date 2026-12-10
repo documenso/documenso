@@ -13,7 +13,7 @@ import { jobs } from '../../jobs/client';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import { isTspEnvelope } from '../../types/signature-level';
 import type { ApiRequestMetadata } from '../../universal/extract-request-metadata';
-import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
+import { createDocumentAuditLogData, extractRecipientAuditLogIdentifier } from '../../utils/document-audit-logs';
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { getRecipientsInActiveSigningStep, isRecipientTurnBySigningOrder } from '../../utils/recipient-groups';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
@@ -92,7 +92,7 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
         envelopeId: envelope.id,
         metadata: requestMetadata,
         data: {
-          recipientEmail: recipient.email,
+          ...extractRecipientAuditLogIdentifier(recipient),
           recipientName: recipient.name,
           recipientId: recipient.id,
           recipientRole: recipient.role,
@@ -115,7 +115,8 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
     name: 'send.admin.recipient.removed.emails',
     payload: {
       envelopeId: envelope.id,
-      recipientEmail: recipient.email,
+      // Can be a phone number: the owner sees it, and the job only emails a valid address.
+      recipientEmail: recipient.identifierValue,
       recipientName: recipient.name,
       notifyRecipient: shouldNotifyRecipient,
     },

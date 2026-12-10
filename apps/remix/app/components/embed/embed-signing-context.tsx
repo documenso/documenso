@@ -5,7 +5,7 @@ export type EmbedSigningContextValue = {
   allowDocumentRejection: boolean;
   allowDownloadPDF: boolean;
   isNameLocked: boolean;
-  isEmailLocked: boolean;
+  isIdentifierLocked: boolean;
   hidePoweredBy: boolean;
   onDocumentCompleted: (data: { token: string; documentId: number; envelopeId: string; recipientId: number }) => void;
   onDocumentError: () => void;
@@ -42,7 +42,7 @@ export type EmbedSigningProviderProps = {
   allowDocumentRejection?: boolean;
   allowDownloadPDF?: boolean;
   isNameLocked?: boolean;
-  isEmailLocked?: boolean;
+  isIdentifierLocked?: boolean;
   hidePoweredBy?: boolean;
   onDocumentCompleted: (data: { token: string; documentId: number; envelopeId: string; recipientId: number }) => void;
   onDocumentError: () => void;
@@ -64,7 +64,7 @@ export const EmbedSigningProvider = ({
   allowDocumentRejection = false,
   allowDownloadPDF = true,
   isNameLocked = false,
-  isEmailLocked = true,
+  isIdentifierLocked = true,
   hidePoweredBy = false,
   onDocumentCompleted,
   onDocumentError,
@@ -82,7 +82,7 @@ export const EmbedSigningProvider = ({
         allowDocumentRejection,
         allowDownloadPDF,
         isNameLocked,
-        isEmailLocked,
+        isIdentifierLocked,
         hidePoweredBy,
         onDocumentCompleted,
         onDocumentError,

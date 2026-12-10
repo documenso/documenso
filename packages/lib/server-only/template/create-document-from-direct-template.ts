@@ -29,6 +29,7 @@ import type { TRecipientActionAuthTypes } from '../../types/document-auth';
 import { DocumentAccessAuth, ZRecipientAuthOptionsSchema } from '../../types/document-auth';
 import { extractDerivedDocumentEmailSettings } from '../../types/document-email';
 import { ZFieldMetaSchema } from '../../types/field-meta';
+import type { TRecipientIdentifier, TRecipientIdentifierType } from '../../types/recipient-identifier';
 import { ZSignatureLevelSchema } from '../../types/signature-level';
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
 import type { ApiRequestMetadata } from '../../universal/extract-request-metadata';
@@ -37,7 +38,7 @@ import { putPdfFileServerSide } from '../../universal/upload/put-file.server';
 import { isRequiredField } from '../../utils/advanced-fields-helpers';
 import { extractDerivedDocumentMeta } from '../../utils/document';
 import type { CreateDocumentAuditLogDataResponse } from '../../utils/document-audit-logs';
-import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
+import { createDocumentAuditLogData, extractRecipientAuditLogIdentifier } from '../../utils/document-audit-logs';
 import {
   createDocumentAuthOptions,
   createRecipientAuthOptions,
@@ -55,8 +56,12 @@ import { assertLegacyFieldValueAllowed, getLegacyReadOnlyFieldValue } from '../.
 import { getRecipientsInActiveSigningStep } from '../../utils/recipient-groups';
 import type { PositionedRecipient } from '../../utils/recipients';
 import {
+  assertRecipientIdentifiersAllowed,
+  extractRecipientEmail,
+  getAllowedRecipientIdentifiers,
   getRecipientsWithMissingFields,
   isRecipientBefore,
+  normalizeRecipientIdentifier,
   sortRecipientsBySigningPosition,
 } from '../../utils/recipients';
 import { assertRecipientFieldsComplete } from '../../utils/signing-items';
@@ -83,7 +88,8 @@ import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 
 export type CreateDocumentFromDirectTemplateOptions = {
   directRecipientName?: string;
-  directRecipientEmail: string;
+  directRecipientIdentifierType: TRecipientIdentifierType;
+  directRecipientIdentifierValue: string;
   directTemplateToken: string;
   directTemplateExternalId?: string;
   signedFieldValues: TDirectTemplateSignedFieldValue[];
@@ -94,8 +100,7 @@ export type CreateDocumentFromDirectTemplateOptions = {
     name?: string;
     email: string;
   };
-  nextSigner?: {
-    email: string;
+  nextSigner?: TRecipientIdentifier & {
     name: string;
   };
 };
@@ -116,16 +121,27 @@ export type TCreateDocumentFromDirectTemplateResponse = z.infer<typeof ZCreateDo
 
 export const createDocumentFromDirectTemplate = async ({
   directRecipientName: initialDirectRecipientName,
-  directRecipientEmail: providedDirectRecipientEmail,
+  directRecipientIdentifierType,
+  directRecipientIdentifierValue,
   directTemplateToken,
   directTemplateExternalId,
   signedFieldValues,
   templateUpdatedAt,
-  nextSigner,
+  nextSigner: providedNextSigner,
   requestMetadata,
   user,
 }: CreateDocumentFromDirectTemplateOptions): Promise<TCreateDocumentFromDirectTemplateResponse> => {
-  const directRecipientEmail = providedDirectRecipientEmail.toLowerCase();
+  const directRecipientIdentifier = normalizeRecipientIdentifier({
+    identifierType: directRecipientIdentifierType,
+    identifierValue: directRecipientIdentifierValue,
+  });
+
+  const directRecipientEmail = extractRecipientEmail(directRecipientIdentifier);
+
+  const nextSigner = providedNextSigner && {
+    name: providedNextSigner.name,
+    ...normalizeRecipientIdentifier(providedNextSigner),
+  };
 
   const directTemplateEnvelope = await prisma.envelope.findFirst({
     where: {
@@ -316,7 +332,17 @@ export const createDocumentFromDirectTemplate = async ({
     strict: false,
   });
 
-  const derivedDocumentMeta = extractDerivedDocumentMeta(settings, directTemplateEnvelope.documentMeta, signatureLevel);
+  const derivedDocumentMeta = extractDerivedDocumentMeta(
+    settings,
+    {
+      ...directTemplateEnvelope.documentMeta,
+      allowedRecipientIdentifiers: getAllowedRecipientIdentifiers(
+        directTemplateEnvelope.internalVersion,
+        directTemplateEnvelope.documentMeta.allowedRecipientIdentifiers,
+      ),
+    },
+    signatureLevel,
+  );
 
   // The resulting document contains every non-direct template recipient plus the
   // direct recipient that is signing now. A recipientCount of 0 means unlimited.
@@ -389,7 +415,7 @@ export const createDocumentFromDirectTemplate = async ({
         recipient: {
           id: directTemplateRecipient.id,
           authOptions: directTemplateRecipient.authOptions,
-          email: directRecipientEmail,
+          ...directRecipientIdentifier,
           envelopeId: directTemplateEnvelope.id,
         },
         field: templateField,
@@ -584,9 +610,16 @@ export const createDocumentFromDirectTemplate = async ({
     derivedDocumentMeta,
     nonDirectTemplateRecipients,
     directTemplateRecipient,
-    directRecipientEmail,
+    directRecipientIdentifier,
     nextSigner,
     resolveSigningOrder,
+  });
+
+  assertRecipientIdentifiersAllowed({
+    internalVersion: directTemplateEnvelope.internalVersion,
+    allowedIdentifierTypes: derivedDocumentMeta.allowedRecipientIdentifiers,
+    documentAuthOptions: directTemplateEnvelope.authOptions,
+    recipients: temporaryEnvelopeForRules.recipients,
   });
 
   // Checked before anything is created: `sendDocument` only runs once the document exists, and its
@@ -667,6 +700,12 @@ export const createDocumentFromDirectTemplate = async ({
     envelopeItemIdMap: oldEnvelopeItemToNewEnvelopeItemIdMap,
   });
 
+  // Generated up front to match the created recipients to their template recipients.
+  const nonDirectRecipientsToCreate = nonDirectTemplateRecipients.map((templateRecipient) => ({
+    templateRecipient,
+    token: nanoid(),
+  }));
+
   const { createdEnvelope, recipientId, token } = await prisma.$transaction(async (tx) => {
     // Create the envelope and non direct template recipients.
     const createdEnvelope = await tx.envelope.create({
@@ -697,11 +736,12 @@ export const createDocumentFromDirectTemplate = async ({
         }),
         recipients: {
           createMany: {
-            data: nonDirectTemplateRecipients.map((recipient) => {
+            data: nonDirectRecipientsToCreate.map(({ templateRecipient: recipient, token }) => {
               const authOptions = ZRecipientAuthOptionsSchema.parse(recipient?.authOptions);
 
               return {
-                email: recipient.email,
+                identifierType: recipient.identifierType,
+                identifierValue: recipient.identifierValue,
                 name: recipient.name,
                 role: recipient.role,
                 authOptions: createRecipientAuthOptions({
@@ -711,7 +751,7 @@ export const createDocumentFromDirectTemplate = async ({
                 sendStatus: recipient.role === RecipientRole.CC ? SendStatus.SENT : SendStatus.NOT_SENT,
                 signingStatus: recipient.role === RecipientRole.CC ? SigningStatus.SIGNED : SigningStatus.NOT_SIGNED,
                 signingOrder: resolveSigningOrder(recipient.id),
-                token: nanoid(),
+                token,
               };
             }),
           },
@@ -736,8 +776,8 @@ export const createDocumentFromDirectTemplate = async ({
 
     let nonDirectRecipientFieldsToCreate: Omit<Field, 'id' | 'secondaryId' | 'templateId'>[] = [];
 
-    Object.values(nonDirectTemplateRecipients).forEach((templateRecipient) => {
-      const recipient = createdEnvelope.recipients.find((recipient) => recipient.email === templateRecipient.email);
+    nonDirectRecipientsToCreate.forEach(({ templateRecipient, token }) => {
+      const recipient = createdEnvelope.recipients.find((recipient) => recipient.token === token);
 
       if (!recipient) {
         throw new Error('Recipient not found.');
@@ -774,7 +814,7 @@ export const createDocumentFromDirectTemplate = async ({
     const createdDirectRecipient = await tx.recipient.create({
       data: {
         envelopeId: createdEnvelope.id,
-        email: directRecipientEmail,
+        ...directRecipientIdentifier,
         name: directRecipientName,
         authOptions: createRecipientAuthOptions({
           accessAuth: directTemplateRecipientAuthOptions.accessAuth,
@@ -888,6 +928,8 @@ export const createDocumentFromDirectTemplate = async ({
             type: DocumentSource.TEMPLATE_DIRECT_LINK,
             templateId: directTemplateEnvelopeLegacyId,
             directRecipientEmail,
+            directRecipientIdentifierType: directRecipientIdentifier.identifierType,
+            directRecipientIdentifierValue: directRecipientIdentifier.identifierValue,
           },
         },
       }),
@@ -901,7 +943,7 @@ export const createDocumentFromDirectTemplate = async ({
         },
         metadata: requestMetadata,
         data: {
-          recipientEmail: createdDirectRecipient.email,
+          ...extractRecipientAuditLogIdentifier(createdDirectRecipient),
           recipientId: createdDirectRecipient.id,
           recipientName: createdDirectRecipient.name,
           recipientRole: createdDirectRecipient.role,
@@ -919,7 +961,7 @@ export const createDocumentFromDirectTemplate = async ({
           },
           metadata: requestMetadata,
           data: {
-            recipientEmail: createdDirectRecipient.email,
+            ...extractRecipientAuditLogIdentifier(createdDirectRecipient),
             recipientId: createdDirectRecipient.id,
             recipientName: createdDirectRecipient.name,
             recipientRole: createdDirectRecipient.role,
@@ -963,7 +1005,7 @@ export const createDocumentFromDirectTemplate = async ({
         },
         metadata: requestMetadata,
         data: {
-          recipientEmail: createdDirectRecipient.email,
+          ...extractRecipientAuditLogIdentifier(createdDirectRecipient),
           recipientId: createdDirectRecipient.id,
           recipientName: createdDirectRecipient.name,
           recipientRole: createdDirectRecipient.role,
@@ -979,7 +1021,8 @@ export const createDocumentFromDirectTemplate = async ({
           signingOrder: true,
           signingStatus: true,
           name: true,
-          email: true,
+          identifierType: true,
+          identifierValue: true,
           role: true,
         },
         where: {
@@ -1009,7 +1052,7 @@ export const createDocumentFromDirectTemplate = async ({
             },
             metadata: requestMetadata,
             data: {
-              recipientEmail: nextRecipient.email,
+              ...extractRecipientAuditLogIdentifier(nextRecipient),
               recipientName: nextRecipient.name,
               recipientId: nextRecipient.id,
               recipientRole: nextRecipient.role,
@@ -1020,9 +1063,9 @@ export const createDocumentFromDirectTemplate = async ({
                   to: nextSigner.name,
                 },
                 {
-                  type: RECIPIENT_DIFF_TYPE.EMAIL,
-                  from: nextRecipient.email,
-                  to: nextSigner.email.toLowerCase(),
+                  type: RECIPIENT_DIFF_TYPE.IDENTIFIER,
+                  from: nextRecipient.identifierValue,
+                  to: nextSigner.identifierValue,
                 },
               ],
             },
@@ -1033,7 +1076,8 @@ export const createDocumentFromDirectTemplate = async ({
           where: { id: nextRecipient.id },
           data: {
             name: nextSigner.name,
-            email: nextSigner.email.toLowerCase(),
+            identifierType: nextSigner.identifierType,
+            identifierValue: nextSigner.identifierValue,
           },
         });
       }
@@ -1135,10 +1179,10 @@ type BuildEnvelopeForRulesOptions = {
     DocumentMeta,
     'subject' | 'message' | 'signingOrder' | 'emailSettings' | 'distributionMethod' | 'allowDictateNextSigner'
   >;
-  nonDirectTemplateRecipients: Pick<Recipient, 'id' | 'email' | 'role'>[];
-  directTemplateRecipient: Pick<Recipient, 'id' | 'role'>;
-  directRecipientEmail: string;
-  nextSigner?: Pick<Recipient, 'email'>;
+  nonDirectTemplateRecipients: Pick<Recipient, 'id' | 'identifierType' | 'identifierValue' | 'role' | 'authOptions'>[];
+  directTemplateRecipient: Pick<Recipient, 'id' | 'role' | 'authOptions'>;
+  directRecipientIdentifier: TRecipientIdentifier;
+  nextSigner?: TRecipientIdentifier;
   resolveSigningOrder: (templateRecipientId: number) => number | null;
 };
 
@@ -1153,32 +1197,36 @@ const buildEnvelopeForRules = ({
   derivedDocumentMeta,
   nonDirectTemplateRecipients,
   directTemplateRecipient,
-  directRecipientEmail,
+  directRecipientIdentifier,
   nextSigner,
   resolveSigningOrder,
 }: BuildEnvelopeForRulesOptions) => {
   const otherRecipients = nonDirectTemplateRecipients.map((recipient) => ({
-    email: recipient.email,
+    identifierType: recipient.identifierType,
+    identifierValue: recipient.identifierValue,
     role: recipient.role,
+    authOptions: recipient.authOptions,
     signingOrder: resolveSigningOrder(recipient.id),
     signingStatus: recipient.role === RecipientRole.CC ? SigningStatus.SIGNED : SigningStatus.NOT_SIGNED,
     sendStatus: recipient.role === RecipientRole.CC ? SendStatus.SENT : SendStatus.NOT_SENT,
   }));
 
   const directRecipient = {
-    email: directRecipientEmail,
+    ...directRecipientIdentifier,
     role: directTemplateRecipient.role,
+    authOptions: directTemplateRecipient.authOptions,
     signingOrder: resolveSigningOrder(directTemplateRecipient.id),
     signingStatus: SigningStatus.SIGNED,
     sendStatus: SendStatus.SENT,
   };
 
-  // If the visitor dictates the next signer, that recipient ends up with the email they entered.
+  // If the visitor dictates the next signer, that recipient ends up with the identifier they entered.
   if (nextSigner && derivedDocumentMeta.allowDictateNextSigner) {
     const dictatedRecipient = getDictatableNextRecipient(otherRecipients, directRecipient);
 
     if (dictatedRecipient) {
-      dictatedRecipient.email = nextSigner.email;
+      dictatedRecipient.identifierType = nextSigner.identifierType;
+      dictatedRecipient.identifierValue = nextSigner.identifierValue;
     }
   }
 

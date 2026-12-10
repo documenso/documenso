@@ -6,6 +6,7 @@ import type { Expression, ExpressionBuilder, SelectQueryBuilder, SqlBool } from 
 import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
 import type { FindResultResponse } from '../../types/search-params';
 import { maskRecipientTokensForDocument } from '../../utils/mask-recipient-tokens-for-document';
+import { mapRecipientWithEmail } from '../../utils/recipients';
 import { getTeamById } from '../team/get-team';
 import { hasExpiredRecipient } from './query-helpers';
 
@@ -72,7 +73,8 @@ const recipientExists = (
   let sub = eb
     .selectFrom('Recipient')
     .whereRef('Recipient.envelopeId', '=', 'Envelope.id')
-    .where('Recipient.email', '=', email);
+    .where('Recipient.identifierType', '=', 'email')
+    .where('Recipient.identifierValue', '=', email);
 
   if (extra) {
     sub = sub.where(extra);
@@ -178,7 +180,7 @@ export const findEnvelopes = async ({
             .select('Recipient.envelopeId')
             .where(({ or: innerOr, eb: innerEb }) =>
               innerOr([
-                innerEb('Recipient.email', 'ilike', searchPattern),
+                innerEb('Recipient.identifierValue', 'ilike', searchPattern),
                 innerEb('Recipient.name', 'ilike', searchPattern),
               ]),
             )
@@ -292,7 +294,7 @@ export const findEnvelopes = async ({
 
   const mappedData = maskedData.map((envelope) => ({
     ...envelope,
-    recipients: envelope.Recipient,
+    recipients: envelope.Recipient.map(mapRecipientWithEmail),
     user: {
       id: envelope.user.id,
       name: envelope.user.name || '',

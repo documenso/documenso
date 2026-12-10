@@ -15,12 +15,13 @@ import {
 } from '@documenso/lib/types/document-meta';
 import { ZEnvelopeAttachmentTypeSchema } from '@documenso/lib/types/envelope-attachment';
 import { ZFieldMetaPrefillFieldsSchema } from '@documenso/lib/types/field-meta';
-import { ZRecipientEmailSchema, ZRecipientSigningOrderSchema } from '@documenso/lib/types/recipient';
+import { ZRecipientSigningOrderSchema } from '@documenso/lib/types/recipient';
 import { z } from 'zod';
 import { zfd } from 'zod-form-data';
 
 import { zfdFile, zodFormData } from '../../utils/zod-form-data';
 import type { TrpcRouteMeta } from '../trpc';
+import { ZCreateEnvelopeRecipientSchema } from './envelope-recipients/create-envelope-recipients.types';
 import { ZRecipientWithSigningUrlSchema } from './schema';
 
 export const useEnvelopeMeta: TrpcRouteMeta = {
@@ -42,7 +43,9 @@ export const ZUseEnvelopePayloadSchema = z.object({
     .array(
       z.object({
         id: z.number().describe('The ID of the recipient in the template.'),
-        email: ZRecipientEmailSchema,
+        email: ZCreateEnvelopeRecipientSchema.shape.email,
+        identifierType: ZCreateEnvelopeRecipientSchema.shape.identifierType,
+        identifierValue: ZCreateEnvelopeRecipientSchema.shape.identifierValue,
         name: z.string().max(255).optional(),
         signingOrder: ZRecipientSigningOrderSchema.optional(),
       }),

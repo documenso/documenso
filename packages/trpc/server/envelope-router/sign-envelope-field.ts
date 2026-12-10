@@ -5,7 +5,10 @@ import { validateFieldAuth } from '@documenso/lib/server-only/document/validate-
 import { lockFieldForSigning } from '@documenso/lib/server-only/field/lock-field-for-signing';
 import { assertSenderNotDisabled } from '@documenso/lib/server-only/user/assert-user-not-disabled';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
-import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
+import {
+  createDocumentAuditLogData,
+  extractRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
 import {
   type ExtractFieldInsertionValuesOptions,
   extractFieldInsertionValues,
@@ -14,7 +17,7 @@ import {
   type FieldInsertionValues,
 } from '@documenso/lib/utils/envelope-signing';
 import { getRecipientFieldsWhereInput } from '@documenso/lib/utils/recipient-queries';
-import { assertRecipientNotExpired } from '@documenso/lib/utils/recipients';
+import { assertRecipientNotExpired, extractRecipientEmail } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, type Field, FieldType, type Recipient, RecipientRole, SigningStatus } from '@prisma/client';
 import { match } from 'ts-pattern';
@@ -217,7 +220,7 @@ export const signEnvelopeFieldRoute = procedure
                 envelopeId: envelope.id,
                 user: {
                   name: lockedRecipient.name,
-                  email: lockedRecipient.email,
+                  email: extractRecipientEmail(lockedRecipient),
                 },
                 requestMetadata: metadata.requestMetadata,
                 data: {
@@ -313,12 +316,12 @@ export const signEnvelopeFieldRoute = procedure
                 : DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_FIELD_INSERTED,
             envelopeId: envelope.id,
             user: {
-              email: assistant?.email ?? lockedRecipient.email,
+              email: extractRecipientEmail(assistant ?? lockedRecipient),
               name: assistant?.name ?? lockedRecipient.name,
             },
             requestMetadata: metadata.requestMetadata,
             data: {
-              recipientEmail: lockedRecipient.email,
+              ...extractRecipientAuditLogIdentifier(lockedRecipient),
               recipientId: lockedRecipient.id,
               recipientName: lockedRecipient.name,
               recipientRole: lockedRecipient.role,
@@ -357,7 +360,7 @@ export const signEnvelopeFieldRoute = procedure
               envelopeId: envelope.id,
               user: {
                 name: lockedRecipient.name,
-                email: lockedRecipient.email,
+                email: extractRecipientEmail(lockedRecipient),
               },
               requestMetadata: metadata.requestMetadata,
               data: {

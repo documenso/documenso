@@ -69,7 +69,7 @@ test('[TEMPLATES]: bulk send via CSV from the table action dropdown', async ({ p
             teamId: team.id,
             recipients: {
               some: {
-                email: uniqueRecipientEmail,
+                identifierValue: uniqueRecipientEmail,
               },
             },
           },

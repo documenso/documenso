@@ -15,7 +15,7 @@ import { ZEnvelopeFieldSchema, ZFieldSchema } from '../../types/field';
 import { ZRecipientLiteSchema } from '../../types/recipient';
 import { isTspEnvelope } from '../../types/signature-level';
 import { isRecipientTurnBySigningOrder } from '../../utils/recipient-groups';
-import { isRecipientExpired } from '../../utils/recipients';
+import { isRecipientExpired, mapRecipientWithEmail } from '../../utils/recipients';
 import { isRecipientAuthorized } from '../document/is-recipient-authorized';
 import { getTeamSettings } from '../team/get-team-settings';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
@@ -53,11 +53,14 @@ export const ZEnvelopeForSigningResponse = z.object({
       drawSignatureEnabled: true,
       allowDictateNextSigner: true,
       language: true,
+      allowedRecipientIdentifiers: true,
     }),
     recipients: ZRecipientLiteSchema.pick({
       id: true,
       role: true,
       signingStatus: true,
+      identifierType: true,
+      identifierValue: true,
       email: true,
       name: true,
       documentDeletedAt: true,
@@ -109,6 +112,8 @@ export const ZEnvelopeForSigningResponse = z.object({
     readStatus: true,
     sendStatus: true,
     signingStatus: true,
+    identifierType: true,
+    identifierValue: true,
     email: true,
     name: true,
     documentDeletedAt: true,
@@ -284,8 +289,11 @@ export const getEnvelopeForRecipientSigning = async ({
       };
 
   return ZEnvelopeForSigningResponse.parse({
-    envelope,
-    recipient,
+    envelope: {
+      ...envelope,
+      recipients: envelope.recipients.map(mapRecipientWithEmail),
+    },
+    recipient: mapRecipientWithEmail(recipient),
     recipientSignature,
     isRecipientsTurn,
     isCompleted: recipient.signingStatus === SigningStatus.SIGNED || envelope.status === DocumentStatus.COMPLETED,

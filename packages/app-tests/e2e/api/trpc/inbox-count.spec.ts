@@ -42,7 +42,7 @@ test('should only count unread documents the recipient can still act on', async 
 
   await prisma.recipient.updateMany({
     where: {
-      email: recipient.email,
+      identifierValue: recipient.email,
     },
     data: {
       readStatus: ReadStatus.NOT_OPENED,

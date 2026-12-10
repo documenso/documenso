@@ -12,14 +12,21 @@ import { setFieldsForDocument } from '@documenso/lib/server-only/field/set-field
 import { setFieldsForTemplate } from '@documenso/lib/server-only/field/set-fields-for-template';
 import { setDocumentRecipients } from '@documenso/lib/server-only/recipient/set-document-recipients';
 import { setTemplateRecipients } from '@documenso/lib/server-only/recipient/set-template-recipients';
+import { ZRecipientAuthOptionsSchema } from '@documenso/lib/types/document-auth';
 import { CONTENT_TYPE_DATA_CONTENT_TYPE } from '@documenso/lib/types/envelope-content-meta';
 import { nanoid } from '@documenso/lib/universal/id';
+import {
+  createDocumentAuthOptions,
+  createRecipientAuthOptions,
+  extractDocumentAuthMethods,
+} from '@documenso/lib/utils/document-auth';
 import {
   PRESIGNED_ENVELOPE_CONTENT_ID_PREFIX,
   PRESIGNED_ENVELOPE_ITEM_ID_PREFIX,
 } from '@documenso/lib/utils/embed-config';
 import { canContentBeChanged, getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
 import { assertEnvelopeContentSaveWithinLimits } from '@documenso/lib/utils/envelope-content';
+import { assertRecipientIdentifiersAllowed, assertV1EnvelopeAllowsOnlyEmail } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, type EnvelopeContent, EnvelopeType, type OrganisationClaim } from '@prisma/client';
 import pMap from 'p-map';
@@ -81,6 +88,11 @@ export const updateEmbeddingEnvelopeRoute = procedure
                 organisationClaim: true,
               },
             },
+          },
+        },
+        documentMeta: {
+          select: {
+            allowedRecipientIdentifiers: true,
           },
         },
         recipients: true,
@@ -249,6 +261,41 @@ export const updateEmbeddingEnvelopeRoute = procedure
       });
     }
 
+    const { documentAuthOption } = extractDocumentAuthMethods({
+      documentAuth: envelope.authOptions,
+    });
+
+    // Checked up front against the new settings, so invalid recipients or settings cannot leave
+    // the envelope half updated.
+    assertV1EnvelopeAllowsOnlyEmail({
+      internalVersion: envelope.internalVersion,
+      allowedRecipientIdentifiers: meta?.allowedRecipientIdentifiers,
+    });
+
+    assertRecipientIdentifiersAllowed({
+      internalVersion: envelope.internalVersion,
+      allowedIdentifierTypes: meta?.allowedRecipientIdentifiers ?? envelope.documentMeta.allowedRecipientIdentifiers,
+      documentAuthOptions: createDocumentAuthOptions({
+        globalAccessAuth: data.globalAccessAuth ?? documentAuthOption.globalAccessAuth,
+        globalActionAuth: data.globalActionAuth ?? documentAuthOption.globalActionAuth,
+      }),
+      recipients: data.recipients.map((recipient) => {
+        const existingAuthOptions = ZRecipientAuthOptionsSchema.parse(
+          envelope.recipients.find((existingRecipient) => existingRecipient.id === recipient.id)?.authOptions,
+        );
+
+        return {
+          identifierType: recipient.identifierType,
+          identifierValue: recipient.identifierValue,
+          role: recipient.role,
+          authOptions: createRecipientAuthOptions({
+            accessAuth: existingAuthOptions.accessAuth,
+            actionAuth: recipient.actionAuth,
+          }),
+        };
+      }),
+    });
+
     const contentImageDataContents = await createEnvelopeContentImages({
       contents: contentsToSet ?? [],
       images: contentImages,
@@ -378,6 +425,8 @@ export const updateEmbeddingEnvelopeRoute = procedure
       },
       meta,
       requestMetadata: ctx.metadata,
+      // The current recipients are replaced next, and the new ones were checked up front.
+      skipRecipientIdentifierCheck: true,
     });
 
     // Step 3: Update the recipients
@@ -398,7 +447,8 @@ export const updateEmbeddingEnvelopeRoute = procedure
           recipients: recipientsWithClientId.map((recipient) => ({
             id: recipient.id,
             clientId: recipient.clientId,
-            email: recipient.email,
+            identifierType: recipient.identifierType,
+            identifierValue: recipient.identifierValue,
             name: recipient.name ?? '',
             role: recipient.role,
             signingOrder: recipient.signingOrder,
@@ -418,7 +468,8 @@ export const updateEmbeddingEnvelopeRoute = procedure
           recipients: recipientsWithClientId.map((recipient) => ({
             id: recipient.id,
             clientId: recipient.clientId,
-            email: recipient.email,
+            identifierType: recipient.identifierType,
+            identifierValue: recipient.identifierValue,
             name: recipient.name ?? '',
             role: recipient.role,
             signingOrder: recipient.signingOrder,

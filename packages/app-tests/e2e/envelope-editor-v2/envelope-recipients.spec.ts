@@ -221,13 +221,13 @@ const assertRecipientsPersistedInDatabase = async ({
   expectedRecipientsBySigningOrder.forEach((expectedRecipient, index) => {
     const recipient = envelope.recipients[index];
 
-    expect(recipient.email).toBe(expectedRecipient.email);
+    expect(recipient.identifierValue).toBe(expectedRecipient.email);
     expect(recipient.name).toBe(expectedRecipient.name);
     expect(recipient.role).toBe(expectedRecipient.role);
     expect(recipient.signingOrder).toBe(expectedRecipient.signingOrder);
   });
 
-  expect(envelope.recipients.some((recipient) => recipient.email === removedRecipientEmail)).toBe(false);
+  expect(envelope.recipients.some((recipient) => recipient.identifierValue === removedRecipientEmail)).toBe(false);
 };
 
 test.describe('document editor', () => {

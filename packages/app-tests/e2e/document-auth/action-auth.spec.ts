@@ -223,7 +223,7 @@ test('[DOCUMENT_AUTH]: should allow field signing when required for recipient au
       // Sign in and it should work.
       await apiSignin({
         page,
-        email: recipient.email,
+        email: recipient.identifierValue,
         redirectPath: signUrl,
       });
     }
@@ -321,7 +321,7 @@ test('[DOCUMENT_AUTH]: should allow field signing when required for recipient an
       // Sign in and it should work.
       await apiSignin({
         page,
-        email: recipient.email,
+        email: recipient.identifierValue,
         redirectPath: signUrl,
       });
     }

@@ -5,6 +5,7 @@ import { createEnvelope } from '@documenso/lib/server-only/envelope/create-envel
 import { insertFormValuesInPdf } from '@documenso/lib/server-only/pdf/insert-form-values-in-pdf';
 import { putNormalizedPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
+import { mapLegacyRecipientEmail } from '@documenso/lib/utils/recipients';
 import { EnvelopeType } from '@prisma/client';
 
 import { authenticatedProcedure } from '../trpc';
@@ -80,7 +81,7 @@ export const createDocumentRoute = authenticatedProcedure
         globalActionAuth,
         formValues,
         recipients: (recipients || []).map((recipient) => ({
-          ...recipient,
+          ...mapLegacyRecipientEmail(recipient),
           fields: (recipient.fields || []).map((field) => ({
             ...field,
             page: field.pageNumber,

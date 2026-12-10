@@ -1,11 +1,11 @@
 import { msg } from '@lingui/core/macro';
 
-export const TEMPLATE_RECIPIENT_EMAIL_PLACEHOLDER_REGEX = /recipient\.\d+@documenso\.com/i;
-export const TEMPLATE_RECIPIENT_NAME_PLACEHOLDER_REGEX = /Recipient \d+/i;
+export {
+  isTemplateRecipientEmailPlaceholder,
+  TEMPLATE_RECIPIENT_EMAIL_PLACEHOLDER_REGEX,
+} from './template-placeholders';
 
-export const isTemplateRecipientEmailPlaceholder = (email: string) => {
-  return TEMPLATE_RECIPIENT_EMAIL_PLACEHOLDER_REGEX.test(email);
-};
+export const TEMPLATE_RECIPIENT_NAME_PLACEHOLDER_REGEX = /Recipient \d+/i;
 
 export const DIRECT_TEMPLATE_DOCUMENTATION = [
   {

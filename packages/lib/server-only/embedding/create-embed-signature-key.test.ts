@@ -5,7 +5,7 @@ import { createEmbedSignatureKey } from './create-embed-signature-key';
 describe('createEmbedSignatureKey', () => {
   const base = {
     organisationId: 'org_123',
-    email: 'Ada@Example.com',
+    identifierValue: 'Ada@Example.com',
     clientUserId: 'usr_8f2c1b4e',
   };
 
@@ -25,8 +25,8 @@ describe('createEmbedSignatureKey', () => {
   it('normalises email case and surrounding whitespace', () => {
     const key = createEmbedSignatureKey(base);
 
-    expect(createEmbedSignatureKey({ ...base, email: 'ada@example.com' })).toBe(key);
-    expect(createEmbedSignatureKey({ ...base, email: '  ADA@EXAMPLE.COM  ' })).toBe(key);
+    expect(createEmbedSignatureKey({ ...base, identifierValue: 'ada@example.com' })).toBe(key);
+    expect(createEmbedSignatureKey({ ...base, identifierValue: '  ADA@EXAMPLE.COM  ' })).toBe(key);
   });
 
   it('scopes the key to the organisation', () => {
@@ -34,7 +34,9 @@ describe('createEmbedSignatureKey', () => {
   });
 
   it('scopes the key to the recipient email', () => {
-    expect(createEmbedSignatureKey({ ...base, email: 'grace@example.com' })).not.toBe(createEmbedSignatureKey(base));
+    expect(createEmbedSignatureKey({ ...base, identifierValue: 'grace@example.com' })).not.toBe(
+      createEmbedSignatureKey(base),
+    );
   });
 
   it('treats the client user id as case sensitive and opaque', () => {

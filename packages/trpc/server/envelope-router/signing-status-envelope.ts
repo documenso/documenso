@@ -35,7 +35,6 @@ export const signingStatusEnvelopeRoute = maybeAuthenticatedProcedure
           select: {
             id: true,
             name: true,
-            email: true,
             signingStatus: true,
             role: true,
           },

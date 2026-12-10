@@ -7,9 +7,13 @@ import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '@do
 import type { RequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { getFileServerSide } from '@documenso/lib/universal/upload/get-file.server';
 import { putPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
-import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
+import {
+  createDocumentAuditLogData,
+  extractRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
+import { extractRecipientEmail } from '@documenso/lib/utils/recipients';
 import { assertRecipientFieldsComplete } from '@documenso/lib/utils/signing-items';
 import { prisma } from '@documenso/prisma';
 import { PDF } from '@libpdf/core';
@@ -412,11 +416,11 @@ export const executeTspSign = async (opts: ExecuteTspSignOptions): Promise<Execu
         envelopeId: envelope.id,
         user: {
           name: recipient.name,
-          email: recipient.email,
+          email: extractRecipientEmail(recipient),
         },
         requestMetadata,
         data: {
-          recipientEmail: recipient.email,
+          ...extractRecipientAuditLogIdentifier(recipient),
           recipientName: recipient.name,
           recipientId: recipient.id,
           recipientRole: recipient.role,
@@ -429,10 +433,10 @@ export const executeTspSign = async (opts: ExecuteTspSignOptions): Promise<Execu
       data: createDocumentAuditLogData({
         type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_CSC_SIGNED,
         envelopeId: envelope.id,
-        user: { name: recipient.name, email: recipient.email },
+        user: { name: recipient.name, email: extractRecipientEmail(recipient) },
         requestMetadata,
         data: {
-          recipientEmail: recipient.email,
+          ...extractRecipientAuditLogIdentifier(recipient),
           recipientName: recipient.name,
           recipientId: recipient.id,
           recipientRole: recipient.role,

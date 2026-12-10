@@ -18,7 +18,8 @@ import {
 import { ZEnvelopeSchema } from '@documenso/lib/types/envelope';
 import { ZEnvelopeAttachmentTypeSchema } from '@documenso/lib/types/envelope-attachment';
 import { ZFieldMetaPrefillFieldsSchema } from '@documenso/lib/types/field-meta';
-import { ZRecipientEmailSchema } from '@documenso/lib/types/recipient';
+import { ZNonEmptyRecipientIdentifierRequestSchema, ZRecipientEmailSchema } from '@documenso/lib/types/recipient';
+import { ZRecipientIdentifierTypeSchema } from '@documenso/lib/types/recipient-identifier';
 import { ZFindResultResponse, ZFindSearchParamsSchema } from '@documenso/lib/types/search-params';
 import { ZTemplateLiteSchema, ZTemplateManySchema, ZTemplateSchema } from '@documenso/lib/types/template';
 import { zEmail } from '@documenso/lib/utils/zod';
@@ -80,16 +81,17 @@ export type TDirectTemplateSignedFieldValue = z.infer<typeof ZDirectTemplateSign
 
 export const ZCreateDocumentFromDirectTemplateRequestSchema = z.object({
   directRecipientName: z.string().max(255).optional(),
-  directRecipientEmail: zEmail().max(254),
+  directRecipientIdentifierType: ZRecipientIdentifierTypeSchema,
+  directRecipientIdentifierValue: z.string().min(1),
   directTemplateToken: z.string().min(1),
   directTemplateExternalId: z.string().optional(),
   signedFieldValues: z.array(ZDirectTemplateSignedFieldValueSchema),
   templateUpdatedAt: z.date(),
   nextSigner: z
     .object({
-      email: zEmail().max(254),
       name: z.string().min(1).max(255),
     })
+    .and(ZNonEmptyRecipientIdentifierRequestSchema)
     .optional(),
 });
 

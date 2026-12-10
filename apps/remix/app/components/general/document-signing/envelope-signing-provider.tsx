@@ -6,6 +6,7 @@ import { DEFAULT_DOCUMENT_TIME_ZONE } from '@documenso/lib/constants/time-zones'
 import { DO_NOT_INVALIDATE_QUERY_ON_MUTATION } from '@documenso/lib/constants/trpc';
 import type { EnvelopeForSigningResponse } from '@documenso/lib/server-only/envelope/get-envelope-for-recipient-signing';
 import type { TRecipientActionAuth } from '@documenso/lib/types/document-auth';
+import type { TRecipientIdentifierType } from '@documenso/lib/types/recipient-identifier';
 import {
   extractFieldInsertionValues,
   extractGroupedCheckboxInsertionValues,
@@ -13,7 +14,7 @@ import {
   type FieldInsertionValues,
 } from '@documenso/lib/utils/envelope-signing';
 import { getNextDictatableRecipient } from '@documenso/lib/utils/recipient-groups';
-import { isRecipientBefore } from '@documenso/lib/utils/recipients';
+import { hasDocumentRecipientAuth, isRecipientBefore } from '@documenso/lib/utils/recipients';
 import {
   getSigningItemPendingFields,
   getSigningItems,
@@ -37,8 +38,19 @@ export type EnvelopeSigningContextValue = {
   setFullName: (_value: string) => void;
   email: string;
   setEmail: (_value: string) => void;
+  /**
+   * A phone number for a direct template signer, or a phone recipient without one yet, to sign with.
+   */
+  phone: string;
+  setPhone: (_value: string) => void;
   signature: string | null;
   setSignature: (_value: string | null) => void;
+
+  /**
+   * The identifier types a signer can enter for a direct template recipient or a dictated next signer.
+   * Recipient auth needs an email, so phone is left out when the document uses it.
+   */
+  signerIdentifierTypes: TRecipientIdentifierType[];
 
   showPendingFieldTooltip: boolean;
   setShowPendingFieldTooltip: (_value: boolean) => void;
@@ -73,7 +85,7 @@ export type EnvelopeSigningContextValue = {
   selectedAssistantRecipientFields: Field[];
   nextRecipient: EnvelopeForSigningResponse['envelope']['recipients'][number] | null;
   otherRecipientCompletedFields: (Field & {
-    recipient: Pick<Recipient, 'name' | 'email' | 'signingStatus' | 'role'>;
+    recipient: Pick<Recipient, 'name' | 'identifierValue' | 'signingStatus' | 'role'>;
   })[];
   assistantRecipients: EnvelopeForSigningResponse['envelope']['recipients'];
   assistantFields: Field[];
@@ -180,10 +192,20 @@ export const EnvelopeSigningProvider = ({
 
   const [fullName, setFullName] = useState(initialFullName || '');
   const [email, setEmail] = useState(initialEmail || '');
+  const [phone, setPhone] = useState('');
 
   const [showPendingFieldTooltip, setShowPendingFieldTooltip] = useState(false);
 
   const isDirectTemplate = envelope.type === EnvelopeType.TEMPLATE;
+
+  const signerIdentifierTypes = useMemo(() => {
+    const hasRecipientAuth = hasDocumentRecipientAuth({
+      documentAuthOptions: envelope.authOptions,
+      recipients: envelope.recipients,
+    });
+
+    return envelope.documentMeta.allowedRecipientIdentifiers.filter((type) => type !== 'phone' || !hasRecipientAuth);
+  }, [envelope.authOptions, envelope.recipients, envelope.documentMeta.allowedRecipientIdentifiers]);
 
   /**
    * Replace the provided fields in the local envelope data.
@@ -333,7 +355,7 @@ export const EnvelopeSigningProvider = ({
         ...field,
         recipient: {
           name: recipient.name,
-          email: recipient.email,
+          identifierValue: recipient.identifierValue,
           signingStatus: recipient.signingStatus,
           role: recipient.role,
         },
@@ -514,8 +536,11 @@ export const EnvelopeSigningProvider = ({
         setFullName,
         email,
         setEmail,
+        phone,
+        setPhone,
         signature,
         setSignature,
+        signerIdentifierTypes,
         envelopeData,
         envelope,
 

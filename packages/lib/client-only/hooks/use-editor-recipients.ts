@@ -1,26 +1,69 @@
 import { IS_INSTANCE_CSC_MODE } from '@documenso/lib/constants/app';
+import { DIRECT_TEMPLATE_RECIPIENT_EMAIL } from '@documenso/lib/constants/direct-templates';
 import { ZRecipientActionAuthTypesSchema, ZRecipientAuthOptionsSchema } from '@documenso/lib/types/document-auth';
 import type { TEditorEnvelope } from '@documenso/lib/types/envelope-editor';
-import { ZRecipientEmailSchema } from '@documenso/lib/types/recipient';
+import { ZRecipientIdentifierRequestSchema } from '@documenso/lib/types/recipient';
+import {
+  type TRecipientIdentifierType,
+  ZRecipientIdentifierTypeSchema,
+} from '@documenso/lib/types/recipient-identifier';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { msg } from '@lingui/core/macro';
 import { DocumentSigningOrder, EnvelopeType, RecipientRole } from '@prisma/client';
-import { useId } from 'react';
+import { useEffect, useId } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
 import { normalizeGroupedSigningOrders } from '../../utils/recipient-groups';
-import { canRecipientBeModified, isCcRecipient, sortRecipientsForSigningOrder } from '../../utils/recipients';
+import {
+  canRecipientBeModified,
+  isCcRecipient,
+  isRecipientEmailEqual,
+  normalizeRecipientIdentifier,
+  sortRecipientsForSigningOrder,
+} from '../../utils/recipients';
 
-const LocalRecipientSchema = z.object({
-  formId: z.string().min(1),
-  id: z.number().optional(),
-  email: ZRecipientEmailSchema,
-  name: z.string(),
-  role: z.nativeEnum(RecipientRole),
-  signingOrder: z.number().optional(),
-  actionAuth: z.array(ZRecipientActionAuthTypesSchema).optional().default([]),
-});
+export const getDefaultEditorRecipientIdentifierType = (allowedTypes: TRecipientIdentifierType[]) =>
+  allowedTypes.includes('email') ? 'email' : 'phone';
+
+const LocalRecipientSchema = z
+  .object({
+    formId: z.string().min(1),
+    id: z.number().optional(),
+    identifierType: ZRecipientIdentifierTypeSchema,
+    identifierValue: z.string(),
+    name: z.string(),
+    role: z.nativeEnum(RecipientRole),
+    signingOrder: z.number().optional(),
+    actionAuth: z.array(ZRecipientActionAuthTypesSchema).optional().default([]),
+  })
+  .transform((recipient) => ({
+    ...recipient,
+    ...normalizeRecipientIdentifier(recipient),
+  }))
+  .superRefine((recipient, ctx) => {
+    if (!ZRecipientIdentifierRequestSchema.safeParse(recipient).success) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['identifierValue'],
+        message:
+          recipient.identifierType === 'phone'
+            ? msg`Enter a mobile number with its country code, e.g. +61 412 345 678`.id
+            : msg`Invalid email`.id,
+      });
+
+      return;
+    }
+
+    if (recipient.identifierType === 'phone' && recipient.role === RecipientRole.CC) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['identifierValue'],
+        message: msg`Phone recipients can't receive a copy, since copies are only sent by email`.id,
+      });
+    }
+  });
 
 type TLocalRecipient = z.infer<typeof LocalRecipientSchema>;
 
@@ -116,8 +159,12 @@ export const updateEditorSigners = (
       form.setValue(`signers.${index}.role`, signer.role, { shouldDirty: true });
     }
 
-    if (previousSigner.email !== signer.email) {
-      form.setValue(`signers.${index}.email`, signer.email, { shouldDirty: true });
+    if (previousSigner.identifierType !== signer.identifierType) {
+      form.setValue(`signers.${index}.identifierType`, signer.identifierType, { shouldDirty: true });
+    }
+
+    if (previousSigner.identifierValue !== signer.identifierValue) {
+      form.setValue(`signers.${index}.identifierValue`, signer.identifierValue, { shouldDirty: true });
     }
 
     if (previousSigner.name !== signer.name) {
@@ -154,6 +201,10 @@ export const useEditorRecipients = ({ envelope }: EditorRecipientsProps): UseEdi
 
     const sourceRecipients = sortRecipientsForSigningOrder(recipients || envelope.recipients);
 
+    const defaultIdentifierType = getDefaultEditorRecipientIdentifierType(
+      documentMeta?.allowedRecipientIdentifiers ?? envelope.documentMeta.allowedRecipientIdentifiers,
+    );
+
     // Locked recipients hold persisted values the server refuses to rewrite.
     // Initialization must never assign or renumber their signing orders —
     // doing so makes the very first autosave submit a "changed" locked
@@ -178,7 +229,8 @@ export const useEditorRecipients = ({ envelope }: EditorRecipientsProps): UseEdi
       id: recipient.id,
       formId: String(recipient.id),
       name: recipient.name,
-      email: recipient.email,
+      identifierType: recipient.identifierType,
+      identifierValue: recipient.identifierValue,
       role: recipient.role,
       signingOrder: isCcRecipient(recipient) ? undefined : (recipient.signingOrder ?? undefined),
       actionAuth: ZRecipientAuthOptionsSchema.parse(recipient.authOptions)?.actionAuth ?? undefined,
@@ -191,7 +243,8 @@ export const useEditorRecipients = ({ envelope }: EditorRecipientsProps): UseEdi
             {
               formId: initialId,
               name: '',
-              email: '',
+              identifierType: defaultIdentifierType,
+              identifierValue: '',
               role: RecipientRole.SIGNER,
               signingOrder: 1,
               actionAuth: [],
@@ -214,6 +267,32 @@ export const useEditorRecipients = ({ envelope }: EditorRecipientsProps): UseEdi
   const resetForm = (options?: ResetFormOptions) => {
     form.reset(generateDefaultValues(options));
   };
+
+  const allowedIdentifierTypes = envelope.documentMeta.allowedRecipientIdentifiers;
+
+  // The document's allowed types can change in the settings dialog without a form reset.
+  useEffect(() => {
+    const defaultIdentifierType = getDefaultEditorRecipientIdentifierType(allowedIdentifierTypes);
+
+    // The direct link row can't be edited, and its placeholder email is allowed on any document, so
+    // switching it to another type would only fail validation and block autosave.
+    const shouldResetType = (signer: TLocalRecipient) =>
+      !isRecipientEmailEqual(signer, DIRECT_TEMPLATE_RECIPIENT_EMAIL) &&
+      !allowedIdentifierTypes.includes(signer.identifierType);
+
+    const signers = form.getValues('signers');
+
+    if (!signers.some(shouldResetType)) {
+      return;
+    }
+
+    updateEditorSigners(
+      form,
+      signers.map((signer) =>
+        shouldResetType(signer) ? { ...signer, identifierType: defaultIdentifierType } : signer,
+      ),
+    );
+  }, [allowedIdentifierTypes.join(',')]);
 
   return {
     form,

@@ -131,7 +131,8 @@ export const seedTemplate = async (options: SeedTemplateOptions) => {
       teamId,
       recipients: {
         create: {
-          email: 'recipient.1@documenso.com',
+          identifierType: 'email',
+          identifierValue: 'recipient.1@documenso.com',
           name: 'Recipient 1',
           token: Math.random().toString().slice(2, 7),
           sendStatus: SendStatus.NOT_SENT,
@@ -192,7 +193,8 @@ export const seedDirectTemplate = async (options: SeedTemplateOptions) => {
       recipients: {
         create: {
           signingOrder: 1,
-          email: DIRECT_TEMPLATE_RECIPIENT_EMAIL,
+          identifierType: 'email',
+          identifierValue: DIRECT_TEMPLATE_RECIPIENT_EMAIL,
           name: DIRECT_TEMPLATE_RECIPIENT_NAME,
           token: Math.random().toString().slice(2, 7),
         },
@@ -206,7 +208,7 @@ export const seedDirectTemplate = async (options: SeedTemplateOptions) => {
   });
 
   const directTemplateRecipient = template.recipients.find(
-    (recipient) => recipient.email === DIRECT_TEMPLATE_RECIPIENT_EMAIL,
+    (recipient) => recipient.identifierValue === DIRECT_TEMPLATE_RECIPIENT_EMAIL,
   );
 
   if (!directTemplateRecipient) {

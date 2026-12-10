@@ -19,6 +19,7 @@ import type {
   TAdminRuleTrigger,
 } from '@documenso/lib/types/admin-rules';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
+import type { TRecipientIdentifier } from '@documenso/lib/types/recipient-identifier';
 import { alphaid, generateDatabaseId, nanoid } from '@documenso/lib/universal/id';
 import { prisma } from '@documenso/prisma';
 import { seedDraftDocument, seedPendingDocument } from '@documenso/prisma/seed/documents';
@@ -352,8 +353,7 @@ const getTrpcErrorCode = async (response: Awaited<ReturnType<typeof postTrpc>>) 
 
 type SubmitDirectLinkOptions = {
   template: Awaited<ReturnType<typeof seedDirectTemplate>>;
-  nextSigner?: {
-    email: string;
+  nextSigner?: TRecipientIdentifier & {
     name: string;
   };
 };
@@ -376,7 +376,8 @@ const submitDirectLink = async ({ template, nextSigner }: SubmitDirectLinkOption
 
   await createDocumentFromDirectTemplate({
     directRecipientName: 'Visitor',
-    directRecipientEmail: 'visitor@example.com',
+    directRecipientIdentifierType: 'email',
+    directRecipientIdentifierValue: 'visitor@example.com',
     directTemplateToken: directLinkToken,
     templateUpdatedAt: updatedAt,
     signedFieldValues: [
@@ -1700,7 +1701,7 @@ test('[ADMIN][RULES][ENGINE]: a resend to recipients without an email address is
       id: recipient.id,
     },
     data: {
-      email: '',
+      identifierValue: '',
     },
   });
 
@@ -1805,7 +1806,7 @@ test('[ADMIN][RULES][ENGINE]: signing requests to recipients without an email ad
       envelopeId: document.id,
     },
     data: {
-      email: '',
+      identifierValue: '',
     },
   });
 
@@ -2493,7 +2494,8 @@ test('[ADMIN][RULES][ENGINE]: a direct-link submission checks the signing reques
   const nextRecipient = await prisma.recipient.create({
     data: {
       envelopeId: template.id,
-      email: 'next@original.example',
+      identifierType: 'email',
+      identifierValue: 'next@original.example',
       name: 'Next Signer',
       token: nanoid(),
       role: RecipientRole.SIGNER,
@@ -2537,7 +2539,8 @@ test('[ADMIN][RULES][ENGINE]: a direct-link submission checks the signing reques
   const error = await submitDirectLink({
     template,
     nextSigner: {
-      email: 'next@dictated.example',
+      identifierType: 'email',
+      identifierValue: 'next@dictated.example',
       name: 'Dictated Signer',
     },
   }).catch((err) => AppError.parseError(err));

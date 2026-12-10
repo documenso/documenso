@@ -61,6 +61,7 @@ export const getTemplatesByIdsRoute = authenticatedProcedure
           select: {
             signingOrder: true,
             distributionMethod: true,
+            allowedRecipientIdentifiers: true,
           },
         },
         directLink: {
@@ -106,6 +107,7 @@ export const getTemplatesByIdsRoute = authenticatedProcedure
           ? {
               signingOrder: envelope.documentMeta.signingOrder,
               distributionMethod: envelope.documentMeta.distributionMethod,
+              allowedRecipientIdentifiers: envelope.documentMeta.allowedRecipientIdentifiers,
             }
           : null,
         directLink: envelope.directLink

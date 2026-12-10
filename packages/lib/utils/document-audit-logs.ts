@@ -11,6 +11,7 @@ import type {
   TDocumentAuditLogDocumentMetaDiffSchema,
   TDocumentAuditLogFieldDiffSchema,
   TDocumentAuditLogRecipientDiffSchema,
+  TDocumentAuditLogType,
 } from '../types/document-audit-logs';
 import {
   CONTENT_DIFF_TYPE,
@@ -23,6 +24,7 @@ import {
 import { ZRecipientAuthOptionsSchema } from '../types/document-auth';
 import type { TEnvelopeContentMeta } from '../types/envelope-content-meta';
 import type { ApiRequestMetadata, RequestMetadata } from '../universal/extract-request-metadata';
+import { extractRecipientEmail } from './recipients';
 
 type CreateDocumentAuditLogDataOptions<T = TDocumentAuditLog['type']> = {
   envelopeId: string;
@@ -74,6 +76,22 @@ export const createDocumentAuditLogData = <T extends TDocumentAuditLog['type']>(
   };
 };
 
+export const extractRecipientAuditLogIdentifier = (
+  recipient: Pick<Recipient, 'identifierType' | 'identifierValue'>,
+) => ({
+  recipientEmail: extractRecipientEmail(recipient),
+  recipientIdentifierType: recipient.identifierType,
+  recipientIdentifierValue: recipient.identifierValue,
+});
+
+export const extractFieldRecipientAuditLogIdentifier = (
+  recipient: Pick<Recipient, 'identifierType' | 'identifierValue'> | undefined,
+) => ({
+  fieldRecipientEmail: recipient ? extractRecipientEmail(recipient) : '',
+  fieldRecipientIdentifierType: recipient?.identifierType,
+  fieldRecipientIdentifierValue: recipient?.identifierValue,
+});
+
 /**
  * Parse a raw document audit log from Prisma, to a typed audit log.
  *
@@ -92,7 +110,7 @@ export const parseDocumentAuditLogData = (auditLog: DocumentAuditLog): TDocument
   return data.data;
 };
 
-type PartialRecipient = Pick<Recipient, 'email' | 'name' | 'role' | 'authOptions'>;
+type PartialRecipient = Pick<Recipient, 'identifierType' | 'identifierValue' | 'name' | 'role' | 'authOptions'>;
 
 export const diffRecipientChanges = (
   oldRecipient: PartialRecipient,
@@ -124,11 +142,14 @@ export const diffRecipientChanges = (
     });
   }
 
-  if (oldRecipient.email !== newRecipient.email) {
+  if (
+    oldRecipient.identifierType !== newRecipient.identifierType ||
+    oldRecipient.identifierValue !== newRecipient.identifierValue
+  ) {
     diffs.push({
-      type: RECIPIENT_DIFF_TYPE.EMAIL,
-      from: oldRecipient.email,
-      to: newRecipient.email,
+      type: RECIPIENT_DIFF_TYPE.IDENTIFIER,
+      from: oldRecipient.identifierValue,
+      to: newRecipient.identifierValue,
     });
   }
 
@@ -353,6 +374,42 @@ export const diffDocumentMetaChanges = (
   return diffs;
 };
 
+// Events a recipient performs themselves, so the recipient in their data is also the actor.
+const RECIPIENT_ACTOR_AUDIT_LOG_TYPES: TDocumentAuditLogType[] = [
+  DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_OPENED,
+  DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_VIEWED,
+  DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_FIELD_INSERTED,
+  DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_COMPLETED,
+  DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_REJECTED,
+  DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_CSC_AUTHENTICATED,
+  DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_CSC_AUTHENTICATION_FAILED,
+  DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_CSC_SIGN_REQUESTED,
+  DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_CSC_AUTHORIZED,
+  DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_CSC_SIGNED,
+];
+
+/**
+ * The actor's email. Phone recipients have no email to record as the actor, so their phone number
+ * stands in for it on events they performed themselves.
+ */
+export const extractDocumentAuditLogActorIdentifier = (auditLog: TDocumentAuditLog) => {
+  if (auditLog.email) {
+    return auditLog.email;
+  }
+
+  if (!RECIPIENT_ACTOR_AUDIT_LOG_TYPES.includes(auditLog.type)) {
+    return '';
+  }
+
+  const { data } = auditLog;
+
+  if (!('recipientIdentifierType' in data) || data.recipientIdentifierType !== 'phone') {
+    return '';
+  }
+
+  return data.recipientIdentifierValue ?? '';
+};
+
 /**
  * Formats the audit log into a description of the action.
  *
@@ -360,7 +417,7 @@ export const diffDocumentMetaChanges = (
  */
 export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAuditLog, userId?: number) => {
   const isCurrentUser = userId === auditLog.userId;
-  const user = auditLog.name || auditLog.email || '';
+  const user = auditLog.name || extractDocumentAuditLogActorIdentifier(auditLog);
 
   const prefix = isCurrentUser ? i18n._(msg`You`) : user || '';
 
@@ -705,6 +762,14 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
         user: msg`${user} sent an email to ${data.recipientEmail}`,
       };
     })
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_LINK_ISSUED }, ({ data }) => ({
+      anonymous: msg({
+        message: `Document sent to ${data.recipientIdentifierValue || data.recipientName} without an email`,
+        context: `Audit log format`,
+      }),
+      you: msg`You sent the document to ${data.recipientIdentifierValue || data.recipientName} without an email`,
+      user: msg`${user} sent the document to ${data.recipientIdentifierValue || data.recipientName} without an email`,
+    }))
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_COMPLETED }, () => ({
       anonymous: msg({ message: `Document completed`, context: `Audit log format` }),
       you: msg({ message: `Document completed`, context: `Audit log format` }),
@@ -747,8 +812,8 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
         message: `Recipient signing window expired`,
         context: `Audit log format`,
       }),
-      you: msg`Signing window expired for ${data.recipientName || data.recipientEmail}`,
-      user: msg`Signing window expired for ${data.recipientName || data.recipientEmail}`,
+      you: msg`Signing window expired for ${data.recipientName || data.recipientIdentifierValue || data.recipientEmail}`,
+      user: msg`Signing window expired for ${data.recipientName || data.recipientIdentifierValue || data.recipientEmail}`,
     }))
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_DELEGATED_OWNER_CREATED }, ({ data }) => {
       const message = msg({

@@ -3,6 +3,7 @@ import { EnvelopeType } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { mapSecondaryIdToTemplateId } from '../../utils/envelope';
+import { assertV1EnvelopeRecipientsUseEmail, mapRecipientWithEmail } from '../../utils/recipients';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
 
 export interface GetTemplateByDirectLinkTokenOptions {
@@ -45,8 +46,10 @@ export const getTemplateByDirectLinkToken = async ({ token }: GetTemplateByDirec
 
   await assertSenderNotDisabled({ userId: envelope.userId });
 
+  assertV1EnvelopeRecipientsUseEmail(envelope);
+
   const recipientsWithMappedFields = envelope.recipients.map((recipient) => ({
-    ...recipient,
+    ...mapRecipientWithEmail(recipient),
     templateId: mapSecondaryIdToTemplateId(envelope.secondaryId),
     documentId: null,
     fields: recipient.fields.map((field) => ({

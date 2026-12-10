@@ -10,6 +10,7 @@ import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-re
 import { getRecipientSignatures } from '@documenso/lib/server-only/recipient/get-recipient-signatures';
 import { getUserByEmail } from '@documenso/lib/server-only/user/get-user-by-email';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
+import { extractRecipientEmail } from '@documenso/lib/utils/recipients';
 import { trpc } from '@documenso/trpc/react';
 import { DocumentShareButton } from '@documenso/ui/components/document/document-share-button';
 import { SigningCard3D } from '@documenso/ui/components/signing-card';
@@ -67,23 +68,26 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     userId: user?.id,
   });
 
+  const recipientEmail = extractRecipientEmail(recipient);
+
   if (!isDocumentAccessValid) {
     return {
       isDocumentAccessValid: false,
-      recipientEmail: recipient.email,
+      recipientEmail,
       branding,
     } as const;
   }
 
   const signatures = await getRecipientSignatures({ recipientId: recipient.id });
-  const isExistingUser = await getUserByEmail({ email: recipient.email })
+  const isExistingUser = await getUserByEmail({ email: recipientEmail })
     .then((u) => !!u)
     .catch(() => false);
 
   const recipientName =
-    recipient.name || fields.find((field) => field.type === FieldType.NAME)?.customText || recipient.email;
+    recipient.name || fields.find((field) => field.type === FieldType.NAME)?.customText || recipient.identifierValue;
 
-  const canSignUp = !isExistingUser && isSignupEnabledForProvider('email');
+  // Accounts are matched to recipients by email, so a phone recipient has nothing to claim.
+  const canSignUp = Boolean(recipientEmail) && !isExistingUser && isSignupEnabledForProvider('email');
 
   const canRedirectToFolder = user && document.userId === user.id && document.folderId && document.team?.url;
 
@@ -93,7 +97,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     isDocumentAccessValid: true,
     canSignUp,
     recipientName,
-    recipientEmail: recipient.email,
+    recipientEmail,
     signatures,
     document,
     recipient,
@@ -147,6 +151,11 @@ export default function CompletedSigningPage({ loaderData }: Route.ComponentProp
       </>
     );
   }
+
+  const isPhoneRecipient = recipient.identifierType === 'phone';
+
+  // The loader's status goes stale while polling, and phone recipients can only get the signed document here.
+  const envelopeStatus = signingStatus === 'COMPLETED' ? DocumentStatus.COMPLETED : document.status;
 
   return (
     <>
@@ -224,20 +233,36 @@ export default function CompletedSigningPage({ loaderData }: Route.ComponentProp
             {match({ status: signingStatus, deletedAt: document.deletedAt })
               .with({ status: 'COMPLETED' }, () => (
                 <p className="mt-2.5 max-w-[60ch] text-center font-medium text-muted-foreground/60 text-sm md:text-base">
-                  <Trans>Everyone has signed! You will receive an email copy of the signed document.</Trans>
+                  {isPhoneRecipient ? (
+                    <Trans>Everyone has signed! You can now download the signed document.</Trans>
+                  ) : (
+                    <Trans>Everyone has signed! You will receive an email copy of the signed document.</Trans>
+                  )}
                 </p>
               ))
               .with({ status: 'PROCESSING' }, () => (
                 <p className="mt-2.5 max-w-[60ch] text-center font-medium text-muted-foreground/60 text-sm md:text-base">
-                  <Trans>
-                    All recipients have signed. The document is being processed and you will receive an email copy
-                    shortly.
-                  </Trans>
+                  {isPhoneRecipient ? (
+                    <Trans>
+                      All recipients have signed. The document is being processed and can be downloaded here shortly.
+                    </Trans>
+                  ) : (
+                    <Trans>
+                      All recipients have signed. The document is being processed and you will receive an email copy
+                      shortly.
+                    </Trans>
+                  )}
                 </p>
               ))
               .with({ deletedAt: null }, () => (
                 <p className="mt-2.5 max-w-[60ch] text-center font-medium text-muted-foreground/60 text-sm md:text-base">
-                  <Trans>You will receive an email copy of the signed document once everyone has signed.</Trans>
+                  {isPhoneRecipient ? (
+                    <Trans>
+                      Once everyone has signed, you can download the signed document by opening your signing link again.
+                    </Trans>
+                  ) : (
+                    <Trans>You will receive an email copy of the signed document once everyone has signed.</Trans>
+                  )}
                 </p>
               ))
               .otherwise(() => (
@@ -249,16 +274,18 @@ export default function CompletedSigningPage({ loaderData }: Route.ComponentProp
               ))}
 
             <div className="mt-8 flex w-full max-w-xs flex-col items-stretch gap-4 md:w-auto md:max-w-none md:flex-row md:items-center">
-              <DocumentShareButton
-                documentId={document.id}
-                token={recipient.token}
-                className="w-full max-w-none md:flex-1"
-              />
+              {!isPhoneRecipient && (
+                <DocumentShareButton
+                  documentId={document.id}
+                  token={recipient.token}
+                  className="w-full max-w-none md:flex-1"
+                />
+              )}
 
-              {isDocumentCompleted(document) && (
+              {isDocumentCompleted(envelopeStatus) && (
                 <EnvelopeDownloadDialog
                   envelopeId={document.envelopeId}
-                  envelopeStatus={document.status}
+                  envelopeStatus={envelopeStatus}
                   envelopeItems={document.envelopeItems}
                   token={recipient?.token}
                   trigger={
@@ -291,7 +318,7 @@ export default function CompletedSigningPage({ loaderData }: Route.ComponentProp
                   <Trans>Create your account and start using state-of-the-art document signing.</Trans>
                 </p>
 
-                <ClaimAccount defaultName={recipientName} defaultEmail={recipient.email} />
+                <ClaimAccount defaultName={recipientName} defaultEmail={recipientEmail} />
               </div>
             )}
           </div>

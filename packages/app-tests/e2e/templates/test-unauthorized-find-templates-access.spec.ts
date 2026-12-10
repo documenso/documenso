@@ -131,7 +131,8 @@ const seedScenario = async () => {
       visibility: DocumentVisibility.ADMIN,
       recipients: {
         create: {
-          email: hiddenRecipientEmail,
+          identifierType: 'email',
+          identifierValue: hiddenRecipientEmail,
           name: `Hidden Recipient ${suffix}`,
           token: nanoid(),
         },

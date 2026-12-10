@@ -2,14 +2,22 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-log
 import type { TRecipientAccessAuthTypes, TRecipientActionAuthTypes } from '@documenso/lib/types/document-auth';
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { nanoid } from '@documenso/lib/universal/id';
-import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
+import {
+  createDocumentAuditLogData,
+  extractRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
 import { createRecipientAuthOptions } from '@documenso/lib/utils/document-auth';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType, RecipientRole, SendStatus, SigningStatus } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
+import type { TRecipientIdentifier } from '../../types/recipient-identifier';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
-import { mapRecipientToLegacyRecipient } from '../../utils/recipients';
+import {
+  assertRecipientIdentifiersAllowed,
+  mapRecipientToLegacyRecipient,
+  normalizeRecipientIdentifier,
+} from '../../utils/recipients';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { lockEnvelope } from '../envelope/lock-envelope';
@@ -21,14 +29,13 @@ export interface CreateEnvelopeRecipientsOptions {
   userId: number;
   teamId: number;
   id: EnvelopeIdOptions;
-  recipients: {
-    email: string;
+  recipients: (TRecipientIdentifier & {
     name: string;
     role: RecipientRole;
     signingOrder?: number | null;
     accessAuth?: TRecipientAccessAuthTypes[];
     actionAuth?: TRecipientActionAuthTypes[];
-  }[];
+  })[];
   requestMetadata?: ApiRequestMetadata;
 }
 
@@ -49,6 +56,11 @@ export const createEnvelopeRecipients = async ({
   const envelope = await prisma.envelope.findFirst({
     where: envelopeWhereInput,
     include: {
+      documentMeta: {
+        select: {
+          allowedRecipientIdentifiers: true,
+        },
+      },
       team: {
         select: {
           organisation: {
@@ -114,29 +126,36 @@ export const createEnvelopeRecipients = async ({
     const normalizedRecipients = assignOmittedRecipientSigningOrders({
       recipients: recipientsToCreate.map((recipient) => ({
         ...recipient,
-        email: recipient.email.toLowerCase(),
+        ...normalizeRecipientIdentifier(recipient),
+        authOptions: createRecipientAuthOptions({
+          accessAuth: recipient.accessAuth ?? [],
+          actionAuth: recipient.actionAuth ?? [],
+        }),
       })),
       existingRecipients,
     });
 
+    assertRecipientIdentifiersAllowed({
+      internalVersion: envelope.internalVersion,
+      allowedIdentifierTypes: envelope.documentMeta.allowedRecipientIdentifiers,
+      documentAuthOptions: envelope.authOptions,
+      recipients: [...existingRecipients, ...normalizedRecipients],
+    });
+
     return await Promise.all(
       normalizedRecipients.map(async (recipient) => {
-        const authOptions = createRecipientAuthOptions({
-          accessAuth: recipient.accessAuth ?? [],
-          actionAuth: recipient.actionAuth ?? [],
-        });
-
         const createdRecipient = await tx.recipient.create({
           data: {
             envelopeId: envelope.id,
             name: recipient.name,
-            email: recipient.email,
+            identifierType: recipient.identifierType,
+            identifierValue: recipient.identifierValue,
             role: recipient.role,
             signingOrder: recipient.signingOrder,
             token: nanoid(),
             sendStatus: recipient.role === RecipientRole.CC ? SendStatus.SENT : SendStatus.NOT_SENT,
             signingStatus: recipient.role === RecipientRole.CC ? SigningStatus.SIGNED : SigningStatus.NOT_SIGNED,
-            authOptions,
+            authOptions: recipient.authOptions,
           },
         });
 
@@ -148,7 +167,7 @@ export const createEnvelopeRecipients = async ({
               envelopeId: envelope.id,
               metadata: requestMetadata,
               data: {
-                recipientEmail: createdRecipient.email,
+                ...extractRecipientAuditLogIdentifier(createdRecipient),
                 recipientName: createdRecipient.name,
                 recipientId: createdRecipient.id,
                 recipientRole: createdRecipient.role,

@@ -15,8 +15,10 @@ import {
   ZDocumentMetaDateFormatSchema,
   ZDocumentMetaTimezoneSchema,
 } from '@documenso/lib/types/document-meta';
+import { ZRecipientIdentifierTypesSchema } from '@documenso/lib/types/recipient-identifier';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { isHttpUrl } from '@documenso/lib/utils/is-http-url';
+import { isRecipientIdentifierPlaceholder } from '@documenso/lib/utils/recipients';
 import { canAccessTeamDocument, DocumentSignatureType, extractTeamSignatureSettings } from '@documenso/lib/utils/teams';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { trpc } from '@documenso/trpc/react';
@@ -120,6 +122,9 @@ export const ZAddSettingsFormSchema = z.object({
     }),
     envelopeExpirationPeriod: ZEnvelopeExpirationPeriod.nullish(),
     reminderSettings: ZEnvelopeReminderSettings.nullish(),
+    allowedRecipientIdentifiers: ZRecipientIdentifierTypesSchema.min(1, {
+      message: msg`At least one recipient identifier must be enabled`.id,
+    }),
   }),
 });
 
@@ -188,6 +193,11 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
     documentAuth: envelope.authOptions,
   });
 
+  const usedIdentifierTypes = envelope.recipients
+    .filter((recipient) => !isRecipientIdentifierPlaceholder(recipient))
+    .map((recipient) => recipient.identifierType);
+  const hasPhoneRecipient = usedIdentifierTypes.includes('phone');
+
   const createDefaultValues = () => {
     return {
       templateType: envelope.templateType || TemplateType.PRIVATE,
@@ -210,6 +220,7 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
         signatureTypes: extractTeamSignatureSettings(envelope.documentMeta),
         envelopeExpirationPeriod: envelope.documentMeta?.envelopeExpirationPeriod ?? null,
         reminderSettings: envelope.documentMeta?.reminderSettings ?? null,
+        allowedRecipientIdentifiers: envelope.documentMeta.allowedRecipientIdentifiers,
       },
     };
   };
@@ -259,7 +270,16 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
       emailReplyTo,
       envelopeExpirationPeriod,
       reminderSettings,
+      allowedRecipientIdentifiers,
     } = data.meta;
+
+    if (usedIdentifierTypes.some((type) => !allowedRecipientIdentifiers.includes(type))) {
+      form.setError('meta.allowedRecipientIdentifiers', {
+        message: t`An identifier can't be removed while recipients still use it.`,
+      });
+
+      return;
+    }
 
     const parsedGlobalAccessAuth = z.array(ZDocumentAccessAuthTypesSchema).safeParse(data.globalAccessAuth);
 
@@ -288,6 +308,7 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
           uploadSignatureEnabled: signatureTypes.includes(DocumentSignatureType.UPLOAD),
           envelopeExpirationPeriod,
           reminderSettings,
+          allowedRecipientIdentifiers,
         },
       });
 
@@ -472,6 +493,46 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
                           )}
                         />
                       )}
+
+                      <FormField
+                        control={form.control}
+                        name="meta.allowedRecipientIdentifiers"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>
+                              <Trans>Allowed Recipient Identifiers</Trans>
+                            </FormLabel>
+
+                            <FormControl>
+                              <MultiSelectCombobox
+                                options={[
+                                  {
+                                    label: t`Email`,
+                                    value: 'email',
+                                  },
+                                  {
+                                    label: t`Phone`,
+                                    value: 'phone',
+                                  },
+                                ]}
+                                selectedValues={field.value}
+                                onChange={field.onChange}
+                                className="w-full bg-background"
+                                enableSearch={false}
+                                emptySelectionPlaceholder={t`Select recipient identifiers`}
+                              />
+                            </FormControl>
+
+                            <FormDescription>
+                              <Trans>
+                                Phone recipients are not notified, so their signing links must be shared manually.
+                              </Trans>
+                            </FormDescription>
+
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
 
                       {settings.allowConfigureDateFormat && (
                         <FormField
@@ -902,10 +963,23 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
                               <FormControl>
                                 <DocumentGlobalAuthActionSelect
                                   value={field.value}
-                                  disabled={field.disabled}
+                                  // Existing auth stays editable so it can be removed.
+                                  disabled={
+                                    field.disabled ||
+                                    (hasPhoneRecipient && documentAuthOption.globalActionAuth.length === 0)
+                                  }
                                   onValueChange={field.onChange}
                                 />
                               </FormControl>
+
+                              {hasPhoneRecipient && (
+                                <FormDescription>
+                                  <Trans>
+                                    Recipient authentication needs an email, so it can't be used while the document has
+                                    phone recipients.
+                                  </Trans>
+                                </FormDescription>
+                              )}
                             </FormItem>
                           )}
                         />
@@ -924,10 +998,22 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
                             <FormControl>
                               <DocumentGlobalAuthAccessSelect
                                 value={field.value}
-                                disabled={field.disabled}
+                                disabled={
+                                  field.disabled ||
+                                  (hasPhoneRecipient && documentAuthOption.globalAccessAuth.length === 0)
+                                }
                                 onValueChange={field.onChange}
                               />
                             </FormControl>
+
+                            {hasPhoneRecipient && (
+                              <FormDescription>
+                                <Trans>
+                                  Recipient authentication needs an email, so it can't be used while the document has
+                                  phone recipients.
+                                </Trans>
+                              </FormDescription>
+                            )}
                           </FormItem>
                         )}
                       />

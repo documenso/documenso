@@ -209,7 +209,7 @@ test.describe('document editor', () => {
 
     // Verify recipients were included.
     expect(createdTemplate!.recipients.length).toBe(1);
-    expect(createdTemplate!.recipients[0].email).toBe(surface.userEmail);
+    expect(createdTemplate!.recipients[0].identifierValue).toBe(surface.userEmail);
 
     // Verify fields were included.
     expect(createdTemplate!.recipients[0].fields.length).toBe(1);
@@ -325,7 +325,7 @@ test.describe('document editor', () => {
 
     // Verify recipients were included.
     expect(createdTemplate!.recipients.length).toBe(1);
-    expect(createdTemplate!.recipients[0].email).toBe(recipientEmail);
+    expect(createdTemplate!.recipients[0].identifierValue).toBe(recipientEmail);
 
     // Verify no fields were included.
     expect(createdTemplate!.recipients[0].fields.length).toBe(0);

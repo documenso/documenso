@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
 import { createApiToken } from '@documenso/lib/server-only/public-api/create-api-token';
+import type { TRecipientIdentifierType } from '@documenso/lib/types/recipient-identifier';
 import { mapSecondaryIdToTemplateId } from '@documenso/lib/utils/envelope';
 import { seedUser } from '@documenso/prisma/seed/users';
 import type {
@@ -52,7 +53,9 @@ const fieldGroupsPdfBuffer = fs.readFileSync(path.join(__dirname, '../../../../a
 // ---------------------------------------------------------------------------
 
 export type ApiRecipient = {
-  email: string;
+  email?: string;
+  identifierType?: TRecipientIdentifierType;
+  identifierValue?: string;
   name?: string;
   role?: 'SIGNER' | 'APPROVER' | 'VIEWER' | 'CC' | 'ASSISTANT';
   signingOrder?: number;
@@ -196,6 +199,8 @@ export const apiCreateEnvelope = async (
     payload.recipients = recipients.map((r) => {
       const recipientPayload: Record<string, unknown> = {
         email: r.email,
+        identifierType: r.identifierType,
+        identifierValue: r.identifierValue,
         name: r.name ?? r.email,
         role: r.role ?? 'SIGNER',
       };
@@ -315,6 +320,8 @@ export const apiCreateRecipients = async (
     data: recipients.map((r) => {
       const recipientPayload: Record<string, unknown> = {
         email: r.email,
+        identifierType: r.identifierType,
+        identifierValue: r.identifierValue,
         name: r.name ?? r.email,
         role: r.role ?? 'SIGNER',
       };

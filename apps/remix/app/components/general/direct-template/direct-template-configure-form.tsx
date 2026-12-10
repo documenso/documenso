@@ -57,7 +57,7 @@ export const DirectTemplateConfigureForm = ({
     if (recipient.id === directTemplateRecipient.id) {
       return {
         ...recipient,
-        email: '',
+        identifierValue: '',
       };
     }
 

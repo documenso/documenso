@@ -4,7 +4,7 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-log
 import type { RequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
 import { getRecipientFieldsWhereInput } from '@documenso/lib/utils/recipient-queries';
-import { assertRecipientNotExpired } from '@documenso/lib/utils/recipients';
+import { assertRecipientNotExpired, extractRecipientEmail } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, RecipientRole, SigningStatus } from '@prisma/client';
 
@@ -100,7 +100,7 @@ export const removeSignedFieldWithToken = async ({
           envelopeId: envelope.id,
           user: {
             name: recipient.name,
-            email: recipient.email,
+            email: extractRecipientEmail(recipient),
           },
           requestMetadata,
           data: {

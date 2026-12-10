@@ -9,8 +9,11 @@ import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-recipient-by-token';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
 import { extractRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
-import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
-import { formatSigningLink } from '@documenso/lib/utils/recipients';
+import {
+  createDocumentAuditLogData,
+  extractRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
+import { extractRecipientEmail, formatSigningLink } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { sValidator } from '@hono/standard-validator';
 import type { Context } from 'hono';
@@ -293,10 +296,10 @@ const completeCscCallback = async ({ c, query, cookie, embedNonce, embedOutcome 
         data: createDocumentAuditLogData({
           type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_CSC_AUTHENTICATED,
           envelopeId: recipient.envelopeId,
-          user: { name: recipient.name, email: recipient.email },
+          user: { name: recipient.name, email: extractRecipientEmail(recipient) },
           requestMetadata: extractRequestMetadata(c.req.raw),
           data: {
-            recipientEmail: recipient.email,
+            ...extractRecipientAuditLogIdentifier(recipient),
             recipientName: recipient.name,
             recipientId: recipient.id,
             recipientRole: recipient.role,
@@ -336,10 +339,10 @@ const completeCscCallback = async ({ c, query, cookie, embedNonce, embedOutcome 
           data: createDocumentAuditLogData({
             type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_CSC_AUTHENTICATION_FAILED,
             envelopeId: recipient.envelopeId,
-            user: { name: recipient.name, email: recipient.email },
+            user: { name: recipient.name, email: extractRecipientEmail(recipient) },
             requestMetadata: extractRequestMetadata(c.req.raw),
             data: {
-              recipientEmail: recipient.email,
+              ...extractRecipientAuditLogIdentifier(recipient),
               recipientName: recipient.name,
               recipientId: recipient.id,
               recipientRole: recipient.role,
@@ -426,10 +429,10 @@ const completeCscCallback = async ({ c, query, cookie, embedNonce, embedOutcome 
     data: createDocumentAuditLogData({
       type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_CSC_AUTHORIZED,
       envelopeId: recipient.envelopeId,
-      user: { name: recipient.name, email: recipient.email },
+      user: { name: recipient.name, email: extractRecipientEmail(recipient) },
       requestMetadata: extractRequestMetadata(c.req.raw),
       data: {
-        recipientEmail: recipient.email,
+        ...extractRecipientAuditLogIdentifier(recipient),
         recipientName: recipient.name,
         recipientId: recipient.id,
         recipientRole: recipient.role,

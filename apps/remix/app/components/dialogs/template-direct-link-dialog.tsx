@@ -5,6 +5,7 @@ import { DIRECT_TEMPLATE_RECIPIENT_EMAIL } from '@documenso/lib/constants/direct
 import { RECIPIENT_ROLES_DESCRIPTION } from '@documenso/lib/constants/recipient-roles';
 import { DIRECT_TEMPLATE_DOCUMENTATION } from '@documenso/lib/constants/template';
 import type { TRecipientLite } from '@documenso/lib/types/recipient';
+import { isRecipientEmailEqual } from '@documenso/lib/utils/recipients';
 import { formatDirectTemplatePath } from '@documenso/lib/utils/templates';
 import { trpc as trpcReact } from '@documenso/trpc/react';
 import { AnimateGenericFadeInOut } from '@documenso/ui/components/animate/animate-generic-fade-in-out';
@@ -37,7 +38,7 @@ import { match, P } from 'ts-pattern';
 type TemplateDirectLinkDialogProps = {
   templateId: number;
   directLink?: Pick<TemplateDirectLink, 'token' | 'enabled'> | null;
-  recipients: TRecipientLite[];
+  recipients: Omit<TRecipientLite, 'email'>[];
   trigger?: React.ReactNode;
   triggerSizeVariant?: 'default' | 'sm' | 'lg';
   onCreateSuccess?: () => Promise<void> | void;
@@ -307,7 +308,7 @@ export const TemplateDirectLinkDialog = ({
                             <TableCell>
                               <div className="text-muted-foreground text-sm">
                                 <p>{row.name}</p>
-                                <p className="text-muted-foreground/70 text-xs">{row.email}</p>
+                                <p className="text-muted-foreground/70 text-xs">{row.identifierValue}</p>
                               </div>
                             </TableCell>
 
@@ -329,7 +330,9 @@ export const TemplateDirectLinkDialog = ({
                   </div>
 
                   {/* Prevent creating placeholder direct template recipient if the email already exists. */}
-                  {!recipients.some((recipient) => recipient.email === DIRECT_TEMPLATE_RECIPIENT_EMAIL) && (
+                  {!recipients.some((recipient) =>
+                    isRecipientEmailEqual(recipient, DIRECT_TEMPLATE_RECIPIENT_EMAIL),
+                  ) && (
                     <DialogFooter className="mx-auto">
                       <div className="flex flex-col items-center justify-center">
                         {validDirectTemplateRecipients.length !== 0 && (

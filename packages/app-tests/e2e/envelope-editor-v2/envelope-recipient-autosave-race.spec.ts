@@ -122,13 +122,13 @@ const assertEnvelopeRecipientsPersisted = async (surface: TEnvelopeEditorSurface
     },
   });
 
-  const persistedEmails = envelope.recipients.map((recipient) => recipient.email).filter(Boolean);
+  const persistedEmails = envelope.recipients.map((recipient) => recipient.identifierValue).filter(Boolean);
 
   // eslint-disable-next-line no-console
   console.log(
     '[test] persisted recipients:',
     JSON.stringify(
-      envelope.recipients.map((recipient) => ({ name: recipient.name, email: recipient.email })),
+      envelope.recipients.map((recipient) => ({ name: recipient.name, email: recipient.identifierValue })),
       null,
       2,
     ),

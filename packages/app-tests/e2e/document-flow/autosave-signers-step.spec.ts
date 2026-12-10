@@ -54,7 +54,7 @@ test.describe('AutoSave Signers Step', () => {
       });
 
       expect(retrievedRecipients.length).toBe(1);
-      expect(retrievedRecipients[0].email).toBe('recipient1@documenso.com');
+      expect(retrievedRecipients[0].identifierValue).toBe('recipient1@documenso.com');
       expect(retrievedRecipients[0].name).toBe('Recipient 1');
     }).toPass();
   });
@@ -78,7 +78,7 @@ test.describe('AutoSave Signers Step', () => {
       });
 
       expect(retrievedRecipients.length).toBe(1);
-      expect(retrievedRecipients[0].email).toBe(user.email);
+      expect(retrievedRecipients[0].identifierValue).toBe(user.email);
       expect(retrievedRecipients[0].name).toBe(user.name);
     }).toPass();
   });
@@ -106,7 +106,7 @@ test.describe('AutoSave Signers Step', () => {
       });
 
       expect(retrievedRecipients.length).toBe(1);
-      expect(retrievedRecipients[0].email).toBe('manager@documenso.com');
+      expect(retrievedRecipients[0].identifierValue).toBe('manager@documenso.com');
       expect(retrievedRecipients[0].name).toBe('Documenso Manager');
       expect(retrievedRecipients[0].role).toBe('CC');
     }).toPass();
@@ -166,9 +166,9 @@ test.describe('AutoSave Signers Step', () => {
       expect(retrievedDocumentData.documentMeta?.allowDictateNextSigner).toBe(true);
       expect(retrievedRecipients.length).toBe(3);
 
-      const firstRecipient = retrievedRecipients.find((r) => r.email === 'recipient1@documenso.com');
-      const secondRecipient = retrievedRecipients.find((r) => r.email === 'recipient2@documenso.com');
-      const thirdRecipient = retrievedRecipients.find((r) => r.email === 'recipient3@documenso.com');
+      const firstRecipient = retrievedRecipients.find((r) => r.identifierValue === 'recipient1@documenso.com');
+      const secondRecipient = retrievedRecipients.find((r) => r.identifierValue === 'recipient2@documenso.com');
+      const thirdRecipient = retrievedRecipients.find((r) => r.identifierValue === 'recipient3@documenso.com');
 
       expect(firstRecipient?.signingOrder).toBe(2);
       expect(secondRecipient?.signingOrder).toBe(3);

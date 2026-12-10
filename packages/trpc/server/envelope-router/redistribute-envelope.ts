@@ -1,5 +1,5 @@
 import { resendDocument } from '@documenso/lib/server-only/document/resend-document';
-import { formatSigningLink } from '@documenso/lib/utils/recipients';
+import { extractRecipientEmail, formatSigningLink } from '@documenso/lib/utils/recipients';
 
 import { authenticatedProcedure } from '../trpc';
 import {
@@ -40,7 +40,9 @@ export const redistributeEnvelopeRoute = authenticatedProcedure
       recipients: envelope.recipients.map((recipient) => ({
         id: recipient.id,
         name: recipient.name,
-        email: recipient.email,
+        identifierType: recipient.identifierType,
+        identifierValue: recipient.identifierValue,
+        email: extractRecipientEmail(recipient),
         token: recipient.token,
         role: recipient.role,
         signingOrder: recipient.signingOrder,

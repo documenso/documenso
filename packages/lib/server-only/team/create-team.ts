@@ -191,6 +191,7 @@ export const createTeam = async ({
           data: {
             ...generateDefaultTeamSettings(),
             defaultRecipients: Prisma.DbNull,
+            allowedRecipientIdentifiers: Prisma.DbNull,
             id: generateDatabaseId('team_setting'),
           },
         });

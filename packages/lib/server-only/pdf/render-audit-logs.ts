@@ -19,13 +19,13 @@ import { APP_I18N_OPTIONS } from '../../constants/i18n';
 import { RECIPIENT_ROLES_DESCRIPTION } from '../../constants/recipient-roles';
 import type { TDocumentAuditLog } from '../../types/document-audit-logs';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
-import { formatDocumentAuditLogAction } from '../../utils/document-audit-logs';
+import { extractDocumentAuditLogActorIdentifier, formatDocumentAuditLogAction } from '../../utils/document-audit-logs';
 import { ensureFontLibrary } from './helpers';
 
 export type AuditLogRecipient = {
   id: number;
   name: string;
-  email: string;
+  identifierValue: string;
   role: RecipientRole;
 };
 
@@ -273,7 +273,7 @@ const renderOverviewCard = (options: RenderOverviewCardOptions) => {
     label: i18n._(msg`Recipients`),
     text: recipients.map(
       (recipient) =>
-        `[${i18n._(RECIPIENT_ROLES_DESCRIPTION[recipient.role].roleName)}] ${recipient.name} (${recipient.email})`,
+        `[${i18n._(RECIPIENT_ROLES_DESCRIPTION[recipient.role].roleName)}] ${recipient.name} (${recipient.identifierValue})`,
     ),
     width: columnWidth,
     groupX: columnWidth + columnSpacing,
@@ -388,7 +388,7 @@ const renderRow = (options: RenderRowOptions) => {
   // Row 1 Column 1
   const userLabel = renderVerticalLabelAndText({
     label: i18n._(msg`User`).toUpperCase(),
-    text: auditLog.email || 'N/A',
+    text: extractDocumentAuditLogActorIdentifier(auditLog) || 'N/A',
     align: 'left',
     width: columnWidth,
     textFontFamily: 'ui-monospace',

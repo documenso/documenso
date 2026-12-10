@@ -34,14 +34,19 @@ export const searchTemplatesWithKeyword = async ({ query, userId, limit = 20 }: 
       { title: { contains: query, mode: 'insensitive' } },
       {
         recipients: {
-          some: { email: { contains: query, mode: 'insensitive' } },
+          some: {
+            identifierValue: {
+              contains: query,
+              mode: 'insensitive',
+            },
+          },
         },
       },
     ],
   };
 
   const filters: Prisma.EnvelopeWhereInput[] = [
-    // Templates owned by the user matching title or recipient email.
+    // Templates owned by the user matching title or recipient identifier.
     {
       userId,
       deletedAt: null,
@@ -72,7 +77,7 @@ export const searchTemplatesWithKeyword = async ({ query, userId, limit = 20 }: 
       visibility: true,
       recipients: {
         select: {
-          email: true,
+          identifierValue: true,
         },
       },
       team: {
@@ -121,7 +126,7 @@ export const searchTemplatesWithKeyword = async ({ query, userId, limit = 20 }: 
       return {
         title: envelope.title,
         path,
-        value: [envelope.id, envelope.title, ...envelope.recipients.map((r) => r.email)].join(' '),
+        value: [envelope.id, envelope.title, ...envelope.recipients.map((r) => r.identifierValue)].join(' '),
       };
     });
 

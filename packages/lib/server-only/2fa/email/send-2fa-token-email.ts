@@ -1,5 +1,5 @@
 import { AccessAuth2FAEmailTemplate } from '@documenso/email/templates/access-auth-2fa';
-import { isRecipientEmailValidForSending } from '@documenso/lib/utils/recipients';
+import { extractRecipientEmail, isRecipientEmailValidForSending } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { msg } from '@lingui/core/macro';
 import { EnvelopeType } from '@prisma/client';
@@ -73,9 +73,11 @@ export const send2FATokenEmail = async ({ token, envelopeId }: Send2FATokenEmail
     });
   }
 
+  const recipientEmail = extractRecipientEmail(recipient);
+
   const twoFactorTokenToken = await generateTwoFactorTokenFromEmail({
     envelopeId,
-    email: recipient.email,
+    email: recipientEmail,
   });
 
   const { branding, emailLanguage, senderEmail, replyToEmail, emailTransport } = await getEmailContext({
@@ -94,7 +96,7 @@ export const send2FATokenEmail = async ({ token, envelopeId }: Send2FATokenEmail
   const template = createElement(AccessAuth2FAEmailTemplate, {
     documentTitle: envelope.title,
     userName: recipient.name,
-    userEmail: recipient.email,
+    userEmail: recipientEmail,
     code: twoFactorTokenToken,
     expiresInMinutes: TWO_FACTOR_EMAIL_EXPIRATION_MINUTES,
     assetBaseUrl: NEXT_PUBLIC_WEBAPP_URL(),
@@ -109,7 +111,7 @@ export const send2FATokenEmail = async ({ token, envelopeId }: Send2FATokenEmail
   // open during network I/O.
   await emailTransport.sendMail({
     to: {
-      address: recipient.email,
+      address: recipientEmail,
       name: recipient.name,
     },
     from: senderEmail,
@@ -124,7 +126,7 @@ export const send2FATokenEmail = async ({ token, envelopeId }: Send2FATokenEmail
       type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_ACCESS_AUTH_2FA_REQUESTED,
       envelopeId: envelope.id,
       data: {
-        recipientEmail: recipient.email,
+        recipientEmail,
         recipientName: recipient.name,
         recipientId: recipient.id,
         method: 'email',

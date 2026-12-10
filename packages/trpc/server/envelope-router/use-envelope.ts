@@ -4,7 +4,7 @@ import { sendDocument } from '@documenso/lib/server-only/document/send-document'
 import { getEnvelopeById } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
 import { createDocumentFromTemplate } from '@documenso/lib/server-only/template/create-document-from-template';
 import { putNormalizedPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
-import { formatSigningLink } from '@documenso/lib/utils/recipients';
+import { extractRecipientEmail, formatSigningLink, resolveRecipientIdentifier } from '@documenso/lib/utils/recipients';
 import { EnvelopeType } from '@prisma/client';
 import { match, P } from 'ts-pattern';
 
@@ -40,6 +40,9 @@ export const useEnvelopeRoute = authenticatedProcedure
         folderId,
       },
     });
+
+    // Resolved before any file is uploaded, so an invalid identifier doesn't leave orphaned files.
+    const resolvedRecipients = recipients.map(resolveRecipientIdentifier);
 
     const limits = await getServerLimits({ userId: user.id, teamId });
 
@@ -125,7 +128,7 @@ export const useEnvelopeRoute = authenticatedProcedure
       externalId,
       teamId,
       userId: user.id,
-      recipients,
+      recipients: resolvedRecipients,
       customDocumentData: customDocumentDataMapped,
       requestMetadata: ctx.metadata,
       folderId,
@@ -164,7 +167,9 @@ export const useEnvelopeRoute = authenticatedProcedure
       recipients: createdEnvelope.recipients.map((recipient) => ({
         id: recipient.id,
         name: recipient.name,
-        email: recipient.email,
+        identifierType: recipient.identifierType,
+        identifierValue: recipient.identifierValue,
+        email: extractRecipientEmail(recipient),
         token: recipient.token,
         role: recipient.role,
         signingOrder: recipient.signingOrder,

@@ -135,7 +135,7 @@ const RecipientRow = ({ recipient, signingToken }: RecipientRowProps) => {
       />
 
       <div className="min-w-0 flex-1 text-xs leading-snug">
-        <p className="truncate text-foreground">{recipient.email || recipient.name}</p>
+        <p className="truncate text-foreground">{recipient.identifierValue || recipient.name}</p>
         <p className="truncate text-muted-foreground">{_(RECIPIENT_ROLES_DESCRIPTION[recipient.role].roleName)}</p>
       </div>
     </>

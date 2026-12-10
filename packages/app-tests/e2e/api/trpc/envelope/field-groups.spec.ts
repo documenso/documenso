@@ -1203,7 +1203,8 @@ test.describe('[ENVELOPE_FIELD_GROUPS]', () => {
         data: JSON.stringify({
           json: {
             directTemplateToken: directLink.token,
-            directRecipientEmail: `direct-group-${Date.now()}@test.documenso.com`,
+            directRecipientIdentifierType: 'email',
+            directRecipientIdentifierValue: `direct-group-${Date.now()}@test.documenso.com`,
             templateUpdatedAt: updatedAt.toISOString(),
             signedFieldValues: [
               { token: '', fieldId: signatureField?.id, value: 'Direct Signer', isBase64: false },
@@ -1259,7 +1260,8 @@ test.describe('[ENVELOPE_FIELD_GROUPS]', () => {
         data: JSON.stringify({
           json: {
             directTemplateToken: directLink.token,
-            directRecipientEmail: `direct-checkbox-${Date.now()}@test.documenso.com`,
+            directRecipientIdentifierType: 'email',
+            directRecipientIdentifierValue: `direct-checkbox-${Date.now()}@test.documenso.com`,
             templateUpdatedAt: updatedAt.toISOString(),
             signedFieldValues: [
               { token: '', fieldId: signatureField?.id, value: 'Direct Signer', isBase64: false },
@@ -1314,7 +1316,8 @@ test.describe('[ENVELOPE_FIELD_GROUPS]', () => {
         data: JSON.stringify({
           json: {
             directTemplateToken: directLink.token,
-            directRecipientEmail: `direct-radio-${Date.now()}@test.documenso.com`,
+            directRecipientIdentifierType: 'email',
+            directRecipientIdentifierValue: `direct-radio-${Date.now()}@test.documenso.com`,
             templateUpdatedAt: updatedAt.toISOString(),
             signedFieldValues: [
               { token: '', fieldId: signatureField?.id, value: 'Direct Signer', isBase64: false },

@@ -102,8 +102,8 @@ test('[NEXT_RECIPIENT_DICTATION]: viewer can mark as viewed when the next step i
   const groupAAfter = await prisma.recipient.findUniqueOrThrow({ where: { id: groupA.id } });
   const groupBAfter = await prisma.recipient.findUniqueOrThrow({ where: { id: groupB.id } });
 
-  expect(groupAAfter.email).toBe(groupA.email);
-  expect(groupBAfter.email).toBe(groupB.email);
+  expect(groupAAfter.identifierValue).toBe(groupA.identifierValue);
+  expect(groupBAfter.identifierValue).toBe(groupB.identifierValue);
 });
 
 test('[NEXT_RECIPIENT_DICTATION]: viewer can mark as viewed when they are the last recipient', async ({ page }) => {

@@ -6,8 +6,8 @@ import { EnvelopeType, RecipientRole, SendStatus } from '@prisma/client';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
 import { extractDerivedDocumentEmailSettings } from '../../types/document-email';
-import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
-import { canRecipientBeModified, isRecipientEmailValidForSending } from '../../utils/recipients';
+import { createDocumentAuditLogData, extractRecipientAuditLogIdentifier } from '../../utils/document-audit-logs';
+import { canRecipientBeModified, extractRecipientEmail, isRecipientEmailValidForSending } from '../../utils/recipients';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
@@ -152,7 +152,7 @@ export const deleteEnvelopeRecipient = async ({
           envelopeId: envelope.id,
           metadata: requestMetadata,
           data: {
-            recipientEmail: lockedRecipient.email,
+            ...extractRecipientAuditLogIdentifier(lockedRecipient),
             recipientName: lockedRecipient.name,
             recipientId: lockedRecipient.id,
             recipientRole: lockedRecipient.role,
@@ -185,7 +185,7 @@ export const deleteEnvelopeRecipient = async ({
       name: 'send.recipient.removed.email',
       payload: {
         envelopeId: envelope.id,
-        recipientEmail: deletedRecipient.email,
+        recipientEmail: extractRecipientEmail(deletedRecipient),
         recipientName: deletedRecipient.name,
         inviterName: envelope.team?.name || user.name || undefined,
       },

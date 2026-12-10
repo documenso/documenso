@@ -277,22 +277,22 @@ const findTeamsByText = async (query: string) => {
 const recipientSelect = {
   id: true,
   name: true,
-  email: true,
+  identifierValue: true,
   envelope: { select: { id: true, title: true } },
 } as const;
 
 type RecipientRow = {
   id: number;
   name: string;
-  email: string;
+  identifierValue: string;
   envelope: { id: string; title: string };
 };
 
 const mapRecipient = (recipient: RecipientRow): AdminGlobalSearchResult => ({
-  label: recipient.email,
+  label: recipient.identifierValue,
   sublabel: joinSublabel([`#${recipient.id}`, recipient.name, recipient.envelope.title]),
   path: `/admin/documents/${recipient.envelope.id}`,
-  value: `recipient ${recipient.id} ${recipient.name} ${recipient.email} ${recipient.envelope.title}`,
+  value: `recipient ${recipient.id} ${recipient.name} ${recipient.identifierValue} ${recipient.envelope.title}`,
 });
 
 const findRecipientsById = async (id: number) => {
@@ -311,7 +311,10 @@ const findRecipientsByText = async (query: string) => {
   const recipients = await prisma.recipient.findMany({
     where: {
       envelope: { type: EnvelopeType.DOCUMENT },
-      OR: [{ email: { contains: query, mode: 'insensitive' } }, { name: { contains: query, mode: 'insensitive' } }],
+      OR: [
+        { identifierValue: { contains: query, mode: 'insensitive' } },
+        { name: { contains: query, mode: 'insensitive' } },
+      ],
     },
     orderBy: { id: 'desc' },
     take: ADMIN_SEARCH_RESULTS_PER_TYPE,

@@ -74,7 +74,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     },
     recipients: envelope.recipients.map((recipient) => ({
       id: recipient.id,
-      email: recipient.email,
+      identifierValue: recipient.identifierValue,
       name: recipient.name,
       role: recipient.role,
     })),
@@ -123,11 +123,11 @@ export default function DocumentsLogsPage({ loaderData }: Route.ComponentProps) 
     },
   ];
 
-  const formatRecipientText = (recipient: Pick<Recipient, 'email' | 'name' | 'role'>) => {
-    let text = recipient.email;
+  const formatRecipientText = (recipient: Pick<Recipient, 'identifierValue' | 'name' | 'role'>) => {
+    let text = recipient.identifierValue;
 
     if (recipient.name) {
-      text = `${recipient.name} (${recipient.email})`;
+      text = `${recipient.name} (${recipient.identifierValue})`;
     }
 
     return `[${recipient.role}] ${text}`;

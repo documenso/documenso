@@ -11,12 +11,14 @@ import {
   ZTextFieldMeta,
 } from '@documenso/lib/types/field-meta';
 import type { CompletedField } from '@documenso/lib/types/fields';
+import type { TRecipientIdentifier } from '@documenso/lib/types/recipient-identifier';
 import {
   fieldsContainUnsignedRequiredField,
   isFieldUnsignedAndRequired,
 } from '@documenso/lib/utils/advanced-fields-helpers';
 import { getDocumentDataUrlForPdfViewer } from '@documenso/lib/utils/envelope-download';
 import { validateFieldsInserted } from '@documenso/lib/utils/fields';
+import { isRecipientEmailEqual } from '@documenso/lib/utils/recipients';
 import type { FieldWithSignatureAndFieldMeta } from '@documenso/prisma/types/field-with-signature-and-fieldmeta';
 import type { RecipientWithFields } from '@documenso/prisma/types/recipient-with-fields';
 import { trpc } from '@documenso/trpc/react';
@@ -68,7 +70,7 @@ export type DocumentSigningPageViewV1Props = {
    * recipient list — must not be re-derived from the role-scoped
    * `allRecipients`.
    */
-  nextRecipient?: Pick<Recipient, 'name' | 'email'>;
+  nextRecipient?: Pick<Recipient, 'name' | 'identifierType' | 'identifierValue'>;
   branding: DocumentSigningBranding;
   includeSenderDetails: boolean;
 };
@@ -89,7 +91,7 @@ export const DocumentSigningPageViewV1 = ({
   const { derivedRecipientAccessAuth, user: authUser } = useRequiredDocumentSigningAuthContext();
 
   const hasAuthenticator = authUser?.twoFactorEnabled
-    ? authUser.twoFactorEnabled && authUser.email === recipient.email
+    ? authUser.twoFactorEnabled && isRecipientEmailEqual(recipient, authUser.email)
     : false;
 
   const [selectedSignerId, setSelectedSignerId] = useState<number | null>(allRecipients?.[0]?.id);
@@ -112,7 +114,7 @@ export const DocumentSigningPageViewV1 = ({
 
   const completeDocument = async (options: {
     accessAuthOptions?: TRecipientAccessAuth;
-    nextSigner?: { email: string; name: string };
+    nextSigner?: TRecipientIdentifier & { name: string };
   }) => {
     const { accessAuthOptions, nextSigner } = options;
 
@@ -120,7 +122,7 @@ export const DocumentSigningPageViewV1 = ({
       token: recipient.token,
       documentId: document.id,
       accessAuthOptions,
-      ...(nextSigner?.email && nextSigner?.name ? { nextSigner } : {}),
+      ...(nextSigner?.identifierValue && nextSigner?.name ? { nextSigner } : {}),
     };
 
     await completeDocumentWithToken(payload);
@@ -303,9 +305,7 @@ export const DocumentSigningPageViewV1 = ({
                           }
                           recipient={recipient}
                           allowDictateNextSigner={nextRecipient && documentMeta?.allowDictateNextSigner}
-                          defaultNextSigner={
-                            nextRecipient ? { name: nextRecipient.name, email: nextRecipient.email } : undefined
-                          }
+                          defaultNextSigner={nextRecipient}
                         />
                       </div>
                     ),

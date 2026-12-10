@@ -752,7 +752,8 @@ const mapLocalRecipientsToRecipients = ({
     return {
       id: recipientId,
       envelopeId: envelope.id,
-      email: recipient.email,
+      identifierType: recipient.identifierType,
+      identifierValue: recipient.identifierValue,
       name: recipient.name,
       token: foundRecipient?.token || '',
       documentDeletedAt: foundRecipient?.documentDeletedAt || null,

@@ -27,7 +27,11 @@ const PEER_NAME = 'Peer Signer';
 const LATER_EMAIL = 'later@documenso.com';
 const LATER_NAME = 'Later Signer';
 
-const DICTATED = { email: 'dictated@documenso.com', name: 'Dictated Signer' };
+const DICTATED = {
+  identifierType: 'email',
+  identifierValue: 'dictated@documenso.com',
+  name: 'Dictated Signer',
+} as const;
 
 /**
  * Seeds a direct template whose direct recipient sits at `directSigningOrder`,
@@ -60,7 +64,8 @@ const seedDirectTemplateWithPeer = async (options: { peerSigningOrder: number })
     const recipient = await prisma.recipient.create({
       data: {
         envelopeId: template.id,
-        email,
+        identifierType: 'email',
+        identifierValue: email,
         name,
         token: Math.random().toString().slice(2, 12),
         role: RecipientRole.SIGNER,
@@ -112,7 +117,8 @@ const seedDirectTemplateWithPeer = async (options: { peerSigningOrder: number })
 const signDirectTemplate = async (seeded: Awaited<ReturnType<typeof seedDirectTemplateWithPeer>>) =>
   await createDocumentFromDirectTemplate({
     directRecipientName: 'Direct Signer',
-    directRecipientEmail: 'direct-signer@documenso.com',
+    directRecipientIdentifierType: 'email',
+    directRecipientIdentifierValue: 'direct-signer@documenso.com',
     directTemplateToken: seeded.directLinkToken,
     templateUpdatedAt: seeded.templateUpdatedAt,
     signedFieldValues: [
@@ -134,8 +140,8 @@ test('[DIRECT_TEMPLATE_DICTATION]: does not dictate a recipient sharing the dire
 
   const recipients = await prisma.recipient.findMany({ where: { envelopeId } });
 
-  const peer = recipients.find((recipient) => recipient.email === PEER_EMAIL);
-  const dictated = recipients.find((recipient) => recipient.email === DICTATED.email);
+  const peer = recipients.find((recipient) => recipient.identifierValue === PEER_EMAIL);
+  const dictated = recipients.find((recipient) => recipient.identifierValue === DICTATED.identifierValue);
 
   // The same-step peer must be untouched...
   expect(peer).toBeDefined();
@@ -154,13 +160,13 @@ test('[DIRECT_TEMPLATE_DICTATION]: still dictates the next step when the direct 
   const recipients = await prisma.recipient.findMany({ where: { envelopeId } });
 
   // The order-2 signer is the sole member of the next step, so dictation applies.
-  const dictated = recipients.find((recipient) => recipient.email === DICTATED.email);
+  const dictated = recipients.find((recipient) => recipient.identifierValue === DICTATED.identifierValue);
 
   expect(dictated).toBeDefined();
   expect(dictated?.name).toBe(DICTATED.name);
   expect(dictated?.signingOrder).toBe(2);
 
   // The untouched recipients keep their seeded identities.
-  expect(recipients.some((recipient) => recipient.email === LATER_EMAIL)).toBe(false);
-  expect(recipients.some((recipient) => recipient.email === PEER_EMAIL)).toBe(true);
+  expect(recipients.some((recipient) => recipient.identifierValue === LATER_EMAIL)).toBe(false);
+  expect(recipients.some((recipient) => recipient.identifierValue === PEER_EMAIL)).toBe(true);
 });

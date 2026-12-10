@@ -9,6 +9,7 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-log
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { getTranslations } from '@documenso/lib/utils/i18n';
+import { extractRecipientEmail } from '@documenso/lib/utils/recipients';
 import { Card, CardContent } from '@documenso/ui/primitives/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@documenso/ui/primitives/table';
 import { msg } from '@lingui/core/macro';
@@ -182,6 +183,12 @@ export default function SigningCertificate({ loaderData }: Route.ComponentProps)
       [DOCUMENT_AUDIT_LOG_TYPE.EMAIL_SENT]: auditLogs[DOCUMENT_AUDIT_LOG_TYPE.EMAIL_SENT].filter(
         (log) => log.type === DOCUMENT_AUDIT_LOG_TYPE.EMAIL_SENT && log.data.recipientId === recipientId,
       ),
+      [DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_LINK_ISSUED]: auditLogs[
+        DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_LINK_ISSUED
+      ].filter(
+        (log) =>
+          log.type === DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_LINK_ISSUED && log.data.recipientId === recipientId,
+      ),
       [DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_SENT]: auditLogs[DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_SENT].filter(
         (log) => log.type === DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_SENT,
       ),
@@ -231,12 +238,13 @@ export default function SigningCertificate({ loaderData }: Route.ComponentProps)
               {document.recipients.map((recipient, i) => {
                 const logs = getRecipientAuditLogs(recipient.id);
                 const signature = getRecipientSignatureField(recipient.id);
+                const sentLog = logs.EMAIL_SENT[0] ?? logs.DOCUMENT_RECIPIENT_LINK_ISSUED[0];
 
                 return (
                   <TableRow key={i} className="print:break-inside-avoid">
                     <TableCell truncate={false} className="w-[min-content] max-w-[220px] align-top">
                       <div className="hyphens-auto break-words font-medium">{recipient.name}</div>
-                      <div className="break-all">{recipient.email}</div>
+                      <div className="break-all">{recipient.identifierValue}</div>
                       <p className="mt-2 text-muted-foreground text-sm print:text-xs">
                         {_(RECIPIENT_ROLES_DESCRIPTION[recipient.role].roleName)}
                       </p>
@@ -302,8 +310,8 @@ export default function SigningCertificate({ loaderData }: Route.ComponentProps)
                         <p className="text-muted-foreground text-sm print:text-xs">
                           <span className="font-medium">{_(msg`Sent`)}:</span>{' '}
                           <span className="inline-block">
-                            {logs.EMAIL_SENT[0]
-                              ? DateTime.fromJSDate(logs.EMAIL_SENT[0].createdAt)
+                            {sentLog
+                              ? DateTime.fromJSDate(sentLog.createdAt)
                                   .setLocale(APP_I18N_OPTIONS.defaultLocale)
                                   .toFormat('yyyy-MM-dd hh:mm:ss a (ZZZZ)')
                               : logs.DOCUMENT_SENT[0]
@@ -355,7 +363,7 @@ export default function SigningCertificate({ loaderData }: Route.ComponentProps)
                             {recipient.signingStatus === SigningStatus.REJECTED
                               ? recipient.rejectionReason
                               : _(
-                                  isOwner(recipient.email)
+                                  isOwner(extractRecipientEmail(recipient))
                                     ? FRIENDLY_SIGNING_REASONS['__OWNER__']
                                     : FRIENDLY_SIGNING_REASONS[recipient.role],
                                 )}

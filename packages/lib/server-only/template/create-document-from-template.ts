@@ -42,6 +42,7 @@ import {
   ZFieldMetaSchema,
   ZRadioFieldMeta,
 } from '../../types/field-meta';
+import type { TRecipientIdentifier } from '../../types/recipient-identifier';
 import { ZSignatureLevelSchema } from '../../types/signature-level';
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
 import type { ApiRequestMetadata } from '../../universal/extract-request-metadata';
@@ -58,6 +59,11 @@ import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToTemplateId } from '../../utils/envelope';
 import { buildEnvelopeContentCopyData } from '../../utils/envelope-content';
 import { assertFieldGroupsValid } from '../../utils/field-groups';
+import {
+  assertRecipientIdentifiersAllowed,
+  getAllowedRecipientIdentifiers,
+  normalizeRecipientIdentifier,
+} from '../../utils/recipients';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { incrementDocumentId } from '../envelope/increment-id';
@@ -71,7 +77,10 @@ import { getTeamSettings } from '../team/get-team-settings';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 import { getOrganisationTemplateWhereInput } from './get-organisation-template-by-id';
 
-type FinalRecipient = Pick<Recipient, 'name' | 'email' | 'role' | 'authOptions' | 'signingOrder' | 'token'> & {
+type FinalRecipient = Pick<
+  Recipient,
+  'name' | 'identifierType' | 'identifierValue' | 'role' | 'authOptions' | 'signingOrder' | 'token'
+> & {
   templateRecipientId: number;
   fields: Field[];
 };
@@ -81,12 +90,11 @@ export type CreateDocumentFromTemplateOptions = {
   externalId?: string | null;
   userId: number;
   teamId: number;
-  recipients: {
+  recipients: (TRecipientIdentifier & {
     id: number;
     name?: string;
-    email: string;
     signingOrder?: number | null;
-  }[];
+  })[];
   folderId?: string;
   prefillFields?: TFieldMetaPrefillFieldsSchema[];
 
@@ -133,6 +141,12 @@ export type CreateDocumentFromTemplateOptions = {
 
   formValues?: TDocumentFormValues;
   requestMetadata: ApiRequestMetadata;
+
+  /**
+   * For legacy endpoints whose recipients can only be identified by email, so replacing a phone
+   * recipient would change its type. Phone recipients that aren't replaced are kept.
+   */
+  rejectPhoneRecipientOverrides?: boolean;
 };
 
 const getUpdatedFieldMeta = (field: Field, prefillField?: TFieldMetaPrefillFieldsSchema) => {
@@ -321,6 +335,7 @@ export const createDocumentFromTemplate = async ({
   attachments,
   includeContents = true,
   formValues,
+  rejectPhoneRecipientOverrides,
 }: CreateDocumentFromTemplateOptions) => {
   const templateInclude = {
     recipients: {
@@ -411,6 +426,12 @@ export const createDocumentFromTemplate = async ({
         message: `Recipient with ID ${recipient.id} not found in the template.`,
       });
     }
+
+    if (rejectPhoneRecipientOverrides && foundRecipient.identifierType === 'phone') {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: `Recipient with id ${recipient.id} is not identified by an email, use the envelope API to update it`,
+      });
+    }
   });
 
   const { documentAuthOption: templateAuthOptions } = extractDocumentAuthMethods({
@@ -424,7 +445,8 @@ export const createDocumentFromTemplate = async ({
       templateRecipientId: templateRecipient.id,
       fields: templateRecipient.fields,
       name: foundRecipient ? (foundRecipient.name ?? '') : templateRecipient.name,
-      email: foundRecipient ? foundRecipient.email : templateRecipient.email,
+      identifierType: foundRecipient ? foundRecipient.identifierType : templateRecipient.identifierType,
+      identifierValue: foundRecipient ? foundRecipient.identifierValue : templateRecipient.identifierValue,
       role: templateRecipient.role,
       signingOrder: foundRecipient?.signingOrder ?? templateRecipient.signingOrder,
       authOptions: templateRecipient.authOptions,
@@ -436,6 +458,18 @@ export const createDocumentFromTemplate = async ({
     ? ZDefaultRecipientsSchema.parse(settings.defaultRecipients)
     : [];
 
+  const allowedRecipientIdentifiers = getAllowedRecipientIdentifiers(
+    template.internalVersion,
+    template.documentMeta.allowedRecipientIdentifiers,
+  );
+
+  if (defaultRecipients.length > 0 && !allowedRecipientIdentifiers.includes('email')) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message:
+        'Default recipients are identified by email, which this document does not allow. Allow email recipients or remove the default recipients.',
+    });
+  }
+
   const defaultRecipientsFinal: FinalRecipient[] = defaultRecipients.map((recipient) => {
     const authOptions = ZRecipientAuthOptionsSchema.parse({});
 
@@ -443,7 +477,8 @@ export const createDocumentFromTemplate = async ({
       templateRecipientId: -1,
       fields: [],
       name: recipient.name || recipient.email,
-      email: recipient.email,
+      identifierType: 'email',
+      identifierValue: recipient.email,
       role: recipient.role,
       signingOrder: null,
       authOptions: createRecipientAuthOptions({
@@ -452,6 +487,13 @@ export const createDocumentFromTemplate = async ({
       }),
       token: nanoid(),
     };
+  });
+
+  assertRecipientIdentifiersAllowed({
+    internalVersion: template.internalVersion,
+    allowedIdentifierTypes: allowedRecipientIdentifiers,
+    documentAuthOptions: template.authOptions,
+    recipients: [...finalRecipients, ...defaultRecipientsFinal],
   });
 
   // Key = original envelope item ID
@@ -589,6 +631,7 @@ export const createDocumentFromTemplate = async ({
         drawSignatureEnabled: override?.drawSignatureEnabled ?? template.documentMeta?.drawSignatureEnabled,
         allowDictateNextSigner: override?.allowDictateNextSigner ?? template.documentMeta?.allowDictateNextSigner,
         envelopeExpirationPeriod: override?.envelopeExpirationPeriod ?? template.documentMeta?.envelopeExpirationPeriod,
+        allowedRecipientIdentifiers,
       },
       signatureLevel,
     ),
@@ -645,7 +688,7 @@ export const createDocumentFromTemplate = async ({
               const authOptions = ZRecipientAuthOptionsSchema.parse(recipient?.authOptions);
 
               return {
-                email: recipient.email.toLowerCase(),
+                ...normalizeRecipientIdentifier(recipient),
                 name: recipient.name,
                 role: recipient.role,
                 authOptions: createRecipientAuthOptions({

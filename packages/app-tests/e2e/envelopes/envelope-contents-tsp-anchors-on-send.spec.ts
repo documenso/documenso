@@ -62,7 +62,8 @@ test('sending an AES envelope puts the contents and the tsp anchors into the sam
   const recipient = await prisma.recipient.create({
     data: {
       envelopeId: envelope.id,
-      email: `signer-${nanoid(8)}@example.com`,
+      identifierType: 'email',
+      identifierValue: `signer-${nanoid(8)}@example.com`,
       name: 'Signer',
       token: nanoid(),
     },

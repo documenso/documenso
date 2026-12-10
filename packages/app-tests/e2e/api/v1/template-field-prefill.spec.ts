@@ -42,7 +42,8 @@ test.describe('Template Field Prefill API v1', () => {
     const recipient = await prisma.recipient.create({
       data: {
         envelopeId: template.id,
-        email: 'recipient@example.com',
+        identifierType: 'email',
+        identifierValue: 'recipient@example.com',
         name: 'Test Recipient',
         role: RecipientRole.SIGNER,
         token: 'test-token',
@@ -328,7 +329,7 @@ test.describe('Template Field Prefill API v1', () => {
     const documentRecipient = await prisma.recipient.findFirst({
       where: {
         envelopeId: document?.id,
-        email: 'recipient@example.com',
+        identifierValue: 'recipient@example.com',
       },
     });
 
@@ -400,7 +401,8 @@ test.describe('Template Field Prefill API v1', () => {
     const recipient = await prisma.recipient.create({
       data: {
         envelopeId: template.id,
-        email: 'recipient@example.com',
+        identifierType: 'email',
+        identifierValue: 'recipient@example.com',
         name: 'Test Recipient',
         role: RecipientRole.SIGNER,
         token: 'test-token',
@@ -542,7 +544,7 @@ test.describe('Template Field Prefill API v1', () => {
     const documentRecipient = await prisma.recipient.findFirst({
       where: {
         envelopeId: document?.id,
-        email: 'recipient@example.com',
+        identifierValue: 'recipient@example.com',
       },
     });
 
@@ -598,7 +600,8 @@ test.describe('Template Field Prefill API v1', () => {
     const recipient = await prisma.recipient.create({
       data: {
         envelopeId: template.id,
-        email: 'recipient@example.com',
+        identifierType: 'email',
+        identifierValue: 'recipient@example.com',
         name: 'Test Recipient',
         role: RecipientRole.SIGNER,
         token: 'test-token',

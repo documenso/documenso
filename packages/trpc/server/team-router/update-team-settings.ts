@@ -39,6 +39,7 @@ export const updateTeamSettingsRoute = authenticatedProcedure
       delegateDocumentOwnership,
       envelopeExpirationPeriod,
       reminderSettings,
+      allowedRecipientIdentifiers,
 
       // Branding related settings.
       brandingEnabled,
@@ -171,6 +172,8 @@ export const updateTeamSettingsRoute = authenticatedProcedure
             delegateDocumentOwnership,
             envelopeExpirationPeriod: envelopeExpirationPeriod === null ? Prisma.DbNull : envelopeExpirationPeriod,
             reminderSettings: reminderSettings === null ? Prisma.DbNull : reminderSettings,
+            allowedRecipientIdentifiers:
+              allowedRecipientIdentifiers === null ? Prisma.DbNull : allowedRecipientIdentifiers,
 
             // Branding related settings.
             brandingEnabled,

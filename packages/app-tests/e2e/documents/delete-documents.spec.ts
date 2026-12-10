@@ -140,7 +140,7 @@ test('[DOCUMENTS]: deleting a pending document should remove it from recipients'
   for (const recipient of pendingDocument.recipients) {
     await apiSignin({
       page,
-      email: recipient.email,
+      email: recipient.identifierValue,
     });
 
     // Check dashboard inbox.

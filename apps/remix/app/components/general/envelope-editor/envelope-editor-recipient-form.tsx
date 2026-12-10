@@ -1,5 +1,6 @@
 import { useLimits } from '@documenso/ee/server-only/limits/provider/client';
 import {
+  getDefaultEditorRecipientIdentifierType,
   updateEditorSigners,
   ZEditorRecipientsFormSchema,
 } from '@documenso/lib/client-only/hooks/use-editor-recipients';
@@ -10,7 +11,12 @@ import type { TDetectedRecipientSchema } from '@documenso/lib/server-only/ai/env
 import { ZRecipientAuthOptionsSchema } from '@documenso/lib/types/document-auth';
 import { nanoid } from '@documenso/lib/universal/id';
 import { normalizeGroupedSigningOrders } from '@documenso/lib/utils/recipient-groups';
-import { canEditorRecipientBeModified } from '@documenso/lib/utils/recipients';
+import {
+  canEditorRecipientBeModified,
+  hasDocumentRecipientAuth,
+  isRecipientEmailEqual,
+  normalizeRecipientIdentifier,
+} from '@documenso/lib/utils/recipients';
 import { cn } from '@documenso/ui/lib/utils';
 import { Alert, AlertDescription } from '@documenso/ui/primitives/alert';
 import { Button } from '@documenso/ui/primitives/button';
@@ -148,8 +154,14 @@ export const EnvelopeEditorRecipientForm = () => {
 
   const emptySignerIndex = watchedSigners.findIndex(
     (signer) =>
-      !signer.name && !signer.email && envelope.fields.filter((field) => field.recipientId === signer.id).length === 0,
+      !signer.name &&
+      !signer.identifierValue &&
+      envelope.fields.filter((field) => field.recipientId === signer.id).length === 0,
   );
+
+  const allowedIdentifierTypes = envelope.documentMeta.allowedRecipientIdentifiers;
+  const defaultIdentifierType = getDefaultEditorRecipientIdentifierType(allowedIdentifierTypes);
+  const isEmailIdentifierAllowed = allowedIdentifierTypes.includes('email');
 
   const currentEditorEmail = isEmbedded ? editorConfig.embedded?.user?.email : user?.email;
 
@@ -160,8 +172,25 @@ export const EnvelopeEditorRecipientForm = () => {
   // Note: Watched signer entries can be transiently partial while react-hook-form
   // re-registers reordered array fields, so guard optional access here.
   const isUserAlreadyARecipient = watchedSigners.some(
-    (signer) => Boolean(currentEditorEmail) && signer.email?.toLowerCase() === currentEditorEmail?.toLowerCase(),
+    (signer) =>
+      signer.identifierValue !== undefined &&
+      isRecipientEmailEqual(normalizeRecipientIdentifier(signer), currentEditorEmail?.toLowerCase()),
   );
+
+  const hasPhoneRecipient = watchedSigners.some((signer) => signer.identifierType === 'phone');
+
+  // Action auth is edited in the form, while access auth is only kept on the saved recipient.
+  const hasRecipientAuth = hasDocumentRecipientAuth({
+    documentAuthOptions: envelope.authOptions,
+    recipients: watchedSigners.map((signer) => ({
+      authOptions: {
+        accessAuth: recipients.find((recipient) => recipient.id === signer.id)?.authOptions?.accessAuth ?? [],
+        actionAuth: signer.actionAuth ?? [],
+      },
+    })),
+  });
+
+  const hasPhoneAuthConflict = hasPhoneRecipient && hasRecipientAuth;
 
   const hasDocumentBeenSent = recipients.some(
     (recipient) => recipient.role !== RecipientRole.CC && recipient.sendStatus === SendStatus.SENT,
@@ -178,7 +207,7 @@ export const EnvelopeEditorRecipientForm = () => {
       const signerIndex = updatedSigners.findIndex((updatedSigner) => updatedSigner.formId === signer.formId);
 
       if (signerIndex !== -1) {
-        requestAnimationFrame(() => form.setFocus(`signers.${signerIndex}.email`));
+        requestAnimationFrame(() => form.setFocus(`signers.${signerIndex}.identifierValue`));
       }
     }
   };
@@ -187,7 +216,8 @@ export const EnvelopeEditorRecipientForm = () => {
     appendNormalizedSigner({
       formId: nanoid(12),
       name: '',
-      email: '',
+      identifierType: defaultIdentifierType,
+      identifierValue: '',
       role: RecipientRole.SIGNER,
       actionAuth: [],
       signingOrder: undefined,
@@ -198,13 +228,14 @@ export const EnvelopeEditorRecipientForm = () => {
     const currentSigners = form.getValues('signers');
 
     // If the only signer is the default empty signer lets just replace it with the detected recipients
-    if (currentSigners.length === 1 && !currentSigners[0].name && !currentSigners[0].email) {
+    if (currentSigners.length === 1 && !currentSigners[0].name && !currentSigners[0].identifierValue) {
       updateEditorSigners(
         form,
         detectedRecipients.map((recipient, index) => ({
           formId: nanoid(12),
           name: recipient.name,
-          email: recipient.email,
+          identifierType: defaultIdentifierType,
+          identifierValue: isEmailIdentifierAllowed ? recipient.email : '',
           role: recipient.role,
           actionAuth: [],
           signingOrder: index + 1,
@@ -215,7 +246,9 @@ export const EnvelopeEditorRecipientForm = () => {
     }
 
     for (const recipient of detectedRecipients) {
-      const emailExists = currentSigners.some((s) => s.email.toLowerCase() === recipient.email.toLowerCase());
+      const emailExists = currentSigners.some((s) =>
+        isRecipientEmailEqual(normalizeRecipientIdentifier(s), recipient.email.toLowerCase()),
+      );
 
       const nameExists = currentSigners.some((s) => s.name.toLowerCase() === recipient.name.toLowerCase());
 
@@ -226,7 +259,8 @@ export const EnvelopeEditorRecipientForm = () => {
       currentSigners.push({
         formId: nanoid(12),
         name: recipient.name,
-        email: recipient.email,
+        identifierType: defaultIdentifierType,
+        identifierValue: isEmailIdentifierAllowed ? recipient.email : '',
         role: recipient.role,
         actionAuth: [],
         signingOrder: undefined,
@@ -253,18 +287,22 @@ export const EnvelopeEditorRecipientForm = () => {
         shouldValidate: true,
         shouldDirty: true,
       });
-      setValue(`signers.${emptySignerIndex}.email`, currentEditorEmail ?? '', {
+      setValue(`signers.${emptySignerIndex}.identifierType`, 'email', {
+        shouldDirty: true,
+      });
+      setValue(`signers.${emptySignerIndex}.identifierValue`, currentEditorEmail ?? '', {
         shouldValidate: true,
         shouldDirty: true,
       });
 
-      form.setFocus(`signers.${emptySignerIndex}.email`);
+      form.setFocus(`signers.${emptySignerIndex}.identifierValue`);
     } else {
       appendNormalizedSigner(
         {
           formId: nanoid(12),
           name: currentEditorName ?? '',
-          email: currentEditorEmail ?? '',
+          identifierType: 'email',
+          identifierValue: currentEditorEmail ?? '',
           role: RecipientRole.SIGNER,
           actionAuth: [],
           signingOrder: undefined,
@@ -349,7 +387,8 @@ export const EnvelopeEditorRecipientForm = () => {
         const recipientActionAuth = recipient.authOptions?.actionAuth || [];
 
         return (
-          signer.email !== recipient.email ||
+          signer.identifierType !== recipient.identifierType ||
+          signer.identifierValue !== recipient.identifierValue ||
           signer.name !== recipient.name ||
           signer.role !== recipient.role ||
           (signer.signingOrder ?? null) !== (recipient.signingOrder ?? null) ||
@@ -357,7 +396,8 @@ export const EnvelopeEditorRecipientForm = () => {
         );
       });
 
-    if (hasSignersChanged) {
+    // The server rejects this combination, so hold the save until the row error is resolved.
+    if (hasSignersChanged && !hasPhoneAuthConflict) {
       setRecipientsDebounced(envelopeRecipients);
     }
 
@@ -369,7 +409,7 @@ export const EnvelopeEditorRecipientForm = () => {
         },
       });
     }
-  }, [formValues]);
+  }, [formValues, hasPhoneAuthConflict]);
 
   const recipientCountLimit = organisation.organisationClaim.recipientCount;
   const isOverRecipientLimit = recipientCountLimit > 0 && watchedSigners.length > recipientCountLimit;
@@ -411,7 +451,7 @@ export const EnvelopeEditorRecipientForm = () => {
             </Tooltip>
           )}
 
-          {(!isEmbedded || hasCurrentEditorInfo) && (
+          {(!isEmbedded || hasCurrentEditorInfo) && isEmailIdentifierAllowed && (
             <Button
               variant="outline"
               className="flex flex-row items-center"
@@ -578,7 +618,21 @@ export const EnvelopeEditorRecipientForm = () => {
             )}
           </div>
 
-          <RecipientStepList showAdvancedSettings={showAdvancedSettings} />
+          {showAdvancedSettings && organisation.organisationClaim.flags.cfr21 && hasPhoneRecipient && (
+            <Alert variant="neutral" padding="tight" className="mb-2">
+              <AlertDescription>
+                <Trans>
+                  Recipient authentication needs an email, so it can't be added while there are phone recipients.
+                </Trans>
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <RecipientStepList
+            showAdvancedSettings={showAdvancedSettings}
+            hasPhoneRecipient={hasPhoneRecipient}
+            hasRecipientAuth={hasRecipientAuth}
+          />
 
           <FormErrorMessage
             className="mt-2"

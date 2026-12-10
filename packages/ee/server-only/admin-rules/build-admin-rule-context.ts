@@ -136,8 +136,14 @@ export const getAdminRuleEventSubject = (event: AdminRuleEvent): AdminRuleSubjec
 
 export const getEmailDomain = (email: string) => email.toLowerCase().split('@').pop() ?? '';
 
-const uniqueEmailDomains = (recipients: Pick<Recipient, 'email'>[]) =>
-  Array.from(new Set(recipients.map((recipient) => getEmailDomain(recipient.email))));
+const uniqueEmailDomains = (recipients: Pick<Recipient, 'identifierType' | 'identifierValue'>[]) =>
+  Array.from(
+    new Set(
+      recipients
+        .filter((recipient) => recipient.identifierType === 'email')
+        .map((recipient) => getEmailDomain(recipient.identifierValue)),
+    ),
+  );
 
 type BuildUserContextOptions = {
   prefix: 'user' | 'sender';

@@ -146,7 +146,7 @@ test.describe('[TEMPLATE_FLOW]: Duplicate Recipients', () => {
     expect(new Set(tokens).size).toBe(3);
 
     // Test signing experience for duplicate email recipients
-    const duplicateRecipients = recipients.filter((r) => r.email === 'same@example.com');
+    const duplicateRecipients = recipients.filter((r) => r.identifierValue === 'same@example.com');
     expect(duplicateRecipients).toHaveLength(2);
 
     for (const recipient of duplicateRecipients) {

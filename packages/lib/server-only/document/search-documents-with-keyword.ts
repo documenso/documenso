@@ -5,6 +5,7 @@ import { DocumentStatus, DocumentVisibility, EnvelopeType, TeamMemberRole } from
 import { match } from 'ts-pattern';
 
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
+import { isRecipientEmailEqual } from '../../utils/recipients';
 import { getUserTeamGroups } from '../team/get-user-team-groups';
 
 export type SearchDocumentsWithKeywordOptions = {
@@ -30,7 +31,7 @@ export const searchDocumentsWithKeyword = async ({ query, userId, limit = 20 }: 
   const teamIds = [...teamGroupsByTeamId.keys()];
 
   const filters: Prisma.EnvelopeWhereInput[] = [
-    // Documents owned by the user matching title, externalId, or recipient email.
+    // Documents owned by the user matching title, externalId, or recipient identifier.
     {
       userId,
       deletedAt: null,
@@ -39,7 +40,12 @@ export const searchDocumentsWithKeyword = async ({ query, userId, limit = 20 }: 
         { externalId: { contains: query, mode: 'insensitive' } },
         {
           recipients: {
-            some: { email: { contains: query, mode: 'insensitive' } },
+            some: {
+              identifierValue: {
+                contains: query,
+                mode: 'insensitive',
+              },
+            },
           },
         },
       ],
@@ -47,7 +53,12 @@ export const searchDocumentsWithKeyword = async ({ query, userId, limit = 20 }: 
     // Documents where the user is a recipient (completed or pending).
     {
       status: { in: [DocumentStatus.COMPLETED, DocumentStatus.PENDING] },
-      recipients: { some: { email: user.email } },
+      recipients: {
+        some: {
+          identifierType: 'email',
+          identifierValue: user.email,
+        },
+      },
       title: { contains: query, mode: 'insensitive' },
       deletedAt: null,
     },
@@ -63,7 +74,12 @@ export const searchDocumentsWithKeyword = async ({ query, userId, limit = 20 }: 
         { externalId: { contains: query, mode: 'insensitive' } },
         {
           recipients: {
-            some: { email: { contains: query, mode: 'insensitive' } },
+            some: {
+              identifierValue: {
+                contains: query,
+                mode: 'insensitive',
+              },
+            },
           },
         },
       ],
@@ -84,7 +100,8 @@ export const searchDocumentsWithKeyword = async ({ query, userId, limit = 20 }: 
       visibility: true,
       recipients: {
         select: {
-          email: true,
+          identifierType: true,
+          identifierValue: true,
           token: true,
         },
       },
@@ -133,14 +150,14 @@ export const searchDocumentsWithKeyword = async ({ query, userId, limit = 20 }: 
       if (envelope.userId === user.id || (envelope.teamId && teamGroupsByTeamId.has(envelope.teamId))) {
         path = `${formatDocumentsPath(envelope.team.url)}/${legacyDocumentId}`;
       } else {
-        const signingToken = envelope.recipients.find((r) => r.email === user.email)?.token;
+        const signingToken = envelope.recipients.find((r) => isRecipientEmailEqual(r, user.email))?.token;
         path = `/sign/${signingToken}`;
       }
 
       return {
         title: envelope.title,
         path,
-        value: [envelope.id, envelope.title, ...envelope.recipients.map((r) => r.email)].join(' '),
+        value: [envelope.id, envelope.title, ...envelope.recipients.map((r) => r.identifierValue)].join(' '),
       };
     });
 

@@ -9,12 +9,12 @@ import { Command, CommandGroup, CommandItem } from '../../primitives/command';
 import { Input } from '../../primitives/input';
 
 export type RecipientAutoCompleteOption = {
-  email: string;
+  identifierValue: string;
   name: string | null;
 };
 
 type RecipientAutoCompleteInputProps = {
-  type: 'email' | 'text';
+  type: 'email' | 'tel' | 'text';
   value: string;
   placeholder?: string;
   disabled?: boolean;
@@ -85,12 +85,12 @@ export const RecipientAutoCompleteInput = ({
             <CommandGroup className="max-h-[250px] overflow-y-auto">
               {options.map((option, index) => (
                 <CommandItem
-                  key={`${index}-${option.email}`}
-                  value={`${option.email}`}
+                  key={`${index}-${option.identifierValue}`}
+                  value={option.identifierValue}
                   className="cursor-pointer"
                   onSelect={() => handleSelectItem(option)}
                 >
-                  {option.name} ({option.email})
+                  {option.name} ({option.identifierValue})
                 </CommandItem>
               ))}
             </CommandGroup>

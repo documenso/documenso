@@ -69,10 +69,10 @@ test('[LOCKED_STEPS]: ordering is locked up to the signed step and free afterwar
   // Nothing was rewritten by simply opening the editor.
   const recipients = await prisma.recipient.findMany({ where: { envelopeId: document.id } });
 
-  expect(recipients.find((r) => r.email === signed.email)?.signingOrder).toBe(1);
-  expect(recipients.find((r) => r.email === signedPeer.email)?.signingOrder).toBe(1);
-  expect(recipients.find((r) => r.email === pendingB.email)?.signingOrder).toBe(2);
-  expect(recipients.find((r) => r.email === pendingC.email)?.signingOrder).toBe(3);
+  expect(recipients.find((r) => r.identifierValue === signed.email)?.signingOrder).toBe(1);
+  expect(recipients.find((r) => r.identifierValue === signedPeer.email)?.signingOrder).toBe(1);
+  expect(recipients.find((r) => r.identifierValue === pendingB.email)?.signingOrder).toBe(2);
+  expect(recipients.find((r) => r.identifierValue === pendingC.email)?.signingOrder).toBe(3);
 });
 
 /**

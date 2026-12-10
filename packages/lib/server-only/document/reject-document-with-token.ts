@@ -13,10 +13,10 @@ import { DocumentStatus, EnvelopeType, SigningStatus } from '@prisma/client';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import type { RequestMetadata } from '../../universal/extract-request-metadata';
-import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
+import { createDocumentAuditLogData, extractRecipientAuditLogIdentifier } from '../../utils/document-audit-logs';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
-import { assertRecipientNotExpired } from '../../utils/recipients';
+import { assertRecipientNotExpired, extractRecipientEmail } from '../../utils/recipients';
 import { lockEnvelope } from '../envelope/lock-envelope';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
 
@@ -103,10 +103,10 @@ export async function rejectDocumentWithToken({ token, id, reason, requestMetada
         type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_REJECTED,
         user: {
           name: recipient.name,
-          email: recipient.email,
+          email: extractRecipientEmail(recipient),
         },
         data: {
-          recipientEmail: recipient.email,
+          ...extractRecipientAuditLogIdentifier(recipient),
           recipientName: recipient.name,
           recipientId: recipient.id,
           recipientRole: recipient.role,

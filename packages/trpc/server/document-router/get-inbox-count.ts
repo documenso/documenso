@@ -14,7 +14,8 @@ export const getInboxCountRoute = authenticatedProcedure
 
     const count = await prisma.recipient.count({
       where: {
-        email: userEmail,
+        identifierType: 'email',
+        identifierValue: userEmail,
         readStatus,
         role: {
           not: RecipientRole.CC,

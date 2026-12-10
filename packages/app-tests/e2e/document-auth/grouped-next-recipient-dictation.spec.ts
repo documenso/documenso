@@ -22,8 +22,9 @@ import { DocumentSigningOrder, SendStatus } from '@prisma/client';
 
 const DICTATED_SIGNER = {
   name: 'Dictated Signer',
-  email: 'dictated-signer@example.com',
-};
+  identifierType: 'email',
+  identifierValue: 'dictated-signer@example.com',
+} as const;
 
 const expectRecipientUpdatedAuditLogCount = async (envelopeId: string, expected: number) => {
   const auditLogs = await prisma.documentAuditLog.findMany({
@@ -108,7 +109,7 @@ const seedDictationDocument = async (signingOrders: number[]) => {
   });
 
   return signers.map((signer) => {
-    const recipient = recipients.find((item) => item.email === signer.email);
+    const recipient = recipients.find((item) => item.identifierValue === signer.email);
 
     if (!recipient) {
       throw new Error(`Seeded recipient ${signer.email} not found`);
@@ -132,14 +133,17 @@ test('[NEXT_RECIPIENT_DICTATION]: dictation is ignored when the next step is a g
   const groupBAfter = await prisma.recipient.findUniqueOrThrow({ where: { id: groupB.id } });
 
   // Neither member of the group may be rewritten.
-  expect(groupAAfter.email).toBe(groupA.email);
+  expect(groupAAfter.identifierValue).toBe(groupA.identifierValue);
   expect(groupAAfter.name).toBe(groupA.name);
-  expect(groupBAfter.email).toBe(groupB.email);
+  expect(groupBAfter.identifierValue).toBe(groupB.identifierValue);
   expect(groupBAfter.name).toBe(groupB.name);
 
   // The dictated identity must not have leaked onto anyone.
   const dictated = await prisma.recipient.findFirst({
-    where: { envelopeId: first.envelopeId, email: DICTATED_SIGNER.email },
+    where: {
+      envelopeId: first.envelopeId,
+      identifierValue: DICTATED_SIGNER.identifierValue,
+    },
   });
 
   expect(dictated).toBeNull();
@@ -171,7 +175,7 @@ test('[NEXT_RECIPIENT_DICTATION]: a group member cannot dictate while a peer is 
   });
 
   // The step never unlocked, so there was nothing to dictate.
-  expect(lastWhilePeerPending.email).toBe(last.email);
+  expect(lastWhilePeerPending.identifierValue).toBe(last.identifierValue);
   expect(lastWhilePeerPending.name).toBe(last.name);
   expect(lastWhilePeerPending.sendStatus).toBe(SendStatus.NOT_SENT);
   await expectSigningRequestJobCount(last.id, 0);
@@ -189,7 +193,7 @@ test('[NEXT_RECIPIENT_DICTATION]: a group member cannot dictate while a peer is 
     where: { id: last.id },
   });
 
-  expect(lastAfterGroupComplete.email).toBe(DICTATED_SIGNER.email);
+  expect(lastAfterGroupComplete.identifierValue).toBe(DICTATED_SIGNER.identifierValue);
   expect(lastAfterGroupComplete.name).toBe(DICTATED_SIGNER.name);
   await expectSigningRequestJobCount(last.id, 1);
   await expectRecipientToBeSent(last.id);

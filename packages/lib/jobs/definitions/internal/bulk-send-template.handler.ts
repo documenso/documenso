@@ -9,7 +9,7 @@ import { createElement } from 'react';
 
 import { getI18nInstance } from '../../../client-only/providers/i18n-server';
 import { NEXT_PUBLIC_WEBAPP_URL } from '../../../constants/app';
-import { AppError } from '../../../errors/app-error';
+import { AppError, AppErrorCode } from '../../../errors/app-error';
 import { getEmailContext } from '../../../server-only/email/get-email-context';
 import { renderEmailWithI18N } from '../../../utils/render-email-with-i18n';
 import type { JobRunIO } from '../../client/_internal/job';
@@ -65,6 +65,26 @@ export const run = async ({ payload, io }: { payload: TBulkSendTemplateJobDefini
   // Process each row
   for (const [rowIndex, row] of rows.entries()) {
     try {
+      const rowRecipients = recipients.map((recipient, index) => {
+        const email = row[`recipient_${index + 1}_email`];
+
+        // Bulk send only sends emails, so a template phone number is never used.
+        if (!email && recipient.identifierType === 'phone') {
+          throw new AppError(AppErrorCode.INVALID_BODY, {
+            message: `recipient_${index + 1}_email is required, since the template recipient is identified by a phone number`,
+          });
+        }
+
+        return {
+          id: recipient.id,
+          identifierType: 'email' as const,
+          identifierValue: email || recipient.identifierValue,
+          name: row[`recipient_${index + 1}_name`] || recipient.name,
+          role: recipient.role,
+          signingOrder: recipient.signingOrder,
+        };
+      });
+
       const envelope = await io.runTask(`create-document-${rowIndex}`, async () => {
         return await createDocumentFromTemplate({
           id: {
@@ -73,15 +93,7 @@ export const run = async ({ payload, io }: { payload: TBulkSendTemplateJobDefini
           },
           userId,
           teamId,
-          recipients: recipients.map((recipient, index) => {
-            return {
-              id: recipient.id,
-              email: row[`recipient_${index + 1}_email`] || recipient.email,
-              name: row[`recipient_${index + 1}_name`] || recipient.name,
-              role: recipient.role,
-              signingOrder: recipient.signingOrder,
-            };
-          }),
+          recipients: rowRecipients,
           requestMetadata: {
             source: 'app',
             auth: 'session',

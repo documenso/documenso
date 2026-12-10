@@ -9,7 +9,7 @@ export interface DocumentSigningRecipientContextValue {
    * In regular mode, this is the actual signer.
    * In assistant mode, this is the recipient who is helping fill out the document.
    */
-  recipient: Pick<Recipient | RecipientWithFields, 'name' | 'email' | 'token' | 'role' | 'authOptions'>;
+  recipient: Pick<Recipient | RecipientWithFields, 'name' | 'identifierValue' | 'token' | 'role' | 'authOptions'>;
 
   /**
    * Only present in assistant mode.
@@ -26,7 +26,7 @@ export interface DocumentSigningRecipientContextValue {
 const DocumentSigningRecipientContext = createContext<DocumentSigningRecipientContextValue | null>(null);
 
 export interface DocumentSigningRecipientProviderProps extends PropsWithChildren {
-  recipient: Pick<Recipient | RecipientWithFields, 'name' | 'email' | 'token' | 'role' | 'authOptions'>;
+  recipient: Pick<Recipient | RecipientWithFields, 'name' | 'identifierValue' | 'token' | 'role' | 'authOptions'>;
   targetSigner?: RecipientWithFields | null;
 }
 

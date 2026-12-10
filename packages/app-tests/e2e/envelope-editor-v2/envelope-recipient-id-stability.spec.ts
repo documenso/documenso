@@ -27,9 +27,14 @@ const getRecipientByEmail = async (surface: TEnvelopeEditorSurface, email: strin
     throw new Error('Expected surface to have an envelope ID');
   }
 
-  await expect.poll(async () => prisma.recipient.count({ where: { envelopeId, email } }), { timeout: 15_000 }).toBe(1);
+  const where = {
+    envelopeId,
+    identifierValue: email,
+  };
 
-  return await prisma.recipient.findFirstOrThrow({ where: { envelopeId, email } });
+  await expect.poll(async () => prisma.recipient.count({ where }), { timeout: 15_000 }).toBe(1);
+
+  return await prisma.recipient.findFirstOrThrow({ where });
 };
 
 const waitForRecipientName = async (surface: TEnvelopeEditorSurface, email: string, name: string) => {
@@ -37,7 +42,10 @@ const waitForRecipientName = async (surface: TEnvelopeEditorSurface, email: stri
     .poll(
       async () => {
         const recipient = await prisma.recipient.findFirst({
-          where: { envelopeId: surface.envelopeId, email },
+          where: {
+            envelopeId: surface.envelopeId,
+            identifierValue: email,
+          },
         });
 
         return recipient?.name;

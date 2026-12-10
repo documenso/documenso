@@ -15,6 +15,8 @@ import {
 import { z } from 'zod';
 
 import { mapSecondaryIdToDocumentId, mapSecondaryIdToTemplateId } from '../utils/envelope';
+import { extractRecipientEmail } from '../utils/recipients';
+import { ZRecipientIdentifierTypeSchema } from './recipient-identifier';
 
 /**
  * Schema for recipient data in webhook payloads.
@@ -24,7 +26,13 @@ export const ZWebhookRecipientSchema = z.object({
   envelopeId: z.string(),
   documentId: z.number().nullable(),
   templateId: z.number().nullable(),
+  /**
+   * Empty for recipients that aren't identified by an email.
+   */
   email: z.string(),
+  // Optional since stored payloads from before phone recipients are re-parsed when a webhook call is resent.
+  identifierType: ZRecipientIdentifierTypeSchema.optional(),
+  identifierValue: z.string().optional(),
   name: z.string(),
   token: z.string(),
   documentDeletedAt: z.coerce.date().nullable(),
@@ -122,7 +130,9 @@ export const mapEnvelopeToWebhookDocumentPayload = (
     envelopeId: envelope.id,
     documentId: envelope.type === EnvelopeType.DOCUMENT ? legacyId : null,
     templateId: envelope.type === EnvelopeType.TEMPLATE ? legacyId : null,
-    email: recipient.email,
+    email: extractRecipientEmail(recipient),
+    identifierType: recipient.identifierType,
+    identifierValue: recipient.identifierValue,
     name: recipient.name,
     token: recipient.token,
     documentDeletedAt: recipient.documentDeletedAt,

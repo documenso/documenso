@@ -504,7 +504,7 @@ test('[DOCUMENT_AUTH]: completion refuses each code that is not the current exte
       accessAuthOptions: {
         type: 'TWO_FACTOR_AUTH',
         method: 'email',
-        token: await generateTwoFactorTokenFromEmail({ envelopeId, email: target.email }),
+        token: await generateTwoFactorTokenFromEmail({ envelopeId, email: target.identifierValue }),
       },
       method: 'email',
     },
@@ -549,7 +549,14 @@ test('[DOCUMENT_AUTH]: a signed-in recipient cannot use account auth in place of
 
   const { user: recipientUser } = await seedUser();
 
-  await prisma.recipient.update({ where: { id: recipient.id }, data: { email: recipientUser.email } });
+  await prisma.recipient.update({
+    where: {
+      id: recipient.id,
+    },
+    data: {
+      identifierValue: recipientUser.email,
+    },
+  });
   await apiSignin({ page, email: recipientUser.email });
 
   const { request } = page.context();

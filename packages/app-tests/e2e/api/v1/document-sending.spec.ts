@@ -169,7 +169,8 @@ test.describe('Document API', () => {
     // Add a signer recipient without any fields
     await prisma.recipient.create({
       data: {
-        email: 'signer@example.com',
+        identifierType: 'email',
+        identifierValue: 'signer@example.com',
         name: 'Test Signer',
         role: RecipientRole.SIGNER,
         token: 'test-token-1',
@@ -212,7 +213,8 @@ test.describe('Document API', () => {
     // Add a signer recipient with only a TEXT field (not signature)
     const recipient = await prisma.recipient.create({
       data: {
-        email: 'signer@example.com',
+        identifierType: 'email',
+        identifierValue: 'signer@example.com',
         name: 'Test Signer',
         role: RecipientRole.SIGNER,
         token: 'test-token-2',
@@ -303,7 +305,8 @@ test.describe('Document API', () => {
     // Add a signer recipient
     const recipient = await prisma.recipient.create({
       data: {
-        email: 'signer@example.com',
+        identifierType: 'email',
+        identifierValue: 'signer@example.com',
         name: 'Test Signer',
         role: RecipientRole.SIGNER,
         token: 'test-token-3',
@@ -363,7 +366,8 @@ test.describe('Document API', () => {
     // Add a signer with signature field
     const signer = await prisma.recipient.create({
       data: {
-        email: 'signer@example.com',
+        identifierType: 'email',
+        identifierValue: 'signer@example.com',
         name: 'Test Signer',
         role: RecipientRole.SIGNER,
         token: 'test-token-4',
@@ -391,7 +395,8 @@ test.describe('Document API', () => {
     // Add a viewer without any fields
     await prisma.recipient.create({
       data: {
-        email: 'viewer@example.com',
+        identifierType: 'email',
+        identifierValue: 'viewer@example.com',
         name: 'Test Viewer',
         role: RecipientRole.VIEWER,
         token: 'test-token-5',
@@ -402,7 +407,8 @@ test.describe('Document API', () => {
     // Add an approver without any fields
     await prisma.recipient.create({
       data: {
-        email: 'approver@example.com',
+        identifierType: 'email',
+        identifierValue: 'approver@example.com',
         name: 'Test Approver',
         role: RecipientRole.APPROVER,
         token: 'test-token-6',
@@ -413,7 +419,8 @@ test.describe('Document API', () => {
     // Add a CC without any fields
     await prisma.recipient.create({
       data: {
-        email: 'cc@example.com',
+        identifierType: 'email',
+        identifierValue: 'cc@example.com',
         name: 'Test CC',
         role: RecipientRole.CC,
         token: 'test-token-7',
@@ -458,7 +465,8 @@ test.describe('Document API', () => {
     for (const email of ['cc1@example.com', 'cc2@example.com']) {
       await prisma.recipient.create({
         data: {
-          email,
+          identifierType: 'email',
+          identifierValue: email,
           name: 'Test CC',
           role: RecipientRole.CC,
           signingStatus: SigningStatus.SIGNED,
@@ -527,7 +535,8 @@ test.describe('Document API', () => {
     // state where CC recipients are created pre-signed.
     await prisma.recipient.create({
       data: {
-        email: 'cc@example.com',
+        identifierType: 'email',
+        identifierValue: 'cc@example.com',
         name: 'Test CC',
         role: RecipientRole.CC,
         signingOrder: 1,
@@ -545,7 +554,8 @@ test.describe('Document API', () => {
       ].map(async ({ email, name, signingOrder }) =>
         prisma.recipient.create({
           data: {
-            email,
+            identifierType: 'email',
+            identifierValue: email,
             name,
             role: RecipientRole.SIGNER,
             signingOrder,

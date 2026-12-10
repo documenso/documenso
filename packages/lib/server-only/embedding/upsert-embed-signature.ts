@@ -11,7 +11,7 @@ export const EMBED_SIGNATURES_PER_RECIPIENT_LIMIT = 5;
 export type UpsertEmbedSignatureOptions = {
   organisationId: string;
   recipientId: number;
-  email: string;
+  identifierValue: string;
   clientUserId: string;
   signature: string;
 };
@@ -19,11 +19,11 @@ export type UpsertEmbedSignatureOptions = {
 export const upsertEmbedSignature = async ({
   organisationId,
   recipientId,
-  email,
+  identifierValue,
   clientUserId,
   signature,
 }: UpsertEmbedSignatureOptions) => {
-  const key = createEmbedSignatureKey({ organisationId, email, clientUserId });
+  const key = createEmbedSignatureKey({ organisationId, identifierValue, clientUserId });
 
   await prisma.$transaction(async (tx) => {
     const existing = await tx.embedSignature.findUnique({

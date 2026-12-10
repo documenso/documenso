@@ -1,6 +1,7 @@
 import { EnvelopeType } from '@prisma/client';
 
 import { type EnvelopeIdOptions, mapSecondaryIdToDocumentId } from '../../utils/envelope';
+import { assertV1EnvelopeRecipientsUseEmail, mapRecipientWithEmail } from '../../utils/recipients';
 import { getEnvelopeById } from '../envelope/get-envelope-by-id';
 
 export type GetDocumentWithDetailsByIdOptions = {
@@ -16,6 +17,8 @@ export const getDocumentWithDetailsById = async ({ id, userId, teamId }: GetDocu
     userId,
     teamId,
   });
+
+  assertV1EnvelopeRecipientsUseEmail(envelope);
 
   const legacyDocumentId = mapSecondaryIdToDocumentId(envelope.secondaryId);
 
@@ -49,7 +52,7 @@ export const getDocumentWithDetailsById = async ({ id, userId, teamId }: GetDocu
       url: envelope.team.url,
     },
     recipients: envelope.recipients.map((recipient) => ({
-      ...recipient,
+      ...mapRecipientWithEmail(recipient),
       documentId: legacyDocumentId,
       templateId: null,
     })),

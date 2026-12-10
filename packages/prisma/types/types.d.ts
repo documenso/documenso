@@ -15,6 +15,7 @@ import type { TDocumentFormValues } from '@documenso/lib/types/document-form-val
 import type { TEnvelopeAttachmentType } from '@documenso/lib/types/envelope-attachment';
 import type { TEnvelopeContentMeta } from '@documenso/lib/types/envelope-content-meta';
 import type { TFieldMetaNotOptionalSchema } from '@documenso/lib/types/field-meta';
+import type { TRecipientIdentifierType } from '@documenso/lib/types/recipient-identifier';
 import type { TClaimFlags } from '@documenso/lib/types/subscription';
 
 /**
@@ -30,6 +31,8 @@ declare global {
     type DocumentEmailSettingsNullable = TDocumentEmailSettings | null;
 
     type RecipientAuthOptions = TRecipientAuthOptions;
+    type RecipientIdentifierType = TRecipientIdentifierType;
+    type RecipientIdentifierTypes = TRecipientIdentifierType[];
 
     type FieldMeta = TFieldMetaNotOptionalSchema;
     type EnvelopeContentMeta = TEnvelopeContentMeta;

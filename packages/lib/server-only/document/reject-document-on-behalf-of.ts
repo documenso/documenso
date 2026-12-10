@@ -13,7 +13,7 @@ import { DocumentStatus, EnvelopeType, SigningStatus } from '@prisma/client';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import type { ApiRequestMetadata } from '../../universal/extract-request-metadata';
-import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
+import { createDocumentAuditLogData, extractRecipientAuditLogIdentifier } from '../../utils/document-audit-logs';
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { assertRecipientNotExpired } from '../../utils/recipients';
 import { buildTeamWhereQuery } from '../../utils/teams';
@@ -156,7 +156,7 @@ export async function rejectDocumentOnBehalfOf({
         user: { id: actingUser.id, email: actingUser.email, name: actingUser.name },
         metadata: requestMetadata,
         data: {
-          recipientEmail: recipient.email,
+          ...extractRecipientAuditLogIdentifier(recipient),
           recipientName: recipient.name,
           recipientId: recipient.id,
           recipientRole: recipient.role,

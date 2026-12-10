@@ -41,8 +41,17 @@ import { getFileServerSide } from '@documenso/lib/universal/upload/get-file.serv
 import { putNormalizedPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
 import { getPresignGetUrl, getPresignPostUrl } from '@documenso/lib/universal/upload/server-actions';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
-import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
+import {
+  createDocumentAuditLogData,
+  extractFieldRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
 import { mapSecondaryIdToDocumentId, mapSecondaryIdToTemplateId } from '@documenso/lib/utils/envelope';
+import {
+  extractRecipientEmail,
+  isRecipientEmailEqual,
+  mapLegacyRecipientEmail,
+  mapRecipientWithEmail,
+} from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 
 import { ApiContractV1 } from './contract';
@@ -115,7 +124,8 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
               recipient: {
                 select: {
                   name: true,
-                  email: true,
+                  identifierType: true,
+                  identifierValue: true,
                   signingStatus: true,
                 },
               },
@@ -144,6 +154,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
 
         return {
           ...field,
+          recipient: mapRecipientWithEmail(field.recipient),
           fieldMeta: parsedMetaOrNull,
         };
       });
@@ -166,7 +177,9 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
           recipients: recipients.map((recipient) => ({
             id: recipient.id,
             documentId: legacyDocumentId,
-            email: recipient.email,
+            identifierType: recipient.identifierType,
+            identifierValue: recipient.identifierValue,
+            email: extractRecipientEmail(recipient),
             name: recipient.name,
             role: recipient.role,
             signingOrder: recipient.signingOrder,
@@ -454,7 +467,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
           type: 'documentId',
           id: legacyDocumentId,
         },
-        recipients: body.recipients,
+        recipients: body.recipients.map(mapLegacyRecipientEmail),
         requestMetadata: metadata,
       });
 
@@ -466,6 +479,8 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
           recipients: recipients.map((recipient) => ({
             recipientId: recipient.id,
             name: recipient.name,
+            identifierType: recipient.identifierType,
+            identifierValue: recipient.identifierValue,
             email: recipient.email,
             token: recipient.token,
             role: recipient.role,
@@ -712,7 +727,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
               templateId: mapSecondaryIdToTemplateId(template.secondaryId),
               fieldMeta: field.fieldMeta ? ZFieldMetaSchema.parse(field.fieldMeta) : null,
             })),
-            Recipient: template.recipients,
+            Recipient: template.recipients.map(mapRecipientWithEmail),
           })),
           totalPages,
         },
@@ -772,29 +787,42 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
       return {
         id: existingRecipient.id,
         name: recipient.name,
-        email: recipient.email,
+        identifierType: 'email' as const,
+        identifierValue: recipient.email,
         signingOrder: recipient.signingOrder,
         role: recipient.role, // You probably shouldn't be able to change the role.
       };
     });
 
-    const createdEnvelope = await createDocumentFromTemplate({
-      id: {
-        type: 'templateId',
-        id: templateId,
-      },
-      externalId: body.externalId || null,
-      userId: user.id,
-      teamId: team.id,
-      recipients: mappedRecipients,
-      override: {
-        ...body.meta,
-        title: body.title,
-      },
-      attachments: body.attachments,
-      formValues: body.formValues,
-      requestMetadata: metadata,
-    });
+    let createdEnvelope: Awaited<ReturnType<typeof createDocumentFromTemplate>> | null = null;
+
+    try {
+      createdEnvelope = await createDocumentFromTemplate({
+        id: {
+          type: 'templateId',
+          id: templateId,
+        },
+        externalId: body.externalId || null,
+        userId: user.id,
+        teamId: team.id,
+        recipients: mappedRecipients,
+        override: {
+          ...body.meta,
+          title: body.title,
+        },
+        attachments: body.attachments,
+        formValues: body.formValues,
+        requestMetadata: metadata,
+        rejectPhoneRecipientOverrides: true,
+      });
+    } catch (err) {
+      // The middleware turns this into a 429 with the rate limit headers, `toRestAPIError` would make it a 500.
+      if (AppError.parseError(err).code === AppErrorCode.TOO_MANY_REQUESTS) {
+        throw err;
+      }
+
+      return AppError.toRestAPIError(err);
+    }
 
     const envelopeItems = await prisma.envelopeItem.findMany({
       where: {
@@ -855,7 +883,9 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         recipients: createdEnvelope.recipients.map((recipient) => ({
           recipientId: recipient.id,
           name: recipient.name,
-          email: recipient.email,
+          identifierType: recipient.identifierType,
+          identifierValue: recipient.identifierValue,
+          email: extractRecipientEmail(recipient),
           token: recipient.token,
           role: recipient.role,
           signingOrder: recipient.signingOrder,
@@ -899,7 +929,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         externalId: body.externalId || null,
         userId: user.id,
         teamId: team.id,
-        recipients: body.recipients,
+        recipients: body.recipients.map(mapLegacyRecipientEmail),
         prefillFields: body.prefillFields,
         folderId: body.folderId,
         override: {
@@ -908,6 +938,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         },
         formValues: body.formValues,
         requestMetadata: metadata,
+        rejectPhoneRecipientOverrides: true,
       });
     } catch (err) {
       return AppError.toRestAPIError(err);
@@ -933,7 +964,9 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         recipients: envelope.recipients.map((recipient) => ({
           recipientId: recipient.id,
           name: recipient.name,
-          email: recipient.email,
+          identifierType: recipient.identifierType,
+          identifierValue: recipient.identifierValue,
+          email: extractRecipientEmail(recipient),
           token: recipient.token,
           role: recipient.role,
           signingOrder: recipient.signingOrder,
@@ -1029,7 +1062,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
           updatedAt: sentDocument.updatedAt,
           completedAt: sentDocument.completedAt,
           recipients: recipients.map((recipient) => ({
-            ...recipient,
+            ...mapRecipientWithEmail(recipient),
             signingUrl: `${NEXT_PUBLIC_WEBAPP_URL()}/sign/${recipient.token}`,
           })),
         },
@@ -1123,7 +1156,9 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
       teamId: team.id,
     });
 
-    const recipientAlreadyExists = recipients.some((recipient) => recipient.email === email.toLowerCase());
+    const recipientAlreadyExists = recipients.some((recipient) =>
+      isRecipientEmailEqual(recipient, email.toLowerCase()),
+    );
 
     if (recipientAlreadyExists) {
       return {
@@ -1144,7 +1179,8 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         teamId: team.id,
         recipients: [
           {
-            email,
+            identifierType: 'email',
+            identifierValue: email,
             name,
             role,
             signingOrder,
@@ -1289,7 +1325,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
     return {
       status: 200,
       body: {
-        ...deletedRecipient,
+        ...mapRecipientWithEmail(deletedRecipient),
         documentId: Number(documentId),
         signingUrl: '',
       },
@@ -1450,7 +1486,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
                 },
                 data: {
                   fieldId: field.secondaryId,
-                  fieldRecipientEmail: field.recipient?.email ?? '',
+                  ...extractFieldRecipientAuditLogIdentifier(field.recipient),
                   fieldRecipientId: recipientId,
                   fieldType: field.type,
                 },

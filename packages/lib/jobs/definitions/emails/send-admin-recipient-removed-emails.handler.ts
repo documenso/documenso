@@ -7,8 +7,8 @@ import { getI18nInstance } from '../../../client-only/providers/i18n-server';
 import { NEXT_PUBLIC_WEBAPP_URL } from '../../../constants/app';
 import { getEmailContext } from '../../../server-only/email/get-email-context';
 import { assertOrganisationRatesAndLimits } from '../../../server-only/rate-limit/assert-organisation-rates-and-limits';
-import { isRecipientEmailValidForSending } from '../../../utils/recipients';
 import { renderEmailWithI18N } from '../../../utils/render-email-with-i18n';
+import { zEmail } from '../../../utils/zod';
 import type { JobRunIO } from '../../client/_internal/job';
 import type { TSendAdminRecipientRemovedEmailsJobDefinition } from './send-admin-recipient-removed-emails';
 
@@ -43,7 +43,7 @@ export const run = async ({
 
   const assetBaseUrl = NEXT_PUBLIC_WEBAPP_URL() || 'http://localhost:3000';
 
-  const shouldNotifyRecipient = notifyRecipient && isRecipientEmailValidForSending({ email: recipientEmail });
+  const shouldNotifyRecipient = notifyRecipient && zEmail().safeParse(recipientEmail).success;
 
   // The document's `recipientRemoved` email preference is intentionally ignored
   // for admin removals. Organisation email disabling and limits still apply.
@@ -121,7 +121,7 @@ export const run = async ({
 
   const ownerEmail = envelope.user.email;
 
-  if (!isRecipientEmailValidForSending({ email: ownerEmail })) {
+  if (!zEmail().safeParse(ownerEmail).success) {
     return;
   }
 

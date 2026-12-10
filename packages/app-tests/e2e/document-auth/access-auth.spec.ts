@@ -60,7 +60,7 @@ test('[DOCUMENT_AUTH]: should allow or deny access when required', async ({ page
 
   // Check that both are denied access.
   for (const recipient of recipients) {
-    const { email, token } = recipient;
+    const { identifierValue: email, token } = recipient;
 
     await page.goto(`/sign/${token}`);
     await expect(page.getByRole('heading', { name: 'Authentication required' })).toBeVisible();
@@ -74,17 +74,17 @@ test('[DOCUMENT_AUTH]: should allow or deny access when required', async ({ page
 
   // Check that the one logged in is granted access.
   for (const recipient of recipients) {
-    const { email, token } = recipient;
+    const { identifierValue: email, token } = recipient;
 
     await page.goto(`/sign/${token}`);
 
     // Recipient should be granted access.
-    if (recipient.email === recipientWithAccount.email) {
+    if (recipient.identifierValue === recipientWithAccount.email) {
       await expect(page.getByRole('heading', { name: 'Sign Document' })).toBeVisible();
     }
 
     // Recipient should still be denied.
-    if (recipient.email !== recipientWithAccount.email) {
+    if (recipient.identifierValue !== recipientWithAccount.email) {
       await expect(page.getByRole('heading', { name: 'Authentication required' })).toBeVisible();
       await expect(page.getByRole('paragraph')).toContainText(email);
     }
@@ -106,7 +106,7 @@ test('[DOCUMENT_AUTH]: should open the email code step when 2FA access auth has 
 
   const code = await generateTwoFactorTokenFromEmail({
     envelopeId: recipient.envelopeId,
-    email: recipient.email,
+    email: recipient.identifierValue,
   });
 
   await dialog.getByLabel('2FA code').fill(code);

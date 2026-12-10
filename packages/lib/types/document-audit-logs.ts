@@ -9,6 +9,7 @@ import { z } from 'zod';
 
 import { zEmail } from '../utils/zod';
 import { ZRecipientAccessAuthTypesSchema, ZRecipientActionAuthTypesSchema } from './document-auth';
+import { ZRecipientIdentifierTypeSchema } from './recipient-identifier';
 
 export const ZDocumentAuditLogTypeSchema = z.enum([
   // Document actions.
@@ -48,6 +49,7 @@ export const ZDocumentAuditLogTypeSchema = z.enum([
   'DOCUMENT_RECIPIENT_REJECTED', // When a recipient rejects the document.
   'DOCUMENT_RECIPIENT_COMPLETED', // When a recipient completes all their required tasks for the document.
   'DOCUMENT_RECIPIENT_EXPIRED', // When a recipient's signing window expires.
+  'DOCUMENT_RECIPIENT_LINK_ISSUED', // When a document is sent to a recipient who can't be emailed, such as a phone recipient.
   'DOCUMENT_SENT', // When the document transitions from DRAFT to PENDING.
   'DOCUMENT_TITLE_UPDATED', // When the document title is updated.
   'DOCUMENT_EXTERNAL_ID_UPDATED', // When the document external ID is updated.
@@ -91,7 +93,7 @@ export const ZDocumentMetaDiffTypeSchema = z.enum([
 
 export const ZContentDiffTypeSchema = z.enum(['PROPERTY']);
 export const ZFieldDiffTypeSchema = z.enum(['DIMENSION', 'POSITION', 'GROUP_ID', 'EXTERNAL_ID']);
-export const ZRecipientDiffTypeSchema = z.enum(['NAME', 'ROLE', 'EMAIL', 'ACCESS_AUTH', 'ACTION_AUTH']);
+export const ZRecipientDiffTypeSchema = z.enum(['NAME', 'ROLE', 'EMAIL', 'IDENTIFIER', 'ACCESS_AUTH', 'ACTION_AUTH']);
 
 export const DOCUMENT_AUDIT_LOG_TYPE = ZDocumentAuditLogTypeSchema.Enum;
 export const DOCUMENT_EMAIL_TYPE = ZDocumentAuditLogEmailTypeSchema.Enum;
@@ -204,12 +206,20 @@ export const ZRecipientDiffEmailSchema = ZGenericFromToSchema.extend({
   type: z.literal(RECIPIENT_DIFF_TYPE.EMAIL),
 });
 
+/**
+ * Replaces EMAIL diffs for new rows. `from` and `to` are the identifier values.
+ */
+export const ZRecipientDiffIdentifierSchema = ZGenericFromToSchema.extend({
+  type: z.literal(RECIPIENT_DIFF_TYPE.IDENTIFIER),
+});
+
 export const ZDocumentAuditLogRecipientDiffSchema = z.discriminatedUnion('type', [
   ZRecipientDiffActionAuthSchema,
   ZRecipientDiffAccessAuthSchema,
   ZRecipientDiffNameSchema,
   ZRecipientDiffRoleSchema,
   ZRecipientDiffEmailSchema,
+  ZRecipientDiffIdentifierSchema,
 ]);
 
 const ZBaseContentEventDataSchema = z.object({
@@ -221,12 +231,18 @@ const ZBaseContentEventDataSchema = z.object({
 const ZBaseFieldEventDataSchema = z.object({
   fieldId: z.string(), // Note: This is the secondary field ID, which will get migrated in the future.
   fieldRecipientEmail: z.string(),
+  // Optional since rows written before phone recipients don't have them.
+  fieldRecipientIdentifierType: ZRecipientIdentifierTypeSchema.optional(),
+  fieldRecipientIdentifierValue: z.string().optional(),
   fieldRecipientId: z.number(),
   fieldType: z.string(), // We specifically don't want to use enums to allow for more flexibility.
 });
 
 const ZBaseRecipientDataSchema = z.object({
   recipientEmail: z.string(),
+  // Optional since rows written before phone recipients don't have them.
+  recipientIdentifierType: ZRecipientIdentifierTypeSchema.optional(),
+  recipientIdentifierValue: z.string().optional(),
   recipientName: z.string(),
   recipientId: z.number(),
   recipientRole: z.string(),
@@ -322,7 +338,9 @@ export const ZDocumentAuditLogEventDocumentCreatedSchema = z.object({
         z.object({
           type: z.literal(DocumentSource.TEMPLATE_DIRECT_LINK),
           templateId: z.number(),
-          directRecipientEmail: zEmail(),
+          directRecipientEmail: z.union([zEmail(), z.literal('')]),
+          directRecipientIdentifierType: ZRecipientIdentifierTypeSchema.optional(),
+          directRecipientIdentifierValue: z.string().optional(),
         }),
       ])
       .optional(),
@@ -815,9 +833,19 @@ export const ZDocumentAuditLogEventRecipientExpiredSchema = z.object({
   type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_EXPIRED),
   data: z.object({
     recipientEmail: z.string(),
+    recipientIdentifierType: ZRecipientIdentifierTypeSchema.optional(),
+    recipientIdentifierValue: z.string().optional(),
     recipientName: z.string(),
     recipientId: z.number(),
   }),
+});
+
+/**
+ * Event: Document sent to a recipient without emailing them, since they can't be emailed.
+ */
+export const ZDocumentAuditLogEventRecipientLinkIssuedSchema = z.object({
+  type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_LINK_ISSUED),
+  data: ZBaseRecipientDataSchema,
 });
 
 /**
@@ -937,6 +965,7 @@ export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
     ZDocumentAuditLogEventRecipientUpdatedSchema,
     ZDocumentAuditLogEventRecipientRemovedSchema,
     ZDocumentAuditLogEventRecipientExpiredSchema,
+    ZDocumentAuditLogEventRecipientLinkIssuedSchema,
     ZDocumentAuditLogEventDocumentRecipientCscAuthenticatedSchema,
     ZDocumentAuditLogEventDocumentRecipientCscAuthenticationFailedSchema,
     ZDocumentAuditLogEventDocumentRecipientCscSignRequestedSchema,

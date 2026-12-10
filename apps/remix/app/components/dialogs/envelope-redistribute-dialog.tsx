@@ -33,7 +33,7 @@ import { StackAvatar } from '../general/stack-avatar';
 
 export type EnvelopeRedistributeDialogProps = {
   envelope: Pick<TEnvelope, 'id' | 'status' | 'type'> & {
-    recipients: TEnvelopeRecipientLite[];
+    recipients: Omit<TEnvelopeRecipientLite, 'email'>[];
   };
   envelopeType?: EnvelopeType;
   trigger?: React.ReactNode;
@@ -48,7 +48,12 @@ export const ZEnvelopeRedistributeFormSchema = z.object({
 export type TEnvelopeRedistributeFormSchema = z.infer<typeof ZEnvelopeRedistributeFormSchema>;
 
 export const EnvelopeRedistributeDialog = ({ envelope, envelopeType, trigger }: EnvelopeRedistributeDialogProps) => {
-  const recipients = envelope.recipients;
+  // Reminders are emails, so phone recipients can't be sent one.
+  const recipients = envelope.recipients.filter((recipient) => recipient.identifierType !== 'phone');
+
+  const hasPendingPhoneRecipients = envelope.recipients.some(
+    (recipient) => recipient.identifierType === 'phone' && recipient.signingStatus === SigningStatus.NOT_SIGNED,
+  );
 
   const { toast } = useToast();
   const { t, i18n } = useLingui();
@@ -164,7 +169,7 @@ export const EnvelopeRedistributeDialog = ({ envelope, envelopeType, trigger }: 
                               type={getRecipientType(recipient)}
                               fallbackText={recipientAbbreviation(recipient)}
                             />
-                            {recipient.email}
+                            {recipient.identifierValue}
                           </FormLabel>
 
                           <FormControl>
@@ -184,6 +189,15 @@ export const EnvelopeRedistributeDialog = ({ envelope, envelopeType, trigger }: 
                   </>
                 )}
               />
+
+              {hasPendingPhoneRecipients && (
+                <p className="mt-2 px-3 text-muted-foreground text-xs">
+                  <Trans>
+                    Recipients with a phone number can't be sent reminders. Copy their signing link from the document
+                    page and share it with them instead.
+                  </Trans>
+                </p>
+              )}
 
               <DialogFooter className="mt-4">
                 <DialogClose asChild>

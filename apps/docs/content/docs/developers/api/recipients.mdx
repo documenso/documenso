@@ -20,6 +20,8 @@ import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
   "id": 123,
   "envelopeId": "envelope_abcdefhiklmnorst",
   "email": "signer@example.com",
+  "identifierType": "email",
+  "identifierValue": "signer@example.com",
   "name": "John Doe",
   "role": "SIGNER",
   "signingOrder": 1,
@@ -35,7 +37,9 @@ import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
 | --------------- | -------------- | ------------------------------------- |
 | `id`            | number         | Unique recipient identifier           |
 | `envelopeId`    | string         | ID of the associated envelope         |
-| `email`         | string         | Recipient's email address             |
+| `email`         | string         | Deprecated, use `identifierType` and `identifierValue`. Empty for phone recipients |
+| `identifierType` | string        | `email` or `phone`                    |
+| `identifierValue` | string       | The email address, or the phone number in E.164 format |
 | `name`          | string         | Recipient's display name              |
 | `role`          | string         | Recipient role (see below)            |
 | `signingOrder`  | number \| null | Order in sequential signing           |
@@ -44,6 +48,33 @@ import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
 | `readStatus`    | string         | `NOT_OPENED` or `OPENED`              |
 | `signingStatus` | string         | `NOT_SIGNED`, `SIGNED`, or `REJECTED` |
 | `sendStatus`    | string         | `NOT_SENT` or `SENT`                  |
+
+---
+
+## Identifying Recipients
+
+A recipient is identified by an email address or a phone number, using `identifierType` and `identifierValue`:
+
+```json
+{ "identifierType": "email", "identifierValue": "signer@example.com" }
+{ "identifierType": "phone", "identifierValue": "+61412345678" }
+```
+
+Requests accept either `identifierType` and `identifierValue`, or the deprecated `email`. If you send both, `identifierType` and `identifierValue` are used and `email` is ignored. Phone numbers must be in E.164 format (`+` followed by the country code and number, no spaces) and be a mobile number. Landline, toll-free and VoIP numbers are rejected. US and Canadian landlines can't be told apart from mobiles, so they're accepted too.
+
+An empty `identifierValue` is allowed for either type. The recipient then enters their email or mobile number when they complete signing.
+
+<Callout type="info">
+  Documenso doesn't send SMS. Phone recipients aren't notified when a document is sent, so share their signing link
+  yourself. `POST /api/v2/envelope/distribute` returns a `signingUrl` for each recipient.
+</Callout>
+
+Phone recipients have these limits:
+
+- Only `/api/v2/envelope/*` routes can create phone recipients or change a recipient's type. API V1 and the deprecated `/api/v2/document/*` and `/api/v2/template/*` routes return phone recipients with an empty `email` next to `identifierType` and `identifierValue`, but only accept emails. Giving a phone recipient an email through them is rejected, including replacing a phone recipient when creating a document from a template.
+- The document must allow phone identifiers. Set `meta.allowedRecipientIdentifiers` to `["email", "phone"]` or `["phone"]`. The default comes from your team settings. A document created from a template uses the template's setting.
+- A document with a phone recipient can't use recipient authentication, at document or recipient level.
+- Phone recipients can't be `CC` recipients, since CC recipients only receive emails.
 
 ---
 
@@ -120,12 +151,16 @@ Each item in the `data` array:
 
 | Field          | Type     | Required | Description                                |
 | -------------- | -------- | -------- | ------------------------------------------ |
-| `email`        | string   | Yes      | Recipient's email address                  |
+| `identifierType` | string | Yes*     | `email` or `phone`                         |
+| `identifierValue` | string | Yes*    | The email address, or the phone number in E.164 format |
+| `email`        | string   | Yes*     | Deprecated, use `identifierType` and `identifierValue` |
 | `name`         | string   | Yes      | Recipient's display name (max 255 chars)   |
 | `role`         | string   | Yes      | Recipient role (see Recipient Roles above) |
 | `signingOrder` | number   | No       | Position in sequential signing             |
 | `accessAuth`   | string[] | No       | Access authentication types                |
 | `actionAuth`   | string[] | No       | Action authentication types                |
+
+\* Send `identifierType` and `identifierValue`, or `email`.
 
 ### Example
 
@@ -139,13 +174,15 @@ curl -X POST "https://app.documenso.com/api/v2/envelope/recipient/create-many" \
     "envelopeId": "envelope_abcdefhiklmnorst",
     "data": [
       {
-        "email": "signer@example.com",
+        "identifierType": "email",
+        "identifierValue": "signer@example.com",
         "name": "John Doe",
         "role": "SIGNER",
         "signingOrder": 1
       },
       {
-        "email": "approver@example.com",
+        "identifierType": "email",
+        "identifierValue": "approver@example.com",
         "name": "Jane Smith",
         "role": "APPROVER",
         "signingOrder": 0
@@ -169,13 +206,15 @@ const response = await fetch(
       envelopeId: 'envelope_abcdefhiklmnorst',
       data: [
         {
-          email: 'signer@example.com',
+          identifierType: 'email',
+          identifierValue: 'signer@example.com',
           name: 'John Doe',
           role: 'SIGNER',
           signingOrder: 1,
         },
         {
-          email: 'approver@example.com',
+          identifierType: 'email',
+          identifierValue: 'approver@example.com',
           name: 'Jane Smith',
           role: 'APPROVER',
           signingOrder: 0,
@@ -200,6 +239,8 @@ const { data: recipients } = await response.json();
       "id": 789,
       "envelopeId": "envelope_abcdefhiklmnorst",
       "email": "signer@example.com",
+      "identifierType": "email",
+      "identifierValue": "signer@example.com",
       "name": "John Doe",
       "role": "SIGNER",
       "signingOrder": 1,
@@ -213,6 +254,8 @@ const { data: recipients } = await response.json();
       "id": 790,
       "envelopeId": "envelope_abcdefhiklmnorst",
       "email": "approver@example.com",
+      "identifierType": "email",
+      "identifierValue": "approver@example.com",
       "name": "Jane Smith",
       "role": "APPROVER",
       "signingOrder": 0,
@@ -248,7 +291,9 @@ Each item in the `data` array:
 | Field          | Type     | Required | Description                        |
 | -------------- | -------- | -------- | ---------------------------------- |
 | `id`           | number   | Yes      | ID of the recipient to update      |
-| `email`        | string   | No       | New email address                  |
+| `identifierType` | string | No       | `email` or `phone`. Send with `identifierValue` |
+| `identifierValue` | string | No      | New email address or phone number  |
+| `email`        | string   | No       | Deprecated, use `identifierType` and `identifierValue` |
 | `name`         | string   | No       | New display name (max 255 chars)   |
 | `role`         | string   | No       | New recipient role                 |
 | `signingOrder` | number   | No       | New position in sequential signing |
@@ -392,19 +437,22 @@ const response = await fetch('https://app.documenso.com/api/v2/envelope/recipien
     envelopeId: 'envelope_abcdefhiklmnorst',
     data: [
       {
-        email: 'approver@example.com',
+        identifierType: 'email',
+        identifierValue: 'approver@example.com',
         name: 'Approver',
         role: 'APPROVER',
         signingOrder: 0, // Approvers typically go first
       },
       {
-        email: 'first@example.com',
+        identifierType: 'email',
+        identifierValue: 'first@example.com',
         name: 'First Signer',
         role: 'SIGNER',
         signingOrder: 1,
       },
       {
-        email: 'second@example.com',
+        identifierType: 'email',
+        identifierValue: 'second@example.com',
         name: 'Second Signer',
         role: 'SIGNER',
         signingOrder: 2,
@@ -468,7 +516,8 @@ const response = await fetch('https://app.documenso.com/api/v2/envelope/recipien
     envelopeId: 'envelope_abcdefhiklmnorst',
     data: [
       {
-        email: 'signer@example.com',
+        identifierType: 'email',
+        identifierValue: 'signer@example.com',
         name: 'John Doe',
         role: 'SIGNER',
         accessAuth: ['ACCOUNT'],

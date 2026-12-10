@@ -47,7 +47,8 @@ export const seedDatabase = async () => {
     for (let r = 0; r < recipientCount; r++) {
       await prisma.recipient.create({
         data: {
-          email: recipientEmails[(i + r) % recipientEmails.length],
+          identifierType: 'email',
+          identifierValue: recipientEmails[(i + r) % recipientEmails.length],
           name: `Recipient ${r}`,
           token: nanoid(),
           envelopeId: document.id,
@@ -60,7 +61,8 @@ export const seedDatabase = async () => {
     if (i % 5 === 0) {
       await prisma.recipient.create({
         data: {
-          email: MEDIUM_ACCOUNT_EMAIL,
+          identifierType: 'email',
+          identifierValue: MEDIUM_ACCOUNT_EMAIL,
           name: 'Medium Account',
           token: nanoid(),
           envelopeId: document.id,

@@ -6,7 +6,11 @@ import { isTspEnvelope } from '@documenso/lib/types/signature-level';
 import type { RequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { getFileServerSide } from '@documenso/lib/universal/upload/get-file.server';
 import { putPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
-import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
+import {
+  createDocumentAuditLogData,
+  extractRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
+import { extractRecipientEmail } from '@documenso/lib/utils/recipients';
 import { assertRecipientFieldsComplete } from '@documenso/lib/utils/signing-items';
 import { prisma } from '@documenso/prisma';
 import type { FieldWithSignature } from '@documenso/prisma/types/field-with-signature';
@@ -236,10 +240,10 @@ export const prepareCscRecipientSigning = async (
     data: createDocumentAuditLogData({
       type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_CSC_SIGN_REQUESTED,
       envelopeId: envelope.id,
-      user: { name: recipient.name, email: recipient.email },
+      user: { name: recipient.name, email: extractRecipientEmail(recipient) },
       requestMetadata,
       data: {
-        recipientEmail: recipient.email,
+        ...extractRecipientAuditLogIdentifier(recipient),
         recipientName: recipient.name,
         recipientId: recipient.id,
         recipientRole: recipient.role,

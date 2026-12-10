@@ -2,6 +2,7 @@ import { prisma } from '@documenso/prisma';
 import { DocumentStatus, EnvelopeType } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
+import { extractRecipientEmail } from '../../utils/recipients';
 
 export const getEnvelopeRequiredAccessData = async ({ token }: { token: string }) => {
   const envelope = await prisma.envelope.findFirst({
@@ -39,9 +40,11 @@ export const getEnvelopeRequiredAccessData = async ({ token }: { token: string }
     });
   }
 
+  const recipientEmail = extractRecipientEmail(recipient);
+
   const recipientUserAccount = await prisma.user.findFirst({
     where: {
-      email: recipient.email.toLowerCase(),
+      email: recipientEmail.toLowerCase(),
     },
     select: {
       id: true,
@@ -49,7 +52,7 @@ export const getEnvelopeRequiredAccessData = async ({ token }: { token: string }
   });
 
   return {
-    recipientEmail: recipient.email,
+    recipientEmail,
     recipientHasAccount: Boolean(recipientUserAccount),
   } as const;
 };

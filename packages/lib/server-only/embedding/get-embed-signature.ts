@@ -4,12 +4,16 @@ import { createEmbedSignatureKey } from './create-embed-signature-key';
 
 export type GetEmbedSignatureOptions = {
   organisationId: string;
-  email: string;
+  identifierValue: string;
   clientUserId: string;
 };
 
-export const getEmbedSignature = async ({ organisationId, email, clientUserId }: GetEmbedSignatureOptions) => {
-  const key = createEmbedSignatureKey({ organisationId, email, clientUserId });
+export const getEmbedSignature = async ({
+  organisationId,
+  identifierValue,
+  clientUserId,
+}: GetEmbedSignatureOptions) => {
+  const key = createEmbedSignatureKey({ organisationId, identifierValue, clientUserId });
 
   const embedSignature = await prisma.embedSignature.findUnique({
     where: {

@@ -54,7 +54,7 @@ export const loader = async ({ params }: Route.LoaderArgs) => {
 
   const signatureName = match(recipientOrSender)
     .with({ signatures: P.array(P._) }, (recipient) => {
-      return recipient.name || recipient.email;
+      return recipient.name || recipient.identifierValue;
     })
     .otherwise((sender) => {
       return sender.name || sender.email;

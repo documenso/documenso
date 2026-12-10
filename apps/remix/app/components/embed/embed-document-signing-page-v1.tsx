@@ -252,9 +252,9 @@ export const EmbedSignDocumentV1ClientPage = ({
       // a to be provided by the parent application, unlike direct templates.
       setIsNameLocked(!!data.lockName);
 
-      if (!isCompleted && data.email && !email) {
-        setEmail(data.email);
-        setIsEmailLocked(!!data.lockEmail);
+      if (!isCompleted && data.identifierType === 'email' && !email) {
+        setEmail(data.identifierValue);
+        setIsEmailLocked(!!data.lockIdentifier);
       }
 
       setAllowDocumentRejection(!!data.allowDocumentRejection);
@@ -495,7 +495,7 @@ export const EmbedSignDocumentV1ClientPage = ({
                                           <span className="ml-2 text-muted-foreground">{_(msg`(You)`)}</span>
                                         )}
                                       </Label>
-                                      <p className="text-muted-foreground text-xs">{r.email}</p>
+                                      <p className="text-muted-foreground text-xs">{r.identifierValue}</p>
                                     </div>
                                   </div>
                                   <div className="text-muted-foreground text-xs leading-[inherit]">

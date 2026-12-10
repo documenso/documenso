@@ -286,7 +286,7 @@ export const DocumentSigningSignatureField = ({
         <DialogContent>
           <DialogTitle>
             <Trans>
-              Sign as {recipient.name} <div className="h-5 text-muted-foreground">({recipient.email})</div>
+              Sign as {recipient.name} <div className="h-5 text-muted-foreground">({recipient.identifierValue})</div>
             </Trans>
           </DialogTitle>
 

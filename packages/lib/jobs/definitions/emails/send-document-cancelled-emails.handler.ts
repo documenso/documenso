@@ -1,5 +1,5 @@
 import DocumentCancelTemplate from '@documenso/email/templates/document-cancel';
-import { isRecipientEmailValidForSending } from '@documenso/lib/utils/recipients';
+import { extractRecipientEmail, isRecipientEmailValidForSending } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { msg } from '@lingui/core/macro';
 import { EnvelopeType, ReadStatus, RecipientRole, SendStatus, SigningStatus } from '@prisma/client';
@@ -145,7 +145,7 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCancelledEmai
         await emailTransport.sendMail({
           to: {
             name: recipient.name,
-            address: recipient.email,
+            address: extractRecipientEmail(recipient),
           },
           from: senderEmail,
           replyTo: replyToEmail,

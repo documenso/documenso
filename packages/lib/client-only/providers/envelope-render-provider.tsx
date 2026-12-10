@@ -113,7 +113,7 @@ type EnvelopeRenderProviderValue = {
   pageSizes: PageSizeRegistry;
 
   signatures: EnvelopeRenderFieldSignature[];
-  recipients: Pick<Recipient, 'id' | 'name' | 'email' | 'signingStatus'>[];
+  recipients: Pick<Recipient, 'id' | 'name' | 'identifierValue' | 'signingStatus'>[];
   getRecipientColorKey: (recipientId: number) => TRecipientColor;
 
   renderError: boolean;
@@ -171,7 +171,7 @@ interface EnvelopeRenderProviderProps {
    *
    * Only required for generic page renderers.
    */
-  recipients?: Pick<Recipient, 'id' | 'name' | 'email' | 'signingStatus'>[];
+  recipients?: Pick<Recipient, 'id' | 'name' | 'identifierValue' | 'signingStatus'>[];
 
   /**
    * The token to access the envelope.

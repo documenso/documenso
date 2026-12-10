@@ -104,7 +104,8 @@ export const seedDatabase = async () => {
         recipients: {
           create: {
             name: String(adminUser.user.name),
-            email: adminUser.user.email,
+            identifierType: 'email',
+            identifierValue: adminUser.user.email,
             token: Math.random().toString(36).slice(2, 9),
           },
         },
@@ -144,7 +145,8 @@ export const seedDatabase = async () => {
         recipients: {
           create: {
             name: String(exampleUser.user.name),
-            email: exampleUser.user.email,
+            identifierType: 'email',
+            identifierValue: exampleUser.user.email,
             token: Math.random().toString(36).slice(2, 9),
           },
         },
@@ -375,7 +377,8 @@ export const seedFieldGroupsTestDocument = async ({
       recipients: {
         create: {
           name: recipientName,
-          email: recipientEmail,
+          identifierType: 'email',
+          identifierValue: recipientEmail,
           token: nanoid(),
           sendStatus: status === 'DRAFT' ? SendStatus.NOT_SENT : SendStatus.SENT,
           signingStatus: status === 'COMPLETED' ? SigningStatus.SIGNED : SigningStatus.NOT_SIGNED,
@@ -510,7 +513,8 @@ export const seedAlignmentTestDocument = async ({
       recipients: {
         create: {
           name: isDirectTemplate ? DIRECT_TEMPLATE_RECIPIENT_NAME : recipientName,
-          email: isDirectTemplate ? DIRECT_TEMPLATE_RECIPIENT_EMAIL : recipientEmail,
+          identifierType: 'email',
+          identifierValue: isDirectTemplate ? DIRECT_TEMPLATE_RECIPIENT_EMAIL : recipientEmail,
           token: nanoid(),
           sendStatus: status === 'DRAFT' ? SendStatus.NOT_SENT : SendStatus.SENT,
           signingStatus: status === 'COMPLETED' ? SigningStatus.SIGNED : SigningStatus.NOT_SIGNED,
@@ -527,7 +531,9 @@ export const seedAlignmentTestDocument = async ({
   const { id, recipients, envelopeItems } = createdEnvelope;
 
   if (isDirectTemplate) {
-    const directTemplateRecipient = recipients.find((recipient) => recipient.email === DIRECT_TEMPLATE_RECIPIENT_EMAIL);
+    const directTemplateRecipient = recipients.find(
+      (recipient) => recipient.identifierValue === DIRECT_TEMPLATE_RECIPIENT_EMAIL,
+    );
 
     if (!directTemplateRecipient) {
       throw new Error('Need to create a direct template recipient');
@@ -671,7 +677,8 @@ export const seedContentAlignmentTestDocument = async ({
       recipients: {
         create: {
           name: recipientName,
-          email: recipientEmail,
+          identifierType: 'email',
+          identifierValue: recipientEmail,
           token: nanoid(),
           sendStatus: status === 'DRAFT' ? SendStatus.NOT_SENT : SendStatus.SENT,
           signingStatus: status === 'COMPLETED' ? SigningStatus.SIGNED : SigningStatus.NOT_SIGNED,
@@ -802,7 +809,8 @@ export const seedOverflowTestDocument = async ({
       recipients: {
         create: {
           name: recipientName,
-          email: recipientEmail,
+          identifierType: 'email',
+          identifierValue: recipientEmail,
           token: nanoid(),
           sendStatus: status === 'DRAFT' ? SendStatus.NOT_SENT : SendStatus.SENT,
           signingStatus: status === 'COMPLETED' ? SigningStatus.SIGNED : SigningStatus.NOT_SIGNED,

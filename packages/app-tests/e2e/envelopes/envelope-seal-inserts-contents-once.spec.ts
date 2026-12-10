@@ -75,7 +75,8 @@ const setupEnvelopeWithContent = async (page: Page) => {
   await prisma.recipient.create({
     data: {
       envelopeId: envelope.id,
-      email: `cc-${nanoid(8)}@example.com`,
+      identifierType: 'email',
+      identifierValue: `cc-${nanoid(8)}@example.com`,
       name: 'Copied',
       token: nanoid(),
       role: RecipientRole.CC,

@@ -1,5 +1,5 @@
 import type { TDefaultRecipient } from '@documenso/lib/types/default-recipients';
-import { isRecipientEmailValidForSending } from '@documenso/lib/utils/recipients';
+import { zEmail } from '@documenso/lib/utils/zod';
 import { trpc } from '@documenso/trpc/react';
 import { MultiSelect, type Option } from '@documenso/ui/primitives/multiselect';
 import { useToast } from '@documenso/ui/primitives/use-toast';
@@ -63,7 +63,7 @@ export const DefaultRecipientsMultiSelectCombobox = ({
   }));
 
   const onSelectionChange = (selected: Option[]) => {
-    const invalidEmails = selected.filter((option) => !isRecipientEmailValidForSending({ email: option.value }));
+    const invalidEmails = selected.filter((option) => !zEmail().safeParse(option.value).success);
 
     if (invalidEmails.length > 0) {
       toast({

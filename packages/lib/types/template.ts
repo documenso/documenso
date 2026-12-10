@@ -61,6 +61,7 @@ export const ZTemplateSchema = TemplateSchema.pick({
     emailSettings: true,
     emailId: true,
     emailReplyTo: true,
+    allowedRecipientIdentifiers: true,
   }).extend({
     templateId: z.number().nullable(),
   }),
@@ -149,6 +150,7 @@ export const ZTemplateManySchema = TemplateSchema.pick({
   templateMeta: DocumentMetaSchema.pick({
     signingOrder: true,
     distributionMethod: true,
+    allowedRecipientIdentifiers: true,
   }).nullable(),
   directLink: LegacyTemplateDirectLinkSchema.pick({
     token: true,

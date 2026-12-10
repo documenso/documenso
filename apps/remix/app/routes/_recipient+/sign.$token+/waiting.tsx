@@ -69,12 +69,13 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
   return {
     documentPathForEditing,
+    isPhoneRecipient: recipient.identifierType === 'phone',
     branding,
   };
 }
 
 export default function WaitingForTurnToSignPage({ loaderData }: Route.ComponentProps) {
-  const { documentPathForEditing, branding } = loaderData;
+  const { documentPathForEditing, isPhoneRecipient, branding } = loaderData;
   const cspNonce = useCspNonce();
 
   return (
@@ -86,16 +87,24 @@ export default function WaitingForTurnToSignPage({ loaderData }: Route.Component
             <Trans>Waiting for Your Turn</Trans>
           </h2>
 
-          <p className="mt-2 text-muted-foreground text-sm">
-            <Trans>
-              It's currently not your turn to sign. You will receive an email with instructions once it's your turn to
-              sign the document.
-            </Trans>
-          </p>
+          {isPhoneRecipient ? (
+            <p className="mt-2 text-muted-foreground text-sm">
+              <Trans>It's currently not your turn to sign. Please open your signing link again later.</Trans>
+            </p>
+          ) : (
+            <>
+              <p className="mt-2 text-muted-foreground text-sm">
+                <Trans>
+                  It's currently not your turn to sign. You will receive an email with instructions once it's your turn
+                  to sign the document.
+                </Trans>
+              </p>
 
-          <p className="mt-4 text-muted-foreground text-sm">
-            <Trans>Please check your email for updates.</Trans>
-          </p>
+              <p className="mt-4 text-muted-foreground text-sm">
+                <Trans>Please check your email for updates.</Trans>
+              </p>
+            </>
+          )}
 
           <div className="mt-4">
             {documentPathForEditing ? (

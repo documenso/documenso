@@ -2,6 +2,7 @@ import { prisma } from '@documenso/prisma';
 import { DocumentDistributionMethod, RecipientRole, SendStatus, SigningStatus } from '@prisma/client';
 
 import { resolveNextReminderAt, ZEnvelopeReminderSettings } from '../../constants/envelope-reminder';
+import { isRecipientEmailValidForSending } from '../../utils/recipients';
 
 /**
  * Compute and store `nextReminderAt` for a single recipient.
@@ -84,12 +85,20 @@ export const recomputeNextReminderForEnvelope = async (envelopeId: string) => {
       // Don't reschedule reminders for recipients whose deadline has passed.
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
     },
-    select: { id: true, sentAt: true, lastReminderSentAt: true, reminderCount: true },
+    select: {
+      id: true,
+      identifierType: true,
+      identifierValue: true,
+      sentAt: true,
+      lastReminderSentAt: true,
+      reminderCount: true,
+    },
   });
 
   await Promise.all(
     recipients.map(async (recipient) => {
-      if (!recipient.sentAt) {
+      // Reminders are emails, so recipients who can't be emailed never get one.
+      if (!recipient.sentAt || !isRecipientEmailValidForSending(recipient)) {
         return;
       }
 

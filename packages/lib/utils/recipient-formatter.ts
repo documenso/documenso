@@ -24,6 +24,6 @@ export const extractFullInitials = (text: string) =>
     .slice(0, MAX_FULL_INITIALS)
     .join('');
 
-export const recipientAbbreviation = (recipient: Pick<Recipient, 'name' | 'email'>) => {
-  return extractFullInitials(recipient.name).slice(0, 3) || recipient.email.slice(0, 1).toUpperCase();
+export const recipientAbbreviation = (recipient: Pick<Recipient, 'name' | 'identifierValue'>) => {
+  return extractFullInitials(recipient.name).slice(0, 3) || recipient.identifierValue.slice(0, 1).toUpperCase();
 };

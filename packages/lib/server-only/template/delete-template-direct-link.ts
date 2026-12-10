@@ -1,3 +1,4 @@
+import { mapLegacyRecipientEmail } from '@documenso/lib/utils/recipients';
 import { generateAvaliableRecipientPlaceholder } from '@documenso/lib/utils/templates';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType } from '@prisma/client';
@@ -53,7 +54,7 @@ export const deleteTemplateDirectLink = async ({
         id: directLink.directTemplateRecipientId,
       },
       data: {
-        ...generateAvaliableRecipientPlaceholder(envelope.recipients),
+        ...mapLegacyRecipientEmail(generateAvaliableRecipientPlaceholder(envelope.recipients)),
       },
     });
 

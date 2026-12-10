@@ -108,6 +108,8 @@ export const ConfigureFieldsView = ({
       id: signer.nativeId || index,
       name: signer.name || '',
       email: signer.email || '',
+      identifierType: 'email',
+      identifierValue: signer.email || '',
       role: signer.role,
       signingOrder: signer.signingOrder || null,
       documentId: null,

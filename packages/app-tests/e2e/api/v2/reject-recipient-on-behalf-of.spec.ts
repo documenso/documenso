@@ -79,7 +79,7 @@ test.describe('Reject recipient on behalf of', () => {
     const auditData = auditLog!.data as Record<string, unknown>;
 
     expect(auditData.recipientId).toBe(recipient.id);
-    expect(auditData.recipientEmail).toBe(recipient.email);
+    expect(auditData.recipientEmail).toBe(recipient.identifierValue);
     expect(auditData.reason).toBe('Declined out of band');
     expect(auditData.isExternal).toBe(true);
 

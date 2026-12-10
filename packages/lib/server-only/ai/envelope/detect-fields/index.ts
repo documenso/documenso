@@ -51,7 +51,7 @@ export const detectFieldsFromEnvelope = async ({
   const recipients: RecipientContext[] = envelope.recipients.map((r) => ({
     id: r.id,
     name: r.name,
-    email: r.email,
+    identifierValue: r.identifierValue,
   }));
 
   const allFields: NormalizedFieldWithContext[] = [];
@@ -89,7 +89,8 @@ export const detectFieldsFromEnvelope = async ({
             recipients: [
               {
                 name: '',
-                email: '',
+                identifierType: 'email',
+                identifierValue: '',
                 role: RecipientRole.SIGNER,
               },
             ],

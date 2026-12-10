@@ -8,13 +8,14 @@ import { DocumentAuth } from '../../types/document-auth';
 import type { RequestMetadata } from '../../universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
+import { extractRecipientEmail } from '../../utils/recipients';
 import { assertRateLimit } from '../rate-limit/rate-limit-middleware';
 import { verifyAccess2FACodeRateLimit } from '../rate-limit/rate-limits';
 import { isRecipientAuthorized } from './is-recipient-authorized';
 
 export type AssertRecipientAccess2FAOptions = {
   envelope: Pick<Envelope, 'id' | 'authOptions'>;
-  recipient: Pick<Recipient, 'id' | 'name' | 'email' | 'authOptions' | 'envelopeId'>;
+  recipient: Pick<Recipient, 'id' | 'name' | 'identifierType' | 'identifierValue' | 'authOptions' | 'envelopeId'>;
   accessAuthOptions?: TRecipientAccessAuth;
   userId?: number;
   requestMetadata?: RequestMetadata;
@@ -50,7 +51,7 @@ export const assertRecipientAccess2FA = async ({
     });
   }
 
-  if (!recipient.email.trim()) {
+  if (!extractRecipientEmail(recipient).trim()) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, {
       message: `Recipient ${recipient.id} requires an email because they have auth requirements.`,
     });
@@ -74,7 +75,7 @@ export const assertRecipientAccess2FA = async ({
   const auditLogData = {
     recipientId: recipient.id,
     recipientName: recipient.name,
-    recipientEmail: recipient.email,
+    recipientEmail: extractRecipientEmail(recipient),
     method: getAccessAuth2FAMethod(accessAuthOptions),
   };
 

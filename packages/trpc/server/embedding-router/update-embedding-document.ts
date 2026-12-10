@@ -69,7 +69,8 @@ export const updateEmbeddingDocumentRoute = procedure
         recipients: recipientsWithClientId.map((recipient) => ({
           id: recipient.id,
           clientId: recipient.clientId,
-          email: recipient.email,
+          identifierType: 'email',
+          identifierValue: recipient.email,
           name: recipient.name ?? '',
           role: recipient.role,
           signingOrder: recipient.signingOrder,

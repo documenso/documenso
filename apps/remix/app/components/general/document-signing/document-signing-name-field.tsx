@@ -190,7 +190,7 @@ export const DocumentSigningNameField = ({ field, onSignField, onUnsignField }: 
             <Trans>
               Sign as
               <div>
-                {recipient.name} <div className="text-foreground">({recipient.email})</div>
+                {recipient.name} <div className="text-foreground">({recipient.identifierValue})</div>
               </div>
             </Trans>
           </DialogTitle>

@@ -10,6 +10,7 @@ export interface DocumentRecipientSignedEmailTemplateProps {
   documentName?: string;
   recipientName?: string;
   recipientEmail?: string;
+  phoneNextSigners?: string;
   assetBaseUrl?: string;
 }
 
@@ -17,6 +18,7 @@ export const DocumentRecipientSignedEmailTemplate = ({
   documentName = 'Open Source Pledge.pdf',
   recipientName = 'John Doe',
   recipientEmail = 'lucas@documenso.com',
+  phoneNextSigners,
   assetBaseUrl = 'http://localhost:3002',
 }: DocumentRecipientSignedEmailTemplateProps) => {
   const { _ } = useLingui();
@@ -40,6 +42,7 @@ export const DocumentRecipientSignedEmailTemplate = ({
                 documentName={documentName}
                 recipientName={recipientName}
                 recipientEmail={recipientEmail}
+                phoneNextSigners={phoneNextSigners}
                 assetBaseUrl={assetBaseUrl}
               />
             </Section>

@@ -578,7 +578,8 @@ const seedAnalyticsDocument = async ({
     await prisma.recipient.create({
       data: {
         envelopeId: envelope.id,
-        email: recipientEmail,
+        identifierType: 'email',
+        identifierValue: recipientEmail,
         name: 'Analytics Recipient',
         token: Math.random().toString().slice(2, 12),
       },

@@ -12,6 +12,7 @@ import { updateEnvelopeRecipients } from '@documenso/lib/server-only/recipient/u
 import { assertSenderNotDisabled } from '@documenso/lib/server-only/user/assert-user-not-disabled';
 import { isTspEnvelope } from '@documenso/lib/types/signature-level';
 import { unsafeBuildEnvelopeIdQuery } from '@documenso/lib/utils/envelope';
+import { mapLegacyRecipientEmail } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType } from '@prisma/client';
 import { ZGenericSuccessResponse, ZSuccessResponseSchema } from '../schema';
@@ -121,7 +122,7 @@ export const recipientRouter = router({
           type: 'documentId',
           id: documentId,
         },
-        recipients: [recipient],
+        recipients: [mapLegacyRecipientEmail(recipient)],
         requestMetadata: ctx.metadata,
       });
 
@@ -162,7 +163,7 @@ export const recipientRouter = router({
           type: 'documentId',
           id: documentId,
         },
-        recipients,
+        recipients: recipients.map(mapLegacyRecipientEmail),
         requestMetadata: ctx.metadata,
       });
     }),
@@ -307,14 +308,7 @@ export const recipientRouter = router({
           type: 'documentId',
           id: documentId,
         },
-        recipients: recipients.map((recipient) => ({
-          id: recipient.id,
-          email: recipient.email,
-          name: recipient.name,
-          role: recipient.role,
-          signingOrder: recipient.signingOrder,
-          actionAuth: recipient.actionAuth,
-        })),
+        recipients: recipients.map(mapLegacyRecipientEmail),
         requestMetadata: ctx.metadata,
       });
     }),
@@ -388,7 +382,7 @@ export const recipientRouter = router({
           id: templateId,
           type: 'templateId',
         },
-        recipients: [recipient],
+        recipients: [mapLegacyRecipientEmail(recipient)],
         requestMetadata: ctx.metadata,
       });
 
@@ -429,7 +423,7 @@ export const recipientRouter = router({
           id: templateId,
           type: 'templateId',
         },
-        recipients,
+        recipients: recipients.map(mapLegacyRecipientEmail),
         requestMetadata: ctx.metadata,
       });
     }),
@@ -574,14 +568,7 @@ export const recipientRouter = router({
           type: 'templateId',
           id: templateId,
         },
-        recipients: recipients.map((recipient) => ({
-          id: recipient.id,
-          email: recipient.email,
-          name: recipient.name,
-          role: recipient.role,
-          signingOrder: recipient.signingOrder,
-          actionAuth: recipient.actionAuth,
-        })),
+        recipients: recipients.map(mapLegacyRecipientEmail),
       });
     }),
 

@@ -98,7 +98,7 @@ test('[NEXT_RECIPIENT_DICTATION]: should allow updating next recipient when dict
   // Second recipient should be the new recipient
   const updatedSecondRecipient = updatedDocument.recipients[1];
   expect(updatedSecondRecipient.name).toBe('New Recipient');
-  expect(updatedSecondRecipient.email).toBe('new.recipient@example.com');
+  expect(updatedSecondRecipient.identifierValue).toBe('new.recipient@example.com');
   expect(updatedSecondRecipient.signingOrder).toBe(2);
   expect(updatedSecondRecipient.signingStatus).toBe(SigningStatus.NOT_SIGNED);
 });
@@ -182,7 +182,7 @@ test('[NEXT_RECIPIENT_DICTATION]: should not show dictation UI when disabled', a
 
   // Second recipient should remain unchanged
   const updatedSecondRecipient = updatedDocument.recipients[1];
-  expect(updatedSecondRecipient.email).toBe(secondSigner.email);
+  expect(updatedSecondRecipient.identifierValue).toBe(secondSigner.email);
   expect(updatedSecondRecipient.signingOrder).toBe(2);
   expect(updatedSecondRecipient.signingStatus).toBe(SigningStatus.NOT_SIGNED);
 });
@@ -364,14 +364,14 @@ test('[NEXT_RECIPIENT_DICTATION]: should allow assistant to dictate next signer'
     // Second recipient should be the new signer
     const updatedSigner = updatedDocument.recipients[1];
     expect(updatedSigner.name).toBe('New Recipient');
-    expect(updatedSigner.email).toBe('new.recipient@example.com');
+    expect(updatedSigner.identifierValue).toBe('new.recipient@example.com');
     expect(updatedSigner.signingOrder).toBe(2);
     expect(updatedSigner.signingStatus).toBe(SigningStatus.NOT_SIGNED);
     expect(updatedSigner.role).toBe(RecipientRole.SIGNER);
 
     // Third recipient should remain unchanged
     const thirdRecipient = updatedDocument.recipients[2];
-    expect(thirdRecipient.email).toBe(thirdSigner.email);
+    expect(thirdRecipient.identifierValue).toBe(thirdSigner.email);
     expect(thirdRecipient.signingOrder).toBe(3);
     expect(thirdRecipient.signingStatus).toBe(SigningStatus.NOT_SIGNED);
     expect(thirdRecipient.role).toBe(RecipientRole.SIGNER);
@@ -415,8 +415,8 @@ test('[NEXT_RECIPIENT_DICTATION]: should skip CC recipient when dictating next s
     },
   });
 
-  const firstRecipient = recipients.find((r) => r.email === firstSigner.email);
-  const ccRecipient = recipients.find((r) => r.email === ccUser.email);
+  const firstRecipient = recipients.find((r) => r.identifierValue === firstSigner.email);
+  const ccRecipient = recipients.find((r) => r.identifierValue === ccUser.email);
 
   if (!firstRecipient || !ccRecipient) {
     throw new Error('Recipients not found');
@@ -480,13 +480,13 @@ test('[NEXT_RECIPIENT_DICTATION]: should skip CC recipient when dictating next s
 
   // The CC recipient must remain untouched
   const updatedCcRecipient = updatedDocument.recipients[1];
-  expect(updatedCcRecipient.email).toBe(ccUser.email);
+  expect(updatedCcRecipient.identifierValue).toBe(ccUser.email);
   expect(updatedCcRecipient.role).toBe(RecipientRole.CC);
   expect(updatedCcRecipient.signingStatus).toBe(SigningStatus.SIGNED);
 
   // The second signer must remain the next pending recipient
   const updatedSecondRecipient = updatedDocument.recipients[2];
-  expect(updatedSecondRecipient.email).toBe(secondSigner.email);
+  expect(updatedSecondRecipient.identifierValue).toBe(secondSigner.email);
   expect(updatedSecondRecipient.signingOrder).toBe(3);
   expect(updatedSecondRecipient.signingStatus).toBe(SigningStatus.NOT_SIGNED);
 });
@@ -528,9 +528,9 @@ test('[NEXT_RECIPIENT_DICTATION]: should not offer dictation when CC recipient i
     },
   });
 
-  const firstRecipient = recipients.find((r) => r.email === firstSigner.email);
-  const secondRecipient = recipients.find((r) => r.email === secondSigner.email);
-  const ccRecipient = recipients.find((r) => r.email === ccUser.email);
+  const firstRecipient = recipients.find((r) => r.identifierValue === firstSigner.email);
+  const secondRecipient = recipients.find((r) => r.identifierValue === secondSigner.email);
+  const ccRecipient = recipients.find((r) => r.identifierValue === ccUser.email);
 
   if (!firstRecipient || !secondRecipient || !ccRecipient) {
     throw new Error('Recipients not found');

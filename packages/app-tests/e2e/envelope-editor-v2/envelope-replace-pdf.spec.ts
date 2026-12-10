@@ -385,7 +385,7 @@ const assertFieldCleanupInDatabase = async ({
     orderBy: { createdAt: 'desc' },
   });
 
-  const recipient = envelope.recipients.find((r) => r.email === recipientEmail);
+  const recipient = envelope.recipients.find((r) => r.identifierValue === recipientEmail);
   expect(recipient).toBeDefined();
 
   // Only the page-1 field should remain.

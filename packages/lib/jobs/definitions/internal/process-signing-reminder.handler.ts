@@ -24,7 +24,12 @@ import { triggerWebhook } from '../../../server-only/webhooks/trigger/trigger-we
 import { DOCUMENT_AUDIT_LOG_TYPE, DOCUMENT_EMAIL_TYPE } from '../../../types/document-audit-logs';
 import { extractDerivedDocumentEmailSettings } from '../../../types/document-email';
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../../types/webhook-payload';
-import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
+import { createDocumentAuditLogData, extractRecipientAuditLogIdentifier } from '../../../utils/document-audit-logs';
+import {
+  extractRecipientEmail,
+  isRecipientEmailEqual,
+  isRecipientEmailValidForSending,
+} from '../../../utils/recipients';
 import { renderCustomEmailTemplate } from '../../../utils/render-custom-email-template';
 import { renderEmailWithI18N } from '../../../utils/render-email-with-i18n';
 import { shouldShowNewAccountWarning } from '../../../utils/sender-trust';
@@ -96,6 +101,13 @@ export const run = async ({ payload, io }: { payload: TProcessSigningReminderJob
     io.logger.warn(`Recipient ${recipientId} not found`);
     return;
   }
+
+  if (!isRecipientEmailValidForSending(recipient)) {
+    io.logger.info(`Recipient ${recipient.id} can't be emailed, ending reminders`);
+    return;
+  }
+
+  const recipientEmail = extractRecipientEmail(recipient);
 
   const { envelope } = recipient;
 
@@ -184,7 +196,7 @@ export const run = async ({ payload, io }: { payload: TProcessSigningReminderJob
 
   const customEmailTemplate = {
     'signer.name': recipient.name,
-    'signer.email': recipient.email,
+    'signer.email': recipientEmail,
     'document.name': envelope.title,
   };
 
@@ -226,11 +238,11 @@ export const run = async ({ payload, io }: { payload: TProcessSigningReminderJob
 
   if (!isRateLimited) {
     io.logger.info(
-      `Sending signing reminder for envelope ${envelope.id} to recipient ${recipient.id} (${recipient.email})`,
+      `Sending signing reminder for envelope ${envelope.id} to recipient ${recipient.id} (${recipientEmail})`,
     );
 
     const showNewAccountWarning =
-      recipient.email !== envelope.user.email &&
+      !isRecipientEmailEqual(recipient, envelope.user.email) &&
       shouldShowNewAccountWarning({
         userCreatedAt: envelope.user.createdAt,
         organisationClaim: claims,
@@ -259,7 +271,7 @@ export const run = async ({ payload, io }: { payload: TProcessSigningReminderJob
     await emailTransport.sendMail({
       to: {
         name: recipient.name,
-        address: recipient.email,
+        address: recipientEmail,
       },
       from: senderEmail,
       replyTo: replyToEmail,
@@ -278,7 +290,7 @@ export const run = async ({ payload, io }: { payload: TProcessSigningReminderJob
         type: DOCUMENT_AUDIT_LOG_TYPE.EMAIL_SENT,
         envelopeId: envelope.id,
         data: {
-          recipientEmail: recipient.email,
+          ...extractRecipientAuditLogIdentifier(recipient),
           recipientName: recipient.name,
           recipientId: recipient.id,
           recipientRole: recipient.role,

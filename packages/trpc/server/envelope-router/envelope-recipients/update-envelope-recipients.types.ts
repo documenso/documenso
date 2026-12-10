@@ -4,10 +4,12 @@ import {
   ZRecipientLiteSchema,
   ZRecipientSigningOrderSchema,
 } from '@documenso/lib/types/recipient';
+import { ZRecipientIdentifierTypeSchema } from '@documenso/lib/types/recipient-identifier';
 import { RecipientRole } from '@prisma/client';
 import { z } from 'zod';
 
 import type { TrpcRouteMeta } from '../../trpc';
+import { ZCreateEnvelopeRecipientSchema } from './create-envelope-recipients.types';
 
 export const updateEnvelopeRecipientsMeta: TrpcRouteMeta = {
   openapi: {
@@ -21,7 +23,13 @@ export const updateEnvelopeRecipientsMeta: TrpcRouteMeta = {
 
 export const ZUpdateEnvelopeRecipientSchema = z.object({
   id: z.number().describe('The ID of the recipient to update.'),
-  email: ZRecipientEmailSchema.optional(),
+  email: ZRecipientEmailSchema.optional().describe(
+    'Deprecated, use `identifierType` and `identifierValue` instead. Sets the recipient to be identified by this email when `identifierType` and `identifierValue` are not provided.',
+  ),
+  identifierType: ZRecipientIdentifierTypeSchema.optional().describe(
+    '`email` or `phone`. Send together with `identifierValue`.',
+  ),
+  identifierValue: ZCreateEnvelopeRecipientSchema.shape.identifierValue,
   name: z.string().max(255).optional(),
   role: z.nativeEnum(RecipientRole).optional(),
   signingOrder: ZRecipientSigningOrderSchema.optional(),

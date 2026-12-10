@@ -47,6 +47,12 @@ export type ValidateBulkSendCsvOptions = {
    */
   recipientCount: number;
 
+  /**
+   * The template recipients identified by phone, by index. Bulk send only sends emails, so the CSV
+   * must give them one.
+   */
+  phoneRecipientIndexes?: number[];
+
   maxRows?: number;
 };
 
@@ -59,6 +65,7 @@ export type ValidateBulkSendCsvOptions = {
 export const validateBulkSendCsv = ({
   csvContent,
   recipientCount,
+  phoneRecipientIndexes = [],
   maxRows = 100,
 }: ValidateBulkSendCsvOptions): TValidateBulkSendCsvResult => {
   let rows: TBulkSendCsvRow[];
@@ -104,6 +111,16 @@ export const validateBulkSendCsv = ({
           row: rowIndex + 1,
           column: emailKey,
           message: parsed.error.issues?.[0]?.message ?? 'Invalid value',
+        });
+
+        continue;
+      }
+
+      if (!parsed.data.email && phoneRecipientIndexes.includes(recipientIndex)) {
+        rowErrors.push({
+          row: rowIndex + 1,
+          column: emailKey,
+          message: 'Value must be a valid email, since the template recipient is identified by a phone number',
         });
       }
     }

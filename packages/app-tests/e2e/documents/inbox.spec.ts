@@ -273,7 +273,10 @@ test.describe('Inbox - Adversarial Access', () => {
     });
 
     await prisma.recipient.updateMany({
-      where: { envelopeId: ccDocument.id, email: recipient.email },
+      where: {
+        envelopeId: ccDocument.id,
+        identifierValue: recipient.email,
+      },
       data: { role: RecipientRole.CC },
     });
 

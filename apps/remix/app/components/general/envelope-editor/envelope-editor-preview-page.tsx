@@ -8,6 +8,7 @@ import { ZFieldAndMetaSchema } from '@documenso/lib/types/field-meta';
 import { extractFieldInsertionValues } from '@documenso/lib/utils/envelope-signing';
 import { toCheckboxCustomText } from '@documenso/lib/utils/fields';
 import { extractFullInitials } from '@documenso/lib/utils/recipient-formatter';
+import { extractRecipientEmail } from '@documenso/lib/utils/recipients';
 import { AnimateGenericFadeInOut } from '@documenso/ui/components/animate/animate-generic-fade-in-out';
 import { Alert, AlertDescription, AlertTitle } from '@documenso/ui/primitives/alert';
 import { RecipientSelector } from '@documenso/ui/primitives/recipient-selector';
@@ -60,7 +61,7 @@ export const EnvelopeEditorPreviewPage = () => {
       faker.seed(recipient.id);
 
       const recipientName = recipient.name || faker.person.fullName();
-      const recipientEmail = recipient.email || faker.internet.email();
+      const recipientEmail = extractRecipientEmail(recipient) || faker.internet.email();
 
       faker.seed(recipient.id + field.id);
 

@@ -64,7 +64,7 @@ export const run = async ({ payload }: { payload: TSendDocumentCreatedFromDirect
   const documentLink = `${NEXT_PUBLIC_WEBAPP_URL()}${formatDocumentsPath(envelope.team?.url ?? '')}/${envelope.id}`;
 
   const emailTemplate = createElement(DocumentCreatedFromDirectTemplateEmailTemplate, {
-    recipientName: recipient.email,
+    recipientName: recipient.identifierValue,
     recipientRole: recipient.role,
     documentLink,
     documentName: envelope.title,

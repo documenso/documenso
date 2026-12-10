@@ -7,6 +7,7 @@ import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-re
 import { ZSignDocumentEmbedDataSchema } from '@documenso/lib/types/embed-document-sign-schema';
 import { isTspEnvelope } from '@documenso/lib/types/signature-level';
 import { fireAndForget } from '@documenso/lib/universal/fire-and-forget';
+import { mapRecipientWithEmail } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { Alert, AlertDescription } from '@documenso/ui/primitives/alert';
 import { Trans } from '@lingui/react/macro';
@@ -38,7 +39,7 @@ export async function loader({ request }: Route.LoaderArgs) {
         token,
       });
 
-      const recipient = await getRecipientByToken({ token });
+      const recipient = await getRecipientByToken({ token }).then(mapRecipientWithEmail);
 
       return { document, recipient };
     }),

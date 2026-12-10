@@ -177,7 +177,8 @@ export const seedTeamDocumentWithMeta = async (team: Team) => {
 
   await prisma.recipient.create({
     data: {
-      email: ownerUser.email,
+      identifierType: 'email',
+      identifierValue: ownerUser.email,
       name: ownerUser.name ?? '',
       token: nanoid(),
       readStatus: ReadStatus.OPENED,
@@ -258,7 +259,8 @@ export const seedTeamTemplateWithMeta = async (team: Team) => {
 
   await prisma.recipient.create({
     data: {
-      email: ownerUser.email,
+      identifierType: 'email',
+      identifierValue: ownerUser.email,
       name: ownerUser.name ?? '',
       token: nanoid(),
       readStatus: ReadStatus.OPENED,
@@ -356,7 +358,8 @@ export const seedDraftDocument = async (
 
     await prisma.recipient.create({
       data: {
-        email,
+        identifierType: 'email',
+        identifierValue: email,
         name,
         token: nanoid(),
         readStatus: ReadStatus.NOT_OPENED,
@@ -447,7 +450,8 @@ export const seedPendingDocument = async (
 
     await prisma.recipient.create({
       data: {
-        email,
+        identifierType: 'email',
+        identifierValue: email,
         name,
         token: nanoid(),
         readStatus: ReadStatus.OPENED,
@@ -507,7 +511,8 @@ export const seedPendingDocumentNoFields = async ({
 
     await prisma.recipient.create({
       data: {
-        email,
+        identifierType: 'email',
+        identifierValue: email,
         name,
         token: nanoid(),
         readStatus: ReadStatus.OPENED,
@@ -572,7 +577,8 @@ export const seedPendingDocumentWithFullFields = async ({
 
     await prisma.recipient.create({
       data: {
-        email,
+        identifierType: 'email',
+        identifierValue: email,
         name,
         token: nanoid(),
         readStatus: ReadStatus.OPENED,
@@ -701,7 +707,8 @@ export const seedCompletedDocument = async (
 
     await prisma.recipient.create({
       data: {
-        email,
+        identifierType: 'email',
+        identifierValue: email,
         name,
         token: nanoid(),
         readStatus: ReadStatus.OPENED,
@@ -787,7 +794,8 @@ export const seedCancelledDocument = async (
 
     await prisma.recipient.create({
       data: {
-        email,
+        identifierType: 'email',
+        identifierValue: email,
         name,
         token: nanoid(),
         readStatus: ReadStatus.OPENED,

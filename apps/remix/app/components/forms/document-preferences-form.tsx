@@ -8,8 +8,13 @@ import { TIME_ZONES } from '@documenso/lib/constants/time-zones';
 import type { TDefaultRecipients } from '@documenso/lib/types/default-recipients';
 import { ZDefaultRecipientsSchema } from '@documenso/lib/types/default-recipients';
 import { type TDocumentMetaDateFormat, ZDocumentMetaDateFormatSchema } from '@documenso/lib/types/document-meta';
+import {
+  type TRecipientIdentifierType,
+  ZRecipientIdentifierTypesSchema,
+} from '@documenso/lib/types/recipient-identifier';
 import { generateDefaultOrganisationSettings, isPersonalLayout } from '@documenso/lib/utils/organisations';
 import { recipientAbbreviation } from '@documenso/lib/utils/recipient-formatter';
+import { mapLegacyRecipientEmail } from '@documenso/lib/utils/recipients';
 import { extractTeamSignatureSettings, generateDefaultTeamSettings } from '@documenso/lib/utils/teams';
 import { DocumentSignatureSettingsTooltip } from '@documenso/ui/components/document/document-signature-settings-tooltip';
 import { RecipientRoleSelect } from '@documenso/ui/components/recipient/recipient-role-select';
@@ -41,6 +46,7 @@ export type TDocumentPreferencesFormSchema = {
   documentTimezone: string | null;
   documentDateFormat: TDocumentMetaDateFormat | null;
   signatureTypes: DocumentSignatureType[];
+  allowedRecipientIdentifiers: TRecipientIdentifierType[] | null;
   defaultRecipients: TDefaultRecipients | null;
   delegateDocumentOwnership: boolean | null;
   aiFeaturesEnabled: boolean | null;
@@ -58,6 +64,7 @@ type SettingsSubset = Pick<
   | 'defaultRecipients'
   | 'delegateDocumentOwnership'
   | 'aiFeaturesEnabled'
+  | 'allowedRecipientIdentifiers'
 >;
 
 export type DocumentPreferencesFormProps = {
@@ -75,6 +82,7 @@ const getDocumentPreferencesFormValues = (settings: SettingsSubset): TDocumentPr
     documentTimezone: settings.documentTimezone,
     documentDateFormat: parsedDocumentDateFormat.success ? parsedDocumentDateFormat.data : null,
     signatureTypes: extractTeamSignatureSettings({ ...settings }),
+    allowedRecipientIdentifiers: settings.allowedRecipientIdentifiers,
     defaultRecipients: settings.defaultRecipients ? ZDefaultRecipientsSchema.parse(settings.defaultRecipients) : null,
     delegateDocumentOwnership: settings.delegateDocumentOwnership,
     aiFeaturesEnabled: settings.aiFeaturesEnabled,
@@ -99,6 +107,9 @@ export const DocumentPreferencesForm = ({ settings, onFormSubmit, canInherit }: 
     signatureTypes: z.array(z.nativeEnum(DocumentSignatureType)).min(canInherit ? 0 : 1, {
       message: msg`At least one signature type must be enabled`.id,
     }),
+    allowedRecipientIdentifiers: ZRecipientIdentifierTypesSchema.min(1, {
+      message: msg`At least one recipient identifier must be enabled`.id,
+    }).nullable(),
     defaultRecipients: ZDefaultRecipientsSchema.nullable(),
     delegateDocumentOwnership: z.boolean().nullable(),
     aiFeaturesEnabled: z.boolean().nullable(),
@@ -358,6 +369,54 @@ export const DocumentPreferencesForm = ({ settings, onFormSubmit, canInherit }: 
 
           <FormField
             control={form.control}
+            name="allowedRecipientIdentifiers"
+            render={({ field }) => (
+              <InheritableField
+                className="flex-1"
+                canInherit={canInherit}
+                isInherited={field.value === null}
+                label={<Trans>Allowed Recipient Identifiers</Trans>}
+                testId="allowed-recipient-identifiers"
+              >
+                <FormControl>
+                  <MultiSelectCombobox
+                    options={[
+                      {
+                        label: t`Email`,
+                        value: 'email',
+                      },
+                      {
+                        label: t`Phone`,
+                        value: 'phone',
+                      },
+                    ]}
+                    selectedValues={field.value ?? []}
+                    onChange={(values) => field.onChange(canInherit && values.length === 0 ? null : values)}
+                    className="w-full bg-background"
+                    enableSearch={false}
+                    emptySelectionPlaceholder={
+                      canInherit ? t`Inherit from organisation` : t`Select recipient identifiers`
+                    }
+                    testId="allowed-recipient-identifiers-trigger"
+                  />
+                </FormControl>
+
+                {form.formState.errors.allowedRecipientIdentifiers ? (
+                  <FormMessage />
+                ) : (
+                  <FormDescription>
+                    <Trans>
+                      Controls whether recipients of new documents can be identified by an email, a phone number, or
+                      either. Phone recipients are not notified, so their signing links must be shared manually.
+                    </Trans>
+                  </FormDescription>
+                )}
+              </InheritableField>
+            )}
+          />
+
+          <FormField
+            control={form.control}
             name="defaultRecipients"
             render={({ field }) => {
               const recipients = field.value ?? [];
@@ -405,7 +464,7 @@ export const DocumentPreferencesForm = ({ settings, onFormSubmit, canInherit }: 
                             className="flex items-center justify-between gap-3 rounded-lg border p-3"
                           >
                             <AvatarWithText
-                              avatarFallback={recipientAbbreviation(recipient)}
+                              avatarFallback={recipientAbbreviation(mapLegacyRecipientEmail(recipient))}
                               primaryText={
                                 <span className="font-medium text-sm">{recipient.name || recipient.email}</span>
                               }

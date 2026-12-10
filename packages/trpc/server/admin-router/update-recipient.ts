@@ -1,4 +1,5 @@
 import { updateRecipient } from '@documenso/lib/server-only/admin/update-recipient';
+import { resolveRecipientIdentifier } from '@documenso/lib/utils/recipients';
 
 import { adminProcedure } from '../trpc';
 import { ZUpdateRecipientRequestSchema, ZUpdateRecipientResponseSchema } from './update-recipient.types';
@@ -7,7 +8,7 @@ export const updateRecipientRoute = adminProcedure
   .input(ZUpdateRecipientRequestSchema)
   .output(ZUpdateRecipientResponseSchema)
   .mutation(async ({ input, ctx }) => {
-    const { id, name, email, role } = input;
+    const { id, name, identifierType, identifierValue, role } = input;
 
     ctx.logger.info({
       input: {
@@ -15,5 +16,10 @@ export const updateRecipientRoute = adminProcedure
       },
     });
 
-    await updateRecipient({ id, name, email, role });
+    const identifier =
+      identifierType !== undefined || identifierValue !== undefined
+        ? resolveRecipientIdentifier({ identifierType, identifierValue })
+        : {};
+
+    await updateRecipient({ id, name, ...identifier, role });
   });

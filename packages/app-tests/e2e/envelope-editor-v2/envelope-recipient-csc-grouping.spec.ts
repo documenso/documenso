@@ -101,7 +101,9 @@ const expectRecipientOrders = async (surface: TEnvelopeEditorSurface, expected: 
           where: { envelopeId },
         });
 
-        return recipients.map((r) => [r.email, r.signingOrder] as const).sort((a, b) => a[0].localeCompare(b[0]));
+        return recipients
+          .map((r) => [r.identifierValue, r.signingOrder] as const)
+          .sort((a, b) => a[0].localeCompare(b[0]));
       },
       { timeout: 15_000 },
     )
@@ -191,14 +193,16 @@ test.describe('document editor (csc mode)', () => {
       data: [
         {
           envelopeId: surface.envelopeId,
-          email: 'alice@example.com',
+          identifierType: 'email',
+          identifierValue: 'alice@example.com',
           name: 'Alice',
           token: nanoid(),
           signingOrder: 1,
         },
         {
           envelopeId: surface.envelopeId,
-          email: 'bob@example.com',
+          identifierType: 'email',
+          identifierValue: 'bob@example.com',
           name: 'Bob',
           token: nanoid(),
           signingOrder: 1,

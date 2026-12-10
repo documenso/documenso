@@ -53,15 +53,15 @@ export const TemplatePageViewRecipients = ({
           <li key={recipient.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
             <AvatarWithText
               avatarFallback={
-                isTemplateRecipientEmailPlaceholder(recipient.email)
+                isTemplateRecipientEmailPlaceholder(recipient.identifierValue)
                   ? extractInitials(recipient.name)
-                  : recipient.email.slice(0, 1).toUpperCase()
+                  : recipient.identifierValue.slice(0, 1).toUpperCase()
               }
               primaryText={
-                isTemplateRecipientEmailPlaceholder(recipient.email) ? (
+                isTemplateRecipientEmailPlaceholder(recipient.identifierValue) ? (
                   <p className="text-muted-foreground text-sm">{recipient.name}</p>
                 ) : (
-                  <p className="text-muted-foreground text-sm">{recipient.email}</p>
+                  <p className="text-muted-foreground text-sm">{recipient.identifierValue}</p>
                 )
               }
               secondaryText={

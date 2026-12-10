@@ -4,17 +4,18 @@ import { DateTime } from 'luxon';
 export const getSignerConversionMonthly = async () => {
   const qb = kyselyPrisma.$kysely
     .selectFrom('Recipient')
-    .innerJoin('User', 'Recipient.email', 'User.email')
+    .innerJoin('User', 'Recipient.identifierValue', 'User.email')
     .select(({ fn }) => [
       fn<Date>('DATE_TRUNC', [sql.lit('MONTH'), 'User.createdAt']).as('month'),
-      fn.count('Recipient.email').distinct().as('count'),
+      fn.count('Recipient.identifierValue').distinct().as('count'),
       fn
-        .sum(fn.count('Recipient.email').distinct())
+        .sum(fn.count('Recipient.identifierValue').distinct())
         // eslint-disable-next-line @typescript-eslint/consistent-type-assertions, @typescript-eslint/no-explicit-any
         .over((ob) => ob.orderBy(fn('DATE_TRUNC', [sql.lit('MONTH'), 'User.createdAt']) as any))
         .as('cume_count'),
     ])
     .where('User.disabled', '=', false)
+    .where('Recipient.identifierType', '=', 'email')
     .where('Recipient.signedAt', 'is not', null)
     .where('Recipient.signedAt', '<', (eb) => eb.ref('User.createdAt'))
     .groupBy(({ fn }) => fn('DATE_TRUNC', [sql.lit('MONTH'), 'User.createdAt']))

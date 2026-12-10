@@ -42,9 +42,12 @@ Documenso expects the fragment to be **base64** of:
 | Option | Type | Description |
 | ------ | ---- | ----------- |
 | `name` | `string` | Prefill signer name. |
-| `email` | `string` | Prefill signer email. |
 | `lockName` | `boolean` | Lock the name field (prevents editing). |
-| `lockEmail` | `boolean` | Lock the email field (prevents editing). |
+| `identifierType` | `string` | `email` or `phone`. The type of `identifierValue`. |
+| `identifierValue` | `string` | Prefill the signer's email or mobile number. Phone numbers must be mobile numbers in E.164 format (e.g. `+61412345678`). Applies to direct templates that allow the type, and to recipients of the same type with no email or number yet. |
+| `lockIdentifier` | `boolean` | Lock the email or phone field (prevents editing). |
+| `email` | `string` | Deprecated, use `identifierType` and `identifierValue` instead. Prefill signer email. Ignored when `identifierType` and `identifierValue` are provided. |
+| `lockEmail` | `boolean` | Deprecated, use `lockIdentifier` instead. Ignored when `lockIdentifier` is provided. |
 | `language` | `string` | Force the embed language (e.g. `en`). |
 | `darkModeDisabled` | `boolean` | Disable dark mode behavior. |
 | `allowDocumentRejection` | `boolean` | Allow or disallow document rejection. |
@@ -58,9 +61,10 @@ Documenso expects the fragment to be **base64** of:
 const buildEmbedSrc = (host: string, token: string) => {
   const options = {
     name: 'Ada Lovelace',
-    email: 'ada@example.com',
+    identifierType: 'email',
+    identifierValue: 'ada@example.com',
     lockName: true,
-    lockEmail: true,
+    lockIdentifier: true,
     language: 'en',
     darkModeDisabled: false,
     allowDocumentRejection: true,

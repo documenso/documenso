@@ -1,15 +1,19 @@
-import { zEmail } from '@documenso/lib/utils/zod';
+import { ZRecipientIdentifierTypeSchema } from '@documenso/lib/types/recipient-identifier';
+import { RecipientSchema } from '@documenso/prisma/generated/zod/modelSchema/RecipientSchema';
 import { z } from 'zod';
 
 export const ZGetRecipientSuggestionsRequestSchema = z.object({
   query: z.string().default(''),
+  identifierType: ZRecipientIdentifierTypeSchema.optional(),
 });
 
 export const ZGetRecipientSuggestionsResponseSchema = z.object({
   results: z.array(
-    z.object({
+    RecipientSchema.pick({
+      identifierType: true,
+      identifierValue: true,
+    }).extend({
       name: z.string().nullable(),
-      email: z.union([zEmail(), z.literal('')]),
     }),
   ),
 });

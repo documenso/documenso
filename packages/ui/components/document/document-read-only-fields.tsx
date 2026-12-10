@@ -20,20 +20,20 @@ import { useState } from 'react';
 import { getRecipientColorStyles } from '../../lib/recipient-colors';
 import { FieldContent } from '../../primitives/document-flow/field-content';
 
-const getRecipientDisplayText = (recipient: { name: string; email: string }) => {
-  if (recipient.name && !isTemplateRecipientEmailPlaceholder(recipient.email)) {
-    return `${recipient.name} (${recipient.email})`;
+const getRecipientDisplayText = (recipient: { name: string; identifierValue: string }) => {
+  if (recipient.name && !isTemplateRecipientEmailPlaceholder(recipient.identifierValue)) {
+    return `${recipient.name} (${recipient.identifierValue})`;
   }
 
-  if (recipient.name && isTemplateRecipientEmailPlaceholder(recipient.email)) {
+  if (recipient.name && isTemplateRecipientEmailPlaceholder(recipient.identifierValue)) {
     return recipient.name;
   }
 
-  return recipient.email;
+  return recipient.identifierValue;
 };
 
 export type DocumentField = Field & {
-  recipient: Pick<TRecipientLite, 'name' | 'email' | 'signingStatus'>;
+  recipient: Pick<TRecipientLite, 'name' | 'identifierValue' | 'signingStatus'>;
 };
 
 export type DocumentReadOnlyFieldsProps = {
@@ -70,7 +70,7 @@ export const mapFieldsWithRecipients = (fields: Field[], recipients: TRecipientL
     const recipient = recipients.find((recipient) => recipient.id === field.recipientId) || {
       id: field.recipientId,
       name: 'Unknown',
-      email: 'Unknown',
+      identifierValue: 'Unknown',
       signingStatus: SigningStatus.NOT_SIGNED,
     };
 
@@ -115,7 +115,7 @@ export const DocumentReadOnlyFields = ({
                     trigger={
                       <Avatar className="h-6 w-6 border-2 border-gray-200/50 border-solid transition-colors hover:border-gray-200">
                         <AvatarFallback className="bg-neutral-50 text-gray-400 text-xs">
-                          {extractInitials(field.recipient.name || field.recipient.email)}
+                          {extractInitials(field.recipient.name || field.recipient.identifierValue)}
                         </AvatarFallback>
                       </Avatar>
                     }

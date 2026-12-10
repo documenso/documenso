@@ -3,6 +3,7 @@ import { EnvelopeType } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { mapSecondaryIdToDocumentId, mapSecondaryIdToTemplateId } from '../../utils/envelope';
+import { mapRecipientWithEmail } from '../../utils/recipients';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 
@@ -70,7 +71,7 @@ export const getRecipientById = async ({ recipientId, userId, teamId, type }: Ge
 
   // Backwards compatibility mapping.
   return {
-    ...recipient,
+    ...mapRecipientWithEmail(recipient),
     ...legacyId,
 
     // eslint-disable-next-line unused-imports/no-unused-vars

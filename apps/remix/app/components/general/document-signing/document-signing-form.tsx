@@ -1,6 +1,7 @@
 import { AppError } from '@documenso/lib/errors/app-error';
 import type { DocumentAndSender } from '@documenso/lib/server-only/document/get-document-by-token';
 import type { TRecipientAccessAuth } from '@documenso/lib/types/document-auth';
+import type { TRecipientIdentifier } from '@documenso/lib/types/recipient-identifier';
 import {
   fieldsContainUnsignedRequiredField,
   isFieldUnsignedAndRequired,
@@ -38,7 +39,7 @@ export type DocumentSigningFormProps = {
   setSelectedSignerId?: (id: number | null) => void;
   completeDocument: (options: {
     accessAuthOptions?: TRecipientAccessAuth;
-    nextSigner?: { email: string; name: string };
+    nextSigner?: TRecipientIdentifier & { name: string };
   }) => Promise<void>;
   isSubmitting: boolean;
   fieldsValidated: () => void;
@@ -46,7 +47,7 @@ export type DocumentSigningFormProps = {
    * The dictatable next recipient, decided server-side. Only their identity
    * is needed — for the dictation flag and the prefilled inputs.
    */
-  nextRecipient?: Pick<Recipient, 'name' | 'email'>;
+  nextRecipient?: Pick<Recipient, 'name' | 'identifierType' | 'identifierValue'>;
 };
 
 export const DocumentSigningForm = ({
@@ -92,8 +93,6 @@ export const DocumentSigningForm = ({
   }, [fieldsRequiringValidation, recipient]);
 
   const allowDictateNextSigner = Boolean(nextRecipient && document.documentMeta?.allowDictateNextSigner);
-
-  const defaultNextSigner = nextRecipient ? { name: nextRecipient.name, email: nextRecipient.email } : undefined;
 
   const localFieldsValidated = () => {
     setValidateUninsertedFields(true);
@@ -163,7 +162,7 @@ export const DocumentSigningForm = ({
                   }
                   recipient={recipient}
                   allowDictateNextSigner={allowDictateNextSigner}
-                  defaultNextSigner={defaultNextSigner}
+                  defaultNextSigner={nextRecipient}
                 />
               </div>
             </div>
@@ -206,7 +205,7 @@ export const DocumentSigningForm = ({
                                       <span className="ml-2 text-muted-foreground">{_(msg`(You)`)}</span>
                                     )}
                                   </Label>
-                                  <p className="text-muted-foreground text-xs">{r.email}</p>
+                                  <p className="text-muted-foreground text-xs">{r.identifierValue}</p>
                                 </div>
                               </div>
                               <div className="text-muted-foreground text-xs leading-[inherit]">
@@ -233,7 +232,7 @@ export const DocumentSigningForm = ({
                 onConfirm={handleAssistantConfirmDialogSubmit}
                 isSubmitting={isAssistantSubmitting}
                 allowDictateNextSigner={allowDictateNextSigner}
-                defaultNextSigner={defaultNextSigner}
+                defaultNextSigner={nextRecipient}
               />
             </form>
           ) : (
@@ -301,7 +300,7 @@ export const DocumentSigningForm = ({
                   }
                   recipient={recipient}
                   allowDictateNextSigner={allowDictateNextSigner}
-                  defaultNextSigner={defaultNextSigner}
+                  defaultNextSigner={nextRecipient}
                 />
               </div>
             </>

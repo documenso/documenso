@@ -5,7 +5,9 @@ import {
 } from '@documenso/lib/constants/template';
 import { DO_NOT_INVALIDATE_QUERY_ON_MUTATION, SKIP_QUERY_BATCH_META } from '@documenso/lib/constants/trpc';
 import { AppError } from '@documenso/lib/errors/app-error';
-import { type TRecipientLite, ZRecipientEmailSchema } from '@documenso/lib/types/recipient';
+import { type TRecipientLite, ZRecipientIdentifierRequestSchema } from '@documenso/lib/types/recipient';
+import { ZRecipientIdentifierTypeSchema } from '@documenso/lib/types/recipient-identifier';
+import { normalizeRecipientIdentifier } from '@documenso/lib/utils/recipients';
 import { trpc } from '@documenso/trpc/react';
 import { DOCUMENT_TITLE_MAX_LENGTH } from '@documenso/trpc/server/document-router/schema';
 import type { TUseEnvelopePayload } from '@documenso/trpc/server/envelope-router/use-envelope.types';
@@ -87,12 +89,22 @@ const ZAddRecipientsForNewDocumentSchema = z
       )
       .optional(),
     recipients: z.array(
-      z.object({
-        id: z.number(),
-        email: ZRecipientEmailSchema,
-        name: z.string(),
-        signingOrder: z.number().optional(),
-      }),
+      z
+        .object({
+          id: z.number(),
+          name: z.string(),
+          signingOrder: z.number().optional(),
+        })
+        .and(
+          // Template recipients keep their identifier type, only the value can be overridden.
+          z
+            .object({
+              identifierType: ZRecipientIdentifierTypeSchema,
+              identifierValue: z.string(),
+            })
+            .transform(normalizeRecipientIdentifier)
+            .pipe(ZRecipientIdentifierRequestSchema),
+        ),
     ),
   })
   .refine((data) => data.documentNameSource !== DOCUMENT_NAME_SOURCE.CUSTOM || data.customDocumentName.length > 0, {
@@ -105,7 +117,7 @@ type TAddRecipientsForNewDocumentSchema = z.infer<typeof ZAddRecipientsForNewDoc
 export type TemplateUseDialogProps = {
   envelopeId: string;
   templateSigningOrder?: DocumentSigningOrder | null;
-  recipients: TRecipientLite[];
+  recipients: Omit<TRecipientLite, 'email'>[];
   documentDistributionMethod?: DocumentDistributionMethod;
   documentRootPath: string;
   trigger?: React.ReactNode;
@@ -156,14 +168,17 @@ export function TemplateUseDialog({
       recipients: recipients
         .sort((a, b) => (a.signingOrder || 0) - (b.signingOrder || 0))
         .map((recipient) => {
-          const isRecipientEmailPlaceholder = recipient.email.match(TEMPLATE_RECIPIENT_EMAIL_PLACEHOLDER_REGEX);
+          const isRecipientEmailPlaceholder = recipient.identifierValue.match(
+            TEMPLATE_RECIPIENT_EMAIL_PLACEHOLDER_REGEX,
+          );
 
           const isRecipientNamePlaceholder = recipient.name.match(TEMPLATE_RECIPIENT_NAME_PLACEHOLDER_REGEX);
 
           return {
             id: recipient.id,
             name: !isRecipientNamePlaceholder ? recipient.name : '',
-            email: !isRecipientEmailPlaceholder ? recipient.email : '',
+            identifierType: recipient.identifierType,
+            identifierValue: !isRecipientEmailPlaceholder ? recipient.identifierValue : '',
             signingOrder: recipient.signingOrder ?? undefined,
           };
         }),
@@ -350,17 +365,25 @@ export function TemplateUseDialog({
 
                     <FormField
                       control={form.control}
-                      name={`recipients.${index}.email`}
+                      name={`recipients.${index}.identifierValue`}
                       render={({ field }) => (
                         <FormItem className="w-full">
                           {index === 0 && (
                             <FormLabel required>
-                              <Trans>Email</Trans>
+                              {recipients.some((templateRecipient) => templateRecipient.identifierType === 'phone') ? (
+                                <Trans>Email or phone</Trans>
+                              ) : (
+                                <Trans>Email</Trans>
+                              )}
                             </FormLabel>
                           )}
 
                           <FormControl>
-                            <Input {...field} aria-label="Email" placeholder={_(msg`Email`)} />
+                            {recipient.identifierType === 'phone' ? (
+                              <Input {...field} type="tel" aria-label={_(msg`Phone`)} placeholder={_(msg`Phone`)} />
+                            ) : (
+                              <Input {...field} aria-label="Email" placeholder={_(msg`Email`)} />
+                            )}
                           </FormControl>
                           <FormMessage />
                         </FormItem>

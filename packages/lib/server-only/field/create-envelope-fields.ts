@@ -3,7 +3,10 @@ import type { TFieldAndMeta } from '@documenso/lib/types/field-meta';
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { getFileServerSide } from '@documenso/lib/universal/upload/get-file.server';
 import { putPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
-import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
+import {
+  createDocumentAuditLogData,
+  extractFieldRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
 import { prisma } from '@documenso/prisma';
 import { PDF } from '@libpdf/core';
 import { EnvelopeType } from '@prisma/client';
@@ -240,7 +243,6 @@ export const createEnvelopeFields = async ({
           fieldMeta: field.fieldMeta,
           recipientId: field.recipientId,
           envelopeItemId,
-          recipientEmail: recipient.email,
           page: match.pageIndex + 1,
           positionX: (match.bbox.x / page.width) * 100,
           positionY: (topLeftY / page.height) * 100,
@@ -257,7 +259,6 @@ export const createEnvelopeFields = async ({
       fieldMeta: field.fieldMeta,
       recipientId: field.recipientId,
       envelopeItemId,
-      recipientEmail: recipient.email,
       page: field.page,
       positionX: field.positionX,
       positionY: field.positionY,
@@ -338,7 +339,7 @@ export const createEnvelopeFields = async ({
     if (envelope.type === EnvelopeType.DOCUMENT) {
       await tx.documentAuditLog.createMany({
         data: newlyCreatedFields.map((createdField) => {
-          const recipient = validatedFields.find((field) => field.recipientId === createdField.recipientId);
+          const recipient = lockedEnvelope.recipients.find((recipient) => recipient.id === createdField.recipientId);
 
           return createDocumentAuditLogData({
             type: DOCUMENT_AUDIT_LOG_TYPE.FIELD_CREATED,
@@ -346,7 +347,7 @@ export const createEnvelopeFields = async ({
             metadata: requestMetadata,
             data: {
               fieldId: createdField.secondaryId,
-              fieldRecipientEmail: recipient?.recipientEmail || '',
+              ...extractFieldRecipientAuditLogIdentifier(recipient),
               fieldRecipientId: createdField.recipientId,
               fieldType: createdField.type,
             },

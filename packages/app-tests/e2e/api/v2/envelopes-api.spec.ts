@@ -310,7 +310,7 @@ test.describe('API V2 Envelopes', () => {
       const recipient = envelope.recipients[0];
 
       expect({
-        email: recipient.email,
+        email: recipient.identifierValue,
         name: recipient.name,
         role: recipient.role,
         signingOrder: recipient.signingOrder,

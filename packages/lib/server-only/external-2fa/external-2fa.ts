@@ -14,6 +14,7 @@ import type { RequestMetadata } from '../../universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import { logger } from '../../utils/logger';
+import { extractRecipientEmail } from '../../utils/recipients';
 import { assertRecipientCanComplete } from '../document/assert-recipient-can-complete';
 import { assertRateLimit } from '../rate-limit/rate-limit-middleware';
 import { requestExternal2FACodeRateLimit } from '../rate-limit/rate-limits';
@@ -273,7 +274,7 @@ export class External2FA {
         envelopeId: envelope.id,
         requestMetadata,
         data: {
-          recipientEmail: recipient.email,
+          recipientEmail: extractRecipientEmail(recipient),
           recipientName: recipient.name,
           recipientId: recipient.id,
           method: 'external',

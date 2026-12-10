@@ -9,7 +9,10 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-log
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { generateDatabaseId, nanoid, prefixedId } from '@documenso/lib/universal/id';
 import type { CreateDocumentAuditLogDataResponse } from '@documenso/lib/utils/document-audit-logs';
-import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
+import {
+  createDocumentAuditLogData,
+  extractFieldRecipientAuditLogIdentifier,
+} from '@documenso/lib/utils/document-audit-logs';
 import { prisma } from '@documenso/prisma';
 import type { DocumentMeta, DocumentVisibility, TemplateType } from '@prisma/client';
 import {
@@ -32,6 +35,7 @@ import type { TDocumentFormValues } from '../../types/document-form-values';
 import type { TEnvelopeAttachmentType } from '../../types/envelope-attachment';
 import { type TEnvelopeContentMetaInput, ZEnvelopeContentMetaSchema } from '../../types/envelope-content-meta';
 import type { TFieldAndMeta } from '../../types/field-meta';
+import type { TRecipientIdentifier } from '../../types/recipient-identifier';
 import type { TSignatureLevel } from '../../types/signature-level';
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
 import { getFileServerSide } from '../../universal/upload/get-file.server';
@@ -40,6 +44,14 @@ import { extractDerivedDocumentMeta } from '../../utils/document';
 import { createDocumentAuthOptions, createRecipientAuthOptions } from '../../utils/document-auth';
 import { assertEnvelopeContentSaveWithinLimits } from '../../utils/envelope-content';
 import { assertFieldGroupAllowedForType, assertFieldGroupsValid } from '../../utils/field-groups';
+import {
+  assertRecipientIdentifiersAllowed,
+  assertV1EnvelopeAllowsOnlyEmail,
+  extractRecipientEmail,
+  getAllowedRecipientIdentifiers,
+  mapLegacyRecipientEmail,
+  normalizeRecipientIdentifier,
+} from '../../utils/recipients';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { incrementDocumentId, incrementTemplateId } from '../envelope/increment-id';
 import { assertOrganisationRatesAndLimits } from '../rate-limit/assert-organisation-rates-and-limits';
@@ -62,8 +74,7 @@ type CreateEnvelopeRecipientFieldOptions = TFieldAndMeta & {
   externalId?: string | null;
 };
 
-type CreateEnvelopeRecipientOptions = {
-  email: string;
+type CreateEnvelopeRecipientOptions = TRecipientIdentifier & {
   name: string;
   role: RecipientRole;
   signingOrder?: number;
@@ -238,6 +249,28 @@ export const createEnvelope = async ({
     });
   }
 
+  assertV1EnvelopeAllowsOnlyEmail({
+    internalVersion,
+    allowedRecipientIdentifiers: meta?.allowedRecipientIdentifiers,
+  });
+
+  const allowedRecipientIdentifiers = getAllowedRecipientIdentifiers(
+    internalVersion,
+    meta?.allowedRecipientIdentifiers ?? settings.allowedRecipientIdentifiers,
+  );
+
+  const parsedDefaultRecipients =
+    settings.defaultRecipients && !bypassDefaultRecipients
+      ? ZDefaultRecipientsSchema.parse(settings.defaultRecipients)
+      : [];
+
+  if (parsedDefaultRecipients.length > 0 && !allowedRecipientIdentifiers.includes('email')) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message:
+        'Default recipients are identified by email, which this document does not allow. Allow email recipients or remove the default recipients.',
+    });
+  }
+
   let envelopeItems = data.envelopeItems;
 
   // Todo: Envelopes - Remove
@@ -302,20 +335,15 @@ export const createEnvelope = async ({
     assertCompatibleRecipientRole({ signatureLevel, role: recipient.role });
   }
 
-  const parsedDefaultRecipients =
-    settings.defaultRecipients && !bypassDefaultRecipients
-      ? ZDefaultRecipientsSchema.parse(settings.defaultRecipients)
-      : [];
-
-  const defaultRecipients: CreateEnvelopeRecipientOptions[] = parsedDefaultRecipients.map((recipient) => ({
-    email: recipient.email,
-    name: recipient.name,
-    role: recipient.role,
-  }));
+  const defaultRecipients: CreateEnvelopeRecipientOptions[] = parsedDefaultRecipients.map(mapLegacyRecipientEmail);
 
   const requestedRecipients = [...(data.recipients ?? []), ...defaultRecipients].map((recipient) => ({
     ...recipient,
-    email: recipient.email.toLowerCase(),
+    ...normalizeRecipientIdentifier(recipient),
+    authOptions: createRecipientAuthOptions({
+      accessAuth: recipient.accessAuth ?? [],
+      actionAuth: recipient.actionAuth ?? [],
+    }),
   }));
 
   assertCompatibleRecipientGrouping({ signatureLevel, recipients: requestedRecipients });
@@ -376,6 +404,13 @@ export const createEnvelope = async ({
     }
   }
 
+  assertRecipientIdentifiersAllowed({
+    internalVersion,
+    allowedIdentifierTypes: allowedRecipientIdentifiers,
+    documentAuthOptions: authOptions,
+    recipients: recipientsToCreate,
+  });
+
   // userTimezone is last because it's always passed in regardless of the organisation/team settings
   // for uploads from the frontend
   const timezoneToUse = meta?.timezone || settings.documentTimezone || userTimezone;
@@ -413,6 +448,7 @@ export const createEnvelope = async ({
         {
           ...meta,
           timezone: timezoneToUse,
+          allowedRecipientIdentifiers,
         },
         signatureLevel,
       ),
@@ -475,13 +511,8 @@ export const createEnvelope = async ({
 
     const firstEnvelopeItem = envelope.envelopeItems[0];
 
-    await Promise.all(
+    const createdRecipients = await Promise.all(
       recipientsToCreate.map(async (recipient) => {
-        const recipientAuthOptions = createRecipientAuthOptions({
-          accessAuth: recipient.accessAuth ?? [],
-          actionAuth: recipient.actionAuth ?? [],
-        });
-
         const recipientFieldsToCreate = (recipient.fields || []).map((field) => {
           let envelopeItemId = firstEnvelopeItem.id;
 
@@ -516,22 +547,26 @@ export const createEnvelope = async ({
           };
         });
 
-        await tx.recipient.create({
+        return await tx.recipient.create({
           data: {
             envelopeId: envelope.id,
             name: recipient.name,
-            email: recipient.email,
+            identifierType: recipient.identifierType,
+            identifierValue: recipient.identifierValue,
             role: recipient.role,
             signingOrder: recipient.signingOrder,
             token: nanoid(),
             sendStatus: recipient.role === RecipientRole.CC ? SendStatus.SENT : SendStatus.NOT_SENT,
             signingStatus: recipient.role === RecipientRole.CC ? SigningStatus.SIGNED : SigningStatus.NOT_SIGNED,
-            authOptions: recipientAuthOptions,
+            authOptions: recipient.authOptions,
             fields: {
               createMany: {
                 data: recipientFieldsToCreate,
               },
             },
+          },
+          select: {
+            id: true,
           },
         });
       }),
@@ -586,7 +621,11 @@ export const createEnvelope = async ({
       // Fetch existing recipients (may have been created above from data.recipients or defaults).
       let availableRecipients = await tx.recipient.findMany({
         where: { envelopeId: envelope.id },
-        select: { id: true, email: true },
+        select: {
+          id: true,
+          identifierType: true,
+          identifierValue: true,
+        },
       });
 
       const shouldCreatePlaceholderRecipients =
@@ -594,18 +633,21 @@ export const createEnvelope = async ({
 
       // If recipients were not provided, create placeholder recipients even when defaults exist.
       if (shouldCreatePlaceholderRecipients) {
-        const existingRecipientEmails = new Set(availableRecipients.map((recipient) => recipient.email.toLowerCase()));
+        const existingRecipientEmails = new Set(
+          availableRecipients.map((recipient) => extractRecipientEmail(recipient).toLowerCase()),
+        );
 
         const placeholderRecipients = Array.from(uniqueRecipientRefs.entries(), ([recipientIndex, name]) => ({
           envelopeId: envelope.id,
-          email: `recipient.${recipientIndex}@documenso.com`,
+          identifierType: 'email' as const,
+          identifierValue: `recipient.${recipientIndex}@documenso.com`,
           name,
           role: RecipientRole.SIGNER,
           signingOrder: recipientIndex,
           token: nanoid(),
           sendStatus: SendStatus.NOT_SENT,
           signingStatus: SigningStatus.NOT_SIGNED,
-        })).filter((recipient) => !existingRecipientEmails.has(recipient.email.toLowerCase()));
+        })).filter((recipient) => !existingRecipientEmails.has(recipient.identifierValue));
 
         if (placeholderRecipients.length > 0) {
           await tx.recipient.createMany({
@@ -615,7 +657,11 @@ export const createEnvelope = async ({
           // eslint-disable-next-line require-atomic-updates
           availableRecipients = await tx.recipient.findMany({
             where: { envelopeId: envelope.id },
-            select: { id: true, email: true },
+            select: {
+              id: true,
+              identifierType: true,
+              identifierValue: true,
+            },
           });
         }
       }
@@ -633,18 +679,9 @@ export const createEnvelope = async ({
             findRecipientByPlaceholder(
               recipientPlaceholder,
               placeholder,
+              // Recipients are created in request order, before the default recipients.
               data.recipients && data.recipients.length > 0
-                ? data.recipients.map((r) => {
-                    const found = availableRecipients.find((cr) => cr.email === r.email.toLowerCase());
-
-                    if (!found) {
-                      throw new AppError(AppErrorCode.NOT_FOUND, {
-                        message: `Recipient not found for email: ${r.email}`,
-                      });
-                    }
-
-                    return found;
-                  })
+                ? createdRecipients.slice(0, data.recipients.length)
                 : undefined,
               availableRecipients,
             ),
@@ -749,7 +786,7 @@ export const createEnvelope = async ({
           metadata: requestMetadata,
           data: {
             fieldId: field.secondaryId,
-            fieldRecipientEmail: fieldRecipient.email,
+            ...extractFieldRecipientAuditLogIdentifier(fieldRecipient),
             fieldRecipientId: fieldRecipient.id,
             fieldType: field.type,
           },

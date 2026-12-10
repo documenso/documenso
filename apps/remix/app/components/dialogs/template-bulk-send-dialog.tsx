@@ -1,5 +1,7 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import type { TBulkSendCsvError } from '@documenso/lib/server-only/template/validate-bulk-send-csv';
+import type { TRecipientIdentifier, TRecipientIdentifierType } from '@documenso/lib/types/recipient-identifier';
+import { extractRecipientEmail } from '@documenso/lib/utils/recipients';
 import { trpc } from '@documenso/trpc/react';
 import { Alert, AlertDescription } from '@documenso/ui/primitives/alert';
 import { Button } from '@documenso/ui/primitives/button';
@@ -38,12 +40,19 @@ type TBulkSendValidationError = TBulkSendCsvError | { type: 'UPLOAD_ERROR'; code
 
 export type TemplateBulkSendDialogProps = {
   templateId: number;
-  recipients: Array<{ email: string; name?: string | null }>;
+  recipients: Array<TRecipientIdentifier & { name?: string | null }>;
+  allowedRecipientIdentifiers?: TRecipientIdentifierType[];
   trigger?: React.ReactNode;
   onSuccess?: () => void;
 };
 
-export const TemplateBulkSendDialog = ({ templateId, recipients, trigger, onSuccess }: TemplateBulkSendDialogProps) => {
+export const TemplateBulkSendDialog = ({
+  templateId,
+  recipients,
+  allowedRecipientIdentifiers,
+  trigger,
+  onSuccess,
+}: TemplateBulkSendDialogProps) => {
   const { _ } = useLingui();
   const { toast } = useToast();
 
@@ -60,6 +69,13 @@ export const TemplateBulkSendDialog = ({ templateId, recipients, trigger, onSucc
   });
 
   const { mutateAsync: uploadBulkSend } = trpc.template.uploadBulkSend.useMutation();
+
+  const isEmailAllowed = allowedRecipientIdentifiers?.includes('email') ?? true;
+
+  // Bulk send only sends emails, so the CSV must give these recipients one.
+  const phoneRecipientEmailColumns = recipients.flatMap((recipient, index) =>
+    recipient.identifierType === 'phone' ? [`recipient_${index + 1}_email`] : [],
+  );
 
   const onOpenChange = (value: boolean) => {
     if (form.formState.isSubmitting) {
@@ -78,7 +94,7 @@ export const TemplateBulkSendDialog = ({ templateId, recipients, trigger, onSucc
   const onDownloadTemplate = () => {
     const headers = recipients.flatMap((_, index) => [`recipient_${index + 1}_email`, `recipient_${index + 1}_name`]);
 
-    const exampleRow = recipients.flatMap((recipient) => [recipient.email, recipient.name || '']);
+    const exampleRow = recipients.flatMap((recipient) => [extractRecipientEmail(recipient), recipient.name || '']);
 
     const csv = [headers.join(','), exampleRow.join(',')].join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
@@ -158,6 +174,16 @@ export const TemplateBulkSendDialog = ({ templateId, recipients, trigger, onSucc
 
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-y-4">
+            {!isEmailAllowed && (
+              <Alert variant="destructive">
+                <AlertDescription>
+                  <Trans>
+                    This template doesn't allow email recipients, so it can't be bulk sent. Bulk send only sends emails.
+                  </Trans>
+                </AlertDescription>
+              </Alert>
+            )}
+
             <div className="rounded-lg border bg-muted/70 p-4">
               <h3 className="font-medium text-sm">
                 <Trans>CSV Structure</Trans>
@@ -170,13 +196,24 @@ export const TemplateBulkSendDialog = ({ templateId, recipients, trigger, onSucc
                 </Trans>
               </p>
 
+              {phoneRecipientEmailColumns.length > 0 && (
+                <p className="mt-2 text-muted-foreground text-sm">
+                  <Trans>
+                    Recipients identified by a phone number must be given an email in every row, since bulk send only
+                    sends emails.
+                  </Trans>
+                </p>
+              )}
+
               <p className="mt-4 text-sm">
                 <Trans>Current recipients:</Trans>
               </p>
 
               <ul className="mt-2 list-inside list-disc text-muted-foreground text-sm">
                 {recipients.map((recipient, index) => (
-                  <li key={index}>{recipient.name ? `${recipient.name} (${recipient.email})` : recipient.email}</li>
+                  <li key={index}>
+                    {recipient.name ? `${recipient.name} (${recipient.identifierValue})` : recipient.identifierValue}
+                  </li>
                 ))}
               </ul>
             </div>
@@ -302,10 +339,17 @@ export const TemplateBulkSendDialog = ({ templateId, recipients, trigger, onSucc
                         <ul className="mt-1 list-inside list-disc">
                           {rowErrors.map((rowError, index) => (
                             <li key={index}>
-                              <Trans>
-                                Row {rowError.row}: <span className="font-mono">{rowError.column}</span> must be a valid
-                                email or empty
-                              </Trans>
+                              {phoneRecipientEmailColumns.includes(rowError.column) ? (
+                                <Trans>
+                                  Row {rowError.row}: <span className="font-mono">{rowError.column}</span> must be a
+                                  valid email, since this recipient is identified by a phone number
+                                </Trans>
+                              ) : (
+                                <Trans>
+                                  Row {rowError.row}: <span className="font-mono">{rowError.column}</span> must be a
+                                  valid email or empty
+                                </Trans>
+                              )}
                             </li>
                           ))}
                         </ul>
@@ -354,7 +398,7 @@ export const TemplateBulkSendDialog = ({ templateId, recipients, trigger, onSucc
                 <Trans>Cancel</Trans>
               </Button>
 
-              <Button type="submit" loading={form.formState.isSubmitting}>
+              <Button type="submit" loading={form.formState.isSubmitting} disabled={!isEmailAllowed}>
                 <Trans>Upload and Process</Trans>
               </Button>
             </DialogFooter>

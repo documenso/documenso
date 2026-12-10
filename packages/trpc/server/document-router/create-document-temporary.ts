@@ -4,6 +4,7 @@ import { createDocumentData } from '@documenso/lib/server-only/document-data/cre
 import { createEnvelope } from '@documenso/lib/server-only/envelope/create-envelope';
 import { getPresignPostUrl } from '@documenso/lib/universal/upload/server-actions';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
+import { mapLegacyRecipientEmail, mapRecipientWithEmail } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { DocumentDataType, EnvelopeType } from '@prisma/client';
 
@@ -72,7 +73,7 @@ export const createDocumentTemporaryRoute = authenticatedProcedure
         globalAccessAuth,
         globalActionAuth,
         recipients: (recipients || []).map((recipient) => ({
-          ...recipient,
+          ...mapLegacyRecipientEmail(recipient),
           fields: (recipient.fields || []).map((field) => ({
             ...field,
             page: field.pageNumber,
@@ -134,7 +135,7 @@ export const createDocumentTemporaryRoute = authenticatedProcedure
           templateId: null,
         })),
         recipients: createdEnvelope.recipients.map((recipient) => ({
-          ...recipient,
+          ...mapRecipientWithEmail(recipient),
           documentId: legacyDocumentId,
           templateId: null,
         })),

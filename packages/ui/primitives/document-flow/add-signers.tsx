@@ -108,6 +108,7 @@ export const AddSignersFormPartial = ({
   const { data: recipientSuggestionsData, isLoading } = trpc.recipient.suggestions.find.useQuery(
     {
       query: debouncedRecipientSearchQuery,
+      identifierType: 'email',
     },
     {
       enabled: debouncedRecipientSearchQuery.length > 1,
@@ -354,7 +355,7 @@ export const AddSignersFormPartial = ({
   };
 
   const handleRecipientAutoCompleteSelect = (index: number, suggestion: RecipientAutoCompleteOption) => {
-    setValue(`signers.${index}.email`, suggestion.email, {
+    setValue(`signers.${index}.email`, suggestion.identifierValue, {
       shouldValidate: true,
       shouldDirty: true,
     });

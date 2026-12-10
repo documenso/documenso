@@ -20,7 +20,7 @@ import { DocumentAccessAuth } from '@documenso/lib/types/document-auth';
 import { fireAndForget } from '@documenso/lib/universal/fire-and-forget';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
-import { isRecipientExpired } from '@documenso/lib/utils/recipients';
+import { isRecipientExpired, mapRecipientWithEmail } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { RecipientRole, SigningStatus } from '@prisma/client';
 import { data } from 'react-router';
@@ -56,7 +56,9 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
       requireAccessAuth: false,
     }).catch(() => null),
     getFieldsForToken({ token }),
-    getRecipientByToken({ token }).catch(() => null),
+    getRecipientByToken({ token })
+      .then(mapRecipientWithEmail)
+      .catch(() => null),
     getCompletedFieldsForToken({ token }).catch(() => []),
   ]);
 
@@ -158,7 +160,7 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
     const resolved = await resolveEmbedSignature({
       clientUserId: searchParams.get('clientUserId'),
       teamId: document.teamId,
-      recipientEmail: recipient.email,
+      recipientIdentifierValue: recipient.identifierValue,
       claimFlags: organisationClaim.flags,
     });
 
@@ -336,7 +338,7 @@ async function handleV2Loader({ params, request }: Route.LoaderArgs) {
     const resolved = await resolveEmbedSignature({
       clientUserId: searchParams.get('clientUserId'),
       teamId: envelope.teamId,
-      recipientEmail: recipient.email,
+      recipientIdentifierValue: recipient.identifierValue,
       claimFlags: organisationClaim.flags,
     });
 

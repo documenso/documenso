@@ -1,5 +1,6 @@
 import { DOCUMENT_VISIBILITY } from '@documenso/lib/constants/document-visibility';
 import { type TDocumentEmailSettings, ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';
+import type { TRecipientIdentifierType } from '@documenso/lib/types/recipient-identifier';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
@@ -94,6 +95,9 @@ export const AdminGlobalSettingsSection = ({
     return inheritedValue(visibilityLabel(inherited));
   };
 
+  const recipientIdentifierTypesLabel = (value: TRecipientIdentifierType[] | null | undefined) =>
+    value?.map((type) => _(type === 'email' ? msg`Email` : msg`Phone`)).join(', ');
+
   const parsedEmailSettings = ZDocumentEmailSettingsSchema.safeParse(settings.emailDocumentSettings);
 
   return (
@@ -153,6 +157,15 @@ export const AdminGlobalSettingsSection = ({
       <DetailsCard label={<Trans>Draw signature</Trans>}>
         <DetailsValue>
           {booleanValue(settings.drawSignatureEnabled, inheritedSettings?.drawSignatureEnabled)}
+        </DetailsValue>
+      </DetailsCard>
+
+      <DetailsCard label={<Trans>Allowed recipient identifiers</Trans>}>
+        <DetailsValue>
+          {textValue(
+            recipientIdentifierTypesLabel(settings.allowedRecipientIdentifiers),
+            recipientIdentifierTypesLabel(inheritedSettings?.allowedRecipientIdentifiers),
+          )}
         </DetailsValue>
       </DetailsCard>
 

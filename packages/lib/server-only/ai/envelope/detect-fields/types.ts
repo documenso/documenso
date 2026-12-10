@@ -17,7 +17,7 @@ export type NormalizedField = {
   confidence: TConfidenceLevel;
 };
 
-export type RecipientContext = Pick<Recipient, 'id' | 'name' | 'email'>;
+export type RecipientContext = Pick<Recipient, 'id' | 'name' | 'identifierValue'>;
 
 export type NormalizedFieldWithPage = NormalizedField & {
   pageNumber: number;

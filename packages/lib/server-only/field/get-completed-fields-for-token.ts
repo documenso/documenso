@@ -27,7 +27,7 @@ export const getCompletedFieldsForToken = async ({ token }: GetCompletedFieldsFo
       recipient: {
         select: {
           name: true,
-          email: true,
+          identifierValue: true,
           signingStatus: true,
         },
       },

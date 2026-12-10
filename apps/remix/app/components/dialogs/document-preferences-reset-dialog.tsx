@@ -91,6 +91,9 @@ export const DocumentPreferencesResetDialog = ({
                 <Trans>Default signature settings</Trans>
               </li>
               <li>
+                <Trans>Allowed recipient identifiers</Trans>
+              </li>
+              <li>
                 <Trans>Default recipients</Trans>
               </li>
               <li>

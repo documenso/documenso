@@ -55,7 +55,7 @@ test.describe('AutoSave Signers Step - Templates', () => {
       });
 
       expect(retrievedRecipients.length).toBe(1);
-      expect(retrievedRecipients[0].email).toBe('recipient1@documenso.com');
+      expect(retrievedRecipients[0].identifierValue).toBe('recipient1@documenso.com');
       expect(retrievedRecipients[0].name).toBe('Recipient 1');
     }).toPass();
   });
@@ -79,7 +79,7 @@ test.describe('AutoSave Signers Step - Templates', () => {
       });
 
       expect(retrievedRecipients.length).toBe(1);
-      expect(retrievedRecipients[0].email).toBe(user.email);
+      expect(retrievedRecipients[0].identifierValue).toBe(user.email);
       expect(retrievedRecipients[0].name).toBe(user.name);
     }).toPass();
   });
@@ -107,7 +107,7 @@ test.describe('AutoSave Signers Step - Templates', () => {
       });
 
       expect(retrievedRecipients.length).toBe(1);
-      expect(retrievedRecipients[0].email).toBe('manager@documenso.com');
+      expect(retrievedRecipients[0].identifierValue).toBe('manager@documenso.com');
       expect(retrievedRecipients[0].name).toBe('Documenso Manager');
       expect(retrievedRecipients[0].role).toBe('CC');
     }).toPass();

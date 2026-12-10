@@ -182,7 +182,7 @@ const assertFieldsPersistedInDatabase = async ({
     },
   });
 
-  const recipient = envelope.recipients.find((currentRecipient) => currentRecipient.email === recipientEmail);
+  const recipient = envelope.recipients.find((currentRecipient) => currentRecipient.identifierValue === recipientEmail);
 
   expect(recipient).toBeDefined();
 
@@ -309,7 +309,7 @@ const assertMultiRecipientCascadePersistedInDatabase = async ({
 
   // After cascade deletion, only one recipient and one field should remain.
   expect(envelope.recipients).toHaveLength(1);
-  expect(envelope.recipients[0].email).toBe(firstRecipientEmail);
+  expect(envelope.recipients[0].identifierValue).toBe(firstRecipientEmail);
 
   expect(envelope.fields).toHaveLength(1);
   expect(envelope.fields[0].type).toBe(FieldType.SIGNATURE);

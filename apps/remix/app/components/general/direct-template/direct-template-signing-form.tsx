@@ -8,6 +8,7 @@ import {
   ZRadioFieldMeta,
   ZTextFieldMeta,
 } from '@documenso/lib/types/field-meta';
+import type { TRecipientIdentifier } from '@documenso/lib/types/recipient-identifier';
 import type { TTemplate } from '@documenso/lib/types/template';
 import {
   fieldsContainUnsignedRequiredField,
@@ -57,10 +58,10 @@ import { DocumentSigningRecipientProvider } from '../document-signing/document-s
 
 export type DirectTemplateSigningFormProps = {
   flowStep: DocumentFlowStep;
-  directRecipient: Pick<Recipient, 'authOptions' | 'email' | 'role' | 'name' | 'token' | 'id'>;
+  directRecipient: Pick<Recipient, 'authOptions' | 'identifierValue' | 'role' | 'name' | 'token' | 'id'>;
   directRecipientFields: Field[];
   template: Omit<TTemplate, 'user'>;
-  onSubmit: (_data: DirectTemplateLocalField[], _nextSigner?: { name: string; email: string }) => Promise<void>;
+  onSubmit: (_data: DirectTemplateLocalField[], _nextSigner?: TRecipientIdentifier & { name: string }) => Promise<void>;
 };
 
 export type DirectTemplateLocalField = Field & {
@@ -149,7 +150,7 @@ export const DirectTemplateSigningForm = ({
     validateFieldsInserted(fieldsRequiringValidation);
   };
 
-  const handleSubmit = async (nextSigner?: { name: string; email: string }) => {
+  const handleSubmit = async (nextSigner?: TRecipientIdentifier & { name: string }) => {
     setValidateUninsertedFields(true);
 
     const isFieldsValid = validateFieldsInserted(fieldsRequiringValidation);
@@ -423,7 +424,7 @@ export const DirectTemplateSigningForm = ({
             fieldsValidated={fieldsValidated}
             recipient={directRecipient}
             allowDictateNextSigner={Boolean(nextRecipient && template.templateMeta?.allowDictateNextSigner)}
-            defaultNextSigner={nextRecipient ? { name: nextRecipient.name, email: nextRecipient.email } : undefined}
+            defaultNextSigner={nextRecipient ?? undefined}
           />
         </div>
       </DocumentFlowFormContainerFooter>

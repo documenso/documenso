@@ -9,7 +9,7 @@ import { getEmbedSignature } from './get-embed-signature';
 export type ResolveEmbedSignatureOptions = {
   clientUserId: string | null | undefined;
   teamId: number;
-  recipientEmail: string;
+  recipientIdentifierValue: string;
   claimFlags: TClaimFlags;
 };
 
@@ -27,7 +27,7 @@ export type ResolvedEmbedSignature = {
 export const resolveEmbedSignature = async ({
   clientUserId: rawClientUserId,
   teamId,
-  recipientEmail,
+  recipientIdentifierValue,
   claimFlags,
 }: ResolveEmbedSignatureOptions): Promise<ResolvedEmbedSignature | null> => {
   const parsedClientUserId = ZEmbedClientUserIdSchema.safeParse(rawClientUserId);
@@ -50,7 +50,7 @@ export const resolveEmbedSignature = async ({
 
     const persistedSignature = await getEmbedSignature({
       organisationId: team.organisationId,
-      email: recipientEmail,
+      identifierValue: recipientIdentifierValue,
       clientUserId,
     });
 

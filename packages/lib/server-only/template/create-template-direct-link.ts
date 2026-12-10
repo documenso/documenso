@@ -2,6 +2,7 @@ import {
   DIRECT_TEMPLATE_RECIPIENT_EMAIL,
   DIRECT_TEMPLATE_RECIPIENT_NAME,
 } from '@documenso/lib/constants/direct-templates';
+import { isRecipientEmailEqual } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType, type Recipient } from '@prisma/client';
 import { nanoid } from 'nanoid';
@@ -52,7 +53,15 @@ export const createTemplateDirectLink = async ({
 
   if (
     !directRecipientId &&
-    envelope.recipients.find((recipient) => recipient.email.toLowerCase() === DIRECT_TEMPLATE_RECIPIENT_EMAIL)
+    envelope.recipients.find((recipient) =>
+      isRecipientEmailEqual(
+        {
+          ...recipient,
+          identifierValue: recipient.identifierValue.toLowerCase(),
+        },
+        DIRECT_TEMPLATE_RECIPIENT_EMAIL,
+      ),
+    )
   ) {
     throw new AppError(AppErrorCode.INVALID_BODY, {
       message: 'Cannot generate placeholder direct recipient',
@@ -70,7 +79,8 @@ export const createTemplateDirectLink = async ({
         },
         data: {
           name: DIRECT_TEMPLATE_RECIPIENT_NAME,
-          email: DIRECT_TEMPLATE_RECIPIENT_EMAIL,
+          identifierType: 'email',
+          identifierValue: DIRECT_TEMPLATE_RECIPIENT_EMAIL,
         },
       });
     } else {
@@ -78,7 +88,8 @@ export const createTemplateDirectLink = async ({
         data: {
           envelopeId: envelope.id,
           name: DIRECT_TEMPLATE_RECIPIENT_NAME,
-          email: DIRECT_TEMPLATE_RECIPIENT_EMAIL,
+          identifierType: 'email',
+          identifierValue: DIRECT_TEMPLATE_RECIPIENT_EMAIL,
           token: nanoid(),
         },
       });

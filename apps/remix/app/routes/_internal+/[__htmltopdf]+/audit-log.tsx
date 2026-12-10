@@ -175,7 +175,7 @@ export default function AuditLog({ loaderData }: Route.ComponentProps) {
                   <span className="text-muted-foreground">
                     [{_(RECIPIENT_ROLES_DESCRIPTION[recipient.role].roleName)}]
                   </span>{' '}
-                  {recipient.name} ({recipient.email})
+                  {recipient.name} ({recipient.identifierValue})
                 </li>
               ))}
             </ul>

@@ -16,7 +16,7 @@ import type Konva from 'konva';
 import { useEffect, useMemo } from 'react';
 
 type GenericLocalField = TEnvelope['fields'][number] & {
-  recipient: Pick<Recipient, 'id' | 'name' | 'email' | 'signingStatus'>;
+  recipient: Pick<Recipient, 'id' | 'name' | 'identifierValue' | 'signingStatus'>;
 };
 
 export const EnvelopeGenericPageRenderer = ({ pageData }: { pageData: PageRenderData }) => {

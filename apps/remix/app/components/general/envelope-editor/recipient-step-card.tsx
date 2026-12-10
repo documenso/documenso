@@ -34,6 +34,9 @@ const getDraggableStyle = (provided: DraggableProvided, snapshot: DraggableState
 export type RecipientStepCardSharedRowProps = Pick<
   RecipientRowProps,
   | 'showAdvancedSettings'
+  | 'isIdentifierTypeSelectable'
+  | 'hasPhoneRecipient'
+  | 'hasRecipientAuth'
   | 'recipientSuggestions'
   | 'isLoadingSuggestions'
   | 'onRoleChange'

@@ -18,6 +18,7 @@ import {
   buildEmbeddedFeatures,
   getPendingEmbedImagesToUpload,
 } from '@documenso/lib/utils/embed-config';
+import { mapLegacyRecipientEmail } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { trpc } from '@documenso/trpc/react';
 import type { TCreateEmbeddingEnvelopePayload } from '@documenso/trpc/server/embedding-router/create-embedding-envelope.types';
@@ -222,7 +223,8 @@ const EnvelopeCreatePage = ({ embedAuthoringOptions }: EnvelopeCreatePageProps) 
       });
 
       return {
-        email: recipient.email,
+        identifierType: recipient.identifierType,
+        identifierValue: recipient.identifierValue,
         name: recipient.name,
         role: recipient.role,
         signingOrder: recipient.signingOrder ?? undefined,
@@ -359,11 +361,9 @@ const EnvelopeCreatePage = ({ embedAuthoringOptions }: EnvelopeCreatePageProps) 
       : [];
 
     const recipients: TEditorEnvelope['recipients'] = defaultRecipients.map((recipient, index) => ({
+      ...mapLegacyRecipientEmail(recipient),
       id: -(index + 1),
       envelopeId: '',
-      email: recipient.email,
-      name: recipient.name,
-      role: recipient.role,
       token: '',
       readStatus: ReadStatus.NOT_OPENED,
       signingStatus: SigningStatus.NOT_SIGNED,

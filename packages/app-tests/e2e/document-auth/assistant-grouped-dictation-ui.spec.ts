@@ -108,7 +108,7 @@ test('[NEXT_RECIPIENT_DICTATION]: assistant with an unsigned group peer is not o
   const lastAfter = await prisma.recipient.findUniqueOrThrow({ where: { id: lastRecipient.id } });
 
   expect(lastAfter.name).toBe(lastRecipient.name);
-  expect(lastAfter.email).toBe(lastRecipient.email);
+  expect(lastAfter.identifierValue).toBe(lastRecipient.identifierValue);
 
   const envelope = await prisma.envelope.findUniqueOrThrow({ where: { id: document.id } });
 

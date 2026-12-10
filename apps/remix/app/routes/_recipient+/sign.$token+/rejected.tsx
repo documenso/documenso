@@ -58,7 +58,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   });
 
   const recipientReference =
-    recipient.name || fields.find((field) => field.type === FieldType.NAME)?.customText || recipient.email;
+    recipient.name || fields.find((field) => field.type === FieldType.NAME)?.customText || recipient.identifierValue;
 
   if (isDocumentAccessValid) {
     return {
