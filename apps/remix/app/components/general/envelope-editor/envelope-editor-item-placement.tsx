@@ -115,7 +115,7 @@ export const EnvelopeEditorItemPlacement = ({
 
   useEnvelopeEditorPlacement({
     onCancel,
-    onPlace: ($page, event) => {
+    onPlace: ($page, point) => {
       const bounds = getBoundsRef.current($page);
       const { top, left, height, width } = getBoundingClientRect($page);
       const page = parseInt($page.getAttribute('data-page-number') ?? '1', 10);
@@ -124,11 +124,11 @@ export const EnvelopeEditorItemPlacement = ({
       const pageHeight = (bounds.height / height) * 100;
 
       const positionX = Math.min(
-        Math.max(((event.pageX - left) / width) * 100 - pageWidth / 2, 0),
+        Math.max(((point.pageX - left) / width) * 100 - pageWidth / 2, 0),
         Math.max(0, 100 - pageWidth),
       );
       const positionY = Math.min(
-        Math.max(((event.pageY - top) / height) * 100 - pageHeight / 2, 0),
+        Math.max(((point.pageY - top) / height) * 100 - pageHeight / 2, 0),
         Math.max(0, 100 - pageHeight),
       );
 

@@ -24,6 +24,7 @@ test('a field dragged onto the viewer toolbar is dropped there', async ({ page }
 
   await placeFieldOnCanvas(page, 'Signature', { x: 300, y: 300 });
   await expect.poll(() => getFieldCountForPage(page)).toBe(1);
+  await expect(page.getByTestId('envelope-canvas-action-bar')).toBeVisible();
 
   const getFieldRect = async () => await getKonvaNodeClientRectForPage(page, 1, '.field-group');
 
