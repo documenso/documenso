@@ -7,9 +7,9 @@ import type { SelectProps } from '@radix-ui/react-select';
 import { InfoIcon } from 'lucide-react';
 import { forwardRef } from 'react';
 
-import { getRecipientRoleOptions, type RecipientRoleOptions } from './recipient-role-options';
+import { getRecipientRoleOptions, type RecipientRoleOptionsConfig } from './recipient-role-options';
 
-export type RecipientRoleSelectProps = SelectProps & RecipientRoleOptions;
+export type RecipientRoleSelectProps = SelectProps & RecipientRoleOptionsConfig;
 
 export const RecipientRoleSelect = forwardRef<HTMLButtonElement, RecipientRoleSelectProps>(
   ({ hideAssistantRole, hideCCerRole, hideViewerRole, hideApproverRole, isAssistantEnabled, ...props }, ref) => {

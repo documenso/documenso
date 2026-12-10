@@ -1,7 +1,7 @@
 import { RECIPIENT_ROLES_DESCRIPTION } from '@documenso/lib/constants/recipient-roles';
 import {
   getRecipientRoleOptions,
-  type RecipientRoleOptions,
+  type RecipientRoleOptionsConfig,
 } from '@documenso/ui/components/recipient/recipient-role-options';
 import { Button } from '@documenso/ui/primitives/button';
 import {
@@ -20,7 +20,7 @@ import { CheckIcon, ChevronDownIcon, TrashIcon } from 'lucide-react';
 type RecipientRowMenuProps = {
   signerIndex: number;
   role: RecipientRole;
-  roleOptions: RecipientRoleOptions;
+  roleOptions: RecipientRoleOptionsConfig;
   disabled: boolean;
   onRoleChange: (role: RecipientRole) => void;
   onRemove?: () => void;

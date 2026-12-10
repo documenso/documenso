@@ -1,12 +1,20 @@
+import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { RecipientRole } from '@prisma/client';
 
-export type RecipientRoleOptions = {
+export type RecipientRoleOptionsConfig = {
   hideAssistantRole?: boolean;
   hideCCerRole?: boolean;
   hideViewerRole?: boolean;
   hideApproverRole?: boolean;
   isAssistantEnabled?: boolean;
+};
+
+export type RecipientRoleOption = {
+  value: RecipientRole;
+  label: MessageDescriptor;
+  description: MessageDescriptor;
+  disabled?: boolean;
 };
 
 export const getRecipientRoleOptions = ({
@@ -15,7 +23,7 @@ export const getRecipientRoleOptions = ({
   hideViewerRole,
   hideApproverRole,
   isAssistantEnabled = true,
-}: RecipientRoleOptions) =>
+}: RecipientRoleOptionsConfig): RecipientRoleOption[] =>
   [
     {
       value: RecipientRole.SIGNER,
@@ -49,4 +57,6 @@ export const getRecipientRoleOptions = ({
       hidden: hideAssistantRole,
       disabled: !isAssistantEnabled,
     },
-  ].filter((option) => !option.hidden);
+  ]
+    .filter((option) => !option.hidden)
+    .map(({ hidden: _hidden, ...option }) => option);
