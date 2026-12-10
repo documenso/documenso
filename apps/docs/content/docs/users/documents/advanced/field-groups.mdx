@@ -11,7 +11,14 @@ import { Step, Steps } from 'fumadocs-ui/components/steps';
 
 A field group links several fields so they act as one when your recipient signs. You create a group by giving the fields the same **Group ID**.
 
-Watch how to create a group and what your recipient sees, or follow the written steps below.
+Groups are useful when:
+
+- **The same answer appears in several places.** A contract mentions the client's company name on three pages. The recipient types it once and all three fields fill in.
+- **One question is spread across the document.** A form lists services in two columns, and you want the recipient to pick at least two in total.
+
+Fields in a group can be on different pages, or in different files within the same document.
+
+This video shows how to create a group and what your recipient sees. The sections below cover each step and setting in writing.
 
 <video
   controls
@@ -23,13 +30,6 @@ Watch how to create a group and what your recipient sees, or follow the written 
 >
   <source src="/field-groups/field-groups-tutorial.mp4" type="video/mp4" />
 </video>
-
-Groups are useful when:
-
-- **The same answer appears in several places.** A contract mentions the client's company name on three pages. The recipient types it once and all three fields fill in.
-- **One question is spread across the document.** A form lists services in two columns, and you want the recipient to pick at least two in total.
-
-Fields in a group can be on different pages, or in different files within the same document.
 
 ## Limitations
 
@@ -75,8 +75,6 @@ Type a name you will recognise, such as `company_name`, and press **Enter**. If 
 
 Select the next field, open **Advanced**, and click **Group ID**. Choose your group from the list. Repeat for each field you want to link.
 
-![Choosing an existing group from the Group ID list in the document editor](/field-groups/join-group.webp)
-
 </Step>
 </Steps>
 
@@ -95,8 +93,6 @@ Checkbox rules apply to the group as a whole. With **Select at least 2**, the re
 
 Select any checkbox field in the group, then choose a rule and a number under **Validation**. The other fields in the group update to match.
 
-![Validation settings for a checkbox field that belongs to a group](/field-groups/checkbox-group-settings.webp)
-
 ## Settings Shared by a Group
 
 Changing a shared setting on one field changes it on every field in the group.
@@ -113,17 +109,9 @@ Appearance settings, such as font size and text alignment, stay separate. You ca
 
 ## What Recipients See
 
-When a recipient hovers over a grouped field, the whole group is highlighted. A bar above the field shows its position in the group, with arrows to move between the fields.
-
-![The grouped field bar above a field on the signing page](/field-groups/signing-group-bar.webp)
-
-Once they fill in one **Company name** field, the other fills in too.
-
-![Both company name fields showing the same value after one was filled in](/field-groups/signing-shared-value.webp)
+When a recipient hovers over a grouped field, the whole group is highlighted. A bar above the field shows its position in the group, with arrows to move between the fields. Filling in one field fills in the rest of the group.
 
 For checkbox groups, recipients can tick options freely. If the selection doesn't meet your rule, they see a message explaining what is needed and cannot complete the document until they fix it.
-
-![A message asking the recipient to select at least 2 options](/field-groups/signing-checkbox-rule.webp)
 
 A few details to know:
 
