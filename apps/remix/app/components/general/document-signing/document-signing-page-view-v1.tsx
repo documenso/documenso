@@ -298,7 +298,9 @@ export const DocumentSigningPageViewV1 = ({
                           isComplete={!fieldsContainUnsignedRequiredField(fields)}
                           fieldsValidated={fieldsValidated}
                           disabled={!isRecipientsTurn}
-                          onSignatureComplete={async (nextSigner) => completeDocument({ nextSigner })}
+                          onSignatureComplete={async (nextSigner, accessAuthOptions) =>
+                            completeDocument({ nextSigner, accessAuthOptions })
+                          }
                           recipient={recipient}
                           allowDictateNextSigner={nextRecipient && documentMeta?.allowDictateNextSigner}
                           defaultNextSigner={
