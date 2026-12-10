@@ -11,6 +11,8 @@ const PLACEMENT_KEEP_SELECTOR = `[data-placement-keep], ${PDF_VIEWER_TOOLBAR_SEL
 
 const OPEN_PLACEMENT_PICKER_SELECTOR = '[data-placement-picker][data-state="open"]';
 
+const TOUCH_TAP_SLOP_PX = 10;
+
 type UseEnvelopeEditorPlacementOptions = {
   onPlace: ($page: Element, event: MouseEvent) => void;
   onCancel: () => void;
@@ -30,15 +32,23 @@ export const useEnvelopeEditorPlacement = ({ onPlace, onCancel }: UseEnvelopeEdi
 
   useEffect(() => {
     let didPressStartOnOpenPicker = false;
+    let wasTouchStartCancelled = false;
+    let pressStart = { x: 0, y: 0 };
 
     // A press which starts while a `data-placement-picker` popover is open only dismisses it.
     // Radix closes the popover on `pointerdown` for a mouse but on `click` for touch, so whether
     // it was open has to be read when the press starts.
-    const onPointerDown = () => {
+    const onPointerDown = (event: PointerEvent) => {
       didPressStartOnOpenPicker = document.querySelector(OPEN_PLACEMENT_PICKER_SELECTOR) !== null;
+      wasTouchStartCancelled = false;
+      pressStart = { x: event.clientX, y: event.clientY };
     };
 
-    const onMouseUp = (event: MouseEvent) => {
+    const onTouchStart = (event: TouchEvent) => {
+      wasTouchStartCancelled = event.defaultPrevented;
+    };
+
+    const onRelease = (event: MouseEvent) => {
       if (event.button !== 0 || didPressStartOnOpenPicker) {
         return;
       }
@@ -61,12 +71,27 @@ export const useEnvelopeEditorPlacement = ({ onPlace, onCancel }: UseEnvelopeEdi
       latest.current.onPlace($page, event);
     };
 
+    // Konva cancels a `touchstart` which lands on a field or content, and the browser sends no
+    // `mouseup` for a cancelled touch, so a tap there is resolved from `pointerup`. A touch
+    // which moved was dragging that item.
+    const onPointerUp = (event: PointerEvent) => {
+      const distance = Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y);
+
+      if (wasTouchStartCancelled && distance <= TOUCH_TAP_SLOP_PX) {
+        onRelease(event);
+      }
+    };
+
     window.addEventListener('pointerdown', onPointerDown, true);
-    window.addEventListener('mouseup', onMouseUp);
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('mouseup', onRelease);
 
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true);
-      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('mouseup', onRelease);
     };
   }, []);
 };

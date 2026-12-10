@@ -47,6 +47,25 @@ test('a mobile palette selection places one item on the next canvas tap', async 
   await expect.poll(() => isKonvaNodeVisibleForPage(page, 1, '.content-group')).toBe(true);
 });
 
+test('a placement tap on an existing field still places the item', async ({ page }) => {
+  const canvas = getPageCanvas(page);
+  await expect(canvas).toBeVisible();
+
+  const addField = page.getByRole('button', { name: 'Add field', exact: true });
+  const position = { x: 120, y: 120 };
+
+  await addField.tap();
+  await page.getByRole('button', { name: 'Signature', exact: true }).tap();
+  await canvas.tap({ position });
+  await expect.poll(() => getFieldCountForPage(page)).toBe(1);
+
+  // Konva cancels a touch which starts on a field, so the browser sends no mouse events for this tap.
+  await addField.tap();
+  await page.getByRole('button', { name: 'Date', exact: true }).tap();
+  await canvas.tap({ position });
+  await expect.poll(() => getFieldCountForPage(page)).toBe(2);
+});
+
 test('mobile viewer controls can be used during field placement', async ({ page }) => {
   const canvas = getPageCanvas(page);
   await expect(canvas).toBeVisible();
