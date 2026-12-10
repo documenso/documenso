@@ -31,6 +31,17 @@ npm run dev
 npx remotion render
 ```
 
+**Update the video on the Field Groups docs page**
+
+The docs page plays a smaller, web-ready copy of the render. After changing the video, render it and replace that copy:
+
+```console
+npx remotion render FieldGroups out/first-video.mp4
+npx remotion ffmpeg -y -i out/first-video.mp4 -an -c:v libx264 -preset slow -crf 26 -pix_fmt yuv420p -movflags +faststart ../apps/docs/public/field-groups/field-groups-tutorial.mp4
+```
+
+`-movflags +faststart` lets the browser start playing before the whole file has downloaded.
+
 **Upgrade Remotion**
 
 ```console
