@@ -1,3 +1,4 @@
+import { useIsDesktop } from '@documenso/lib/client-only/hooks/use-is-desktop';
 import type { EnvelopeEditorStep } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { cn } from '@documenso/ui/lib/utils';
@@ -17,7 +18,7 @@ import {
   MousePointerIcon,
   UploadIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { match } from 'ts-pattern';
 
@@ -60,27 +61,6 @@ const PREVIEW_STEP: EnvelopeEditorStepData = {
   description: msg`Preview the document before sending`,
 };
 
-// Kept in px to match Tailwind's `md` (768px). A rem query scales with the browser's default
-// font size, so the `md:` classes and this hook would switch layouts at different widths.
-const DESKTOP_MEDIA_QUERY = '(min-width: 768px)';
-
-const subscribeToDesktopQuery = (onStoreChange: () => void) => {
-  const mediaQuery = window.matchMedia(DESKTOP_MEDIA_QUERY);
-  mediaQuery.addEventListener('change', onStoreChange);
-  window.addEventListener('resize', onStoreChange);
-
-  return () => {
-    mediaQuery.removeEventListener('change', onStoreChange);
-    window.removeEventListener('resize', onStoreChange);
-  };
-};
-
-const getIsDesktopSnapshot = () => window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
-const getIsDesktopServerSnapshot = () => false;
-
-const useIsDesktop = () =>
-  useSyncExternalStore(subscribeToDesktopQuery, getIsDesktopSnapshot, getIsDesktopServerSnapshot);
-
 export const EnvelopeEditor = () => {
   const { t } = useLingui();
 
@@ -88,7 +68,6 @@ export const EnvelopeEditor = () => {
     useCurrentEnvelopeEditor();
 
   const [searchParams] = useSearchParams();
-  const isDesktop = useIsDesktop();
   const hasQuickActions = useHasEnvelopeEditorQuickActions();
   const hasMobileMenu = hasQuickActions || !editorConfig.embedded;
 
@@ -343,14 +322,11 @@ export const EnvelopeEditor = () => {
             })
               .with({ pageToRender: 'loading' }, () => <SpinnerBox className="py-32" />)
               .with({ pageToRender: 'upload', allowUploadAndRecipientStep: true }, () => <EnvelopeEditorUploadPage />)
-              .with({ pageToRender: 'addFields', allowAddFieldsStep: true }, () => (
-                <EnvelopeEditorFieldsPage isDesktop={isDesktop} />
-              ))
+              .with({ pageToRender: 'addFields', allowAddFieldsStep: true }, () => <EnvelopeEditorFieldsPage />)
               .with({ pageToRender: 'preview', allowPreviewStep: true }, () => <EnvelopeEditorPreviewPage />)
               .otherwise(() => null)}
           </div>
 
-          {/* Mobile step bar. Replaces the sidebar below `md`. */}
           <nav
             className="flex h-14 shrink-0 items-stretch border-border border-t bg-background md:hidden"
             aria-label={t`Editor steps`}
@@ -377,7 +353,7 @@ export const EnvelopeEditor = () => {
               );
             })}
 
-            {hasMobileMenu && <MobileQuickActions isDesktop={isDesktop} />}
+            {hasMobileMenu && <MobileQuickActions />}
           </nav>
         </div>
       </div>
@@ -385,11 +361,8 @@ export const EnvelopeEditor = () => {
   );
 };
 
-type MobileQuickActionsProps = {
-  isDesktop: boolean;
-};
-
-const MobileQuickActions = ({ isDesktop }: MobileQuickActionsProps) => {
+const MobileQuickActions = () => {
+  const isDesktop = useIsDesktop();
   const { editorConfig, isDocument, relativePath } = useCurrentEnvelopeEditor();
   const [isOpen, setIsOpen] = useState(false);
   const $sheet = useRef<HTMLDivElement>(null);

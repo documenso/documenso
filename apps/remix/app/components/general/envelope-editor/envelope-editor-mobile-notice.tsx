@@ -24,10 +24,6 @@ const persistDismissed = () => {
   }
 };
 
-/**
- * Suggests using a larger screen for the editor. Only shown below the `md`
- * breakpoint, and stays hidden once dismissed.
- */
 export const EnvelopeEditorMobileNotice = () => {
   // Hidden until mounted so the server and first client render agree, and so a
   // previously dismissed notice never flashes.

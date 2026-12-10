@@ -24,11 +24,7 @@ export const EnvelopeEditorMobileDocumentRow = ({
   const { envelope, editorFields } = useCurrentEnvelopeEditor();
 
   return (
-    <fieldset
-      aria-label={t`Documents`}
-      data-placement-keep=""
-      className="mx-2 mt-3 grid min-h-[60px] min-w-0 shrink-0 md:hidden"
-    >
+    <fieldset aria-label={t`Documents`} data-placement-keep="" className="mx-2 mt-3 grid min-h-[60px] min-w-0 shrink-0">
       <div
         className={cn(
           'col-start-1 row-start-1 grid min-w-0 grid-cols-1 gap-0.5 self-center',

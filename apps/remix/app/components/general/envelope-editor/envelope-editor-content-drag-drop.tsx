@@ -1,8 +1,6 @@
 import { getBoundingClientRect } from '@documenso/lib/client-only/get-bounding-client-rect';
-import { useDocumentElement } from '@documenso/lib/client-only/hooks/use-document-element';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
-import { PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
 import {
   CONTENT_HIGHLIGHT_META_DEFAULT_VALUES,
   CONTENT_IMAGE_META_DEFAULT_VALUES,
@@ -17,8 +15,6 @@ import {
 import { CONTENT_IMAGE_DEFAULT_SIZE } from '@documenso/lib/universal/content-renderer/content-image-box';
 import { canContentBeChanged } from '@documenso/lib/utils/envelope';
 import { resolveEnvelopeContentLimits } from '@documenso/lib/utils/envelope-content';
-import { getRecipientColorStyles } from '@documenso/ui/lib/recipient-colors';
-import { cn } from '@documenso/ui/lib/utils';
 import { Alert, AlertDescription } from '@documenso/ui/primitives/alert';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
@@ -26,17 +22,15 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { DocumentStatus } from '@prisma/client';
 import type { LucideIcon } from 'lucide-react';
 import { HighlighterIcon, ImageIcon, ScanLineIcon, SquareIcon, TextIcon } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { match } from 'ts-pattern';
 
-import { useEnvelopeEditorPlacement } from './use-envelope-editor-placement';
-
-const MIN_HEIGHT_PX = 12;
-const MIN_WIDTH_PX = 36;
-
-const DEFAULT_HEIGHT_PX = MIN_HEIGHT_PX * 2.5;
-const DEFAULT_WIDTH_PX = MIN_WIDTH_PX * 2.5;
+import {
+  DEFAULT_PLACEMENT_HEIGHT_PX,
+  DEFAULT_PLACEMENT_WIDTH_PX,
+  EnvelopeEditorPaletteButton,
+  type PlacementBounds,
+  type PlacementLocation,
+} from './envelope-editor-item-placement';
 
 export type ContentDragDropItem = {
   key: string;
@@ -147,147 +141,25 @@ export const EnvelopeEditorContentDragDrop = ({
   return (
     <div className="grid grid-cols-2 gap-x-2 gap-y-2.5">
       {contentButtonList.map((content) => (
-        <button
+        <EnvelopeEditorPaletteButton
           key={content.key}
-          type="button"
-          onClick={() => {
-            onContentSelect(content);
-            onPick();
-          }}
-          onMouseDown={(event) => {
-            if (event.button === 0) {
-              onContentSelect(content);
-            }
-          }}
-          data-placement-keep=""
-          data-selected={selectedContent?.key === content.key ? true : undefined}
-          className="group flex h-10 cursor-pointer items-center justify-center rounded-lg border border-border px-4 transition-colors md:h-12"
+          isSelected={selectedContent?.key === content.key}
+          onSelect={() => onContentSelect(content)}
+          onPick={onPick}
         >
           <p className="flex items-center justify-center gap-x-1.5 font-normal font-noto text-muted-foreground text-sm group-data-[selected]:text-foreground">
             <content.icon className="h-4 w-4" />
             {t(content.name)}
           </p>
-        </button>
+        </EnvelopeEditorPaletteButton>
       ))}
     </div>
   );
 };
 
-type EnvelopeEditorContentPlacementProps = {
-  selectedContent: ContentDragDropItem;
-  selectedEnvelopeItemId: string;
-  onFinish: () => void;
-};
-
-export const EnvelopeEditorContentPlacement = ({
-  selectedContent,
-  selectedEnvelopeItemId,
-  onFinish,
-}: EnvelopeEditorContentPlacementProps) => {
-  const { editorContents } = useCurrentEnvelopeEditor();
-  const { t } = useLingui();
-  const { getPage, isWithinPageBounds } = useDocumentElement();
-  const [coords, setCoords] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
-  const [isContentWithinBounds, setIsContentWithinBounds] = useState(false);
-
-  const onMouseMove = useCallback(
-    (event: MouseEvent) => {
-      const $page = getPage(event, PDF_VIEWER_PAGE_SELECTOR);
-      const bounds = resolveDragBounds(selectedContent, $page);
-
-      setIsContentWithinBounds(isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR));
-      setCoords({
-        x: event.clientX - bounds.width / 2,
-        y: event.clientY - bounds.height / 2,
-        ...bounds,
-      });
-    },
-    [getPage, isWithinPageBounds, selectedContent],
-  );
-
-  useEnvelopeEditorPlacement({
-    onCancel: onFinish,
-    onPlace: ($page, event) => {
-      const bounds = resolveDragBounds(selectedContent, $page);
-      const { top, left, height, width } = getBoundingClientRect($page);
-
-      const pageNumber = parseInt($page.getAttribute('data-page-number') ?? '1', 10);
-
-      const contentPageWidth = (bounds.width / width) * 100;
-      const contentPageHeight = (bounds.height / height) * 100;
-
-      const pageX = Math.min(
-        Math.max(((event.pageX - left) / width) * 100 - contentPageWidth / 2, 0),
-        Math.max(0, 100 - contentPageWidth),
-      );
-      const pageY = Math.min(
-        Math.max(((event.pageY - top) / height) * 100 - contentPageHeight / 2, 0),
-        Math.max(0, 100 - contentPageHeight),
-      );
-
-      editorContents.addContent({
-        envelopeItemId: selectedEnvelopeItemId,
-        contentMeta: buildContentMeta({
-          item: selectedContent,
-          page: pageNumber,
-          positionX: pageX,
-          positionY: pageY,
-          width: contentPageWidth,
-          height: contentPageHeight,
-        }),
-      });
-
-      onFinish();
-    },
-  });
-
-  useEffect(() => {
-    window.addEventListener('mousemove', onMouseMove);
-
-    return () => {
-      window.removeEventListener('mousemove', onMouseMove);
-    };
-  }, [onMouseMove]);
-
-  if (!coords) {
-    return null;
-  }
-
-  return createPortal(
-    <div
-      className={cn(
-        'pointer-events-none fixed z-50 flex cursor-pointer flex-col items-center justify-center rounded-[2px] bg-white font-noto text-muted-foreground ring-2 transition duration-200 [container-type:size] dark:text-muted [@media(pointer:coarse)]:hidden',
-        getRecipientColorStyles('green').base,
-        {
-          '-rotate-6 scale-90 opacity-50 dark:bg-black/20': !isContentWithinBounds,
-          'dark:text-black/60': isContentWithinBounds,
-        },
-      )}
-      style={{
-        top: coords.y,
-        left: coords.x,
-        height: coords.height,
-        width: coords.width,
-      }}
-    >
-      <span className="text-[clamp(0.425rem,25cqw,0.825rem)]">{t(selectedContent.name)}</span>
-    </div>,
-    document.body,
-  );
-};
-
-type BuildContentMetaOptions = {
-  item: ContentDragDropItem;
-  page: number;
-  positionX: number;
-  positionY: number;
-  width: number;
-  height: number;
-};
-
 // Image contents preview at their page relative default size so the preview
 // matches the box which gets created.
-const resolveDragBounds = (item: ContentDragDropItem, $page: Element | null) => {
+export const resolveContentDragBounds = (item: ContentDragDropItem, $page: Element | null): PlacementBounds => {
   if ($page && CONTENT_TYPE_DATA_CONTENT_TYPE[item.type] !== undefined) {
     const { width, height } = getBoundingClientRect($page);
 
@@ -298,12 +170,16 @@ const resolveDragBounds = (item: ContentDragDropItem, $page: Element | null) => 
   }
 
   return {
-    width: DEFAULT_WIDTH_PX,
-    height: DEFAULT_HEIGHT_PX,
+    width: DEFAULT_PLACEMENT_WIDTH_PX,
+    height: DEFAULT_PLACEMENT_HEIGHT_PX,
   };
 };
 
-const buildContentMeta = ({
+type BuildContentMetaOptions = PlacementLocation & {
+  item: ContentDragDropItem;
+};
+
+export const buildContentMeta = ({
   item,
   page,
   positionX,
