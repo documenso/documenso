@@ -1,3 +1,4 @@
+import { AdminRuleEngine } from '@documenso/ee/server-only/admin-rules/admin-rule-engine';
 import {
   isDisposableEmail,
   isEmailDomainAllowedForSignup,
@@ -21,6 +22,7 @@ import {
   resendVerifyEmailRateLimit,
   resetPasswordRateLimit,
   signupRateLimit,
+  updatePasswordRateLimit,
   verifyEmailRateLimit,
 } from '@documenso/lib/server-only/rate-limit/rate-limits';
 import { getEmailBlocklistDomains } from '@documenso/lib/server-only/site-settings/get-email-blocklist-domains';
@@ -33,6 +35,7 @@ import { deletedServiceAccountEmail } from '@documenso/lib/server-only/user/serv
 import { legacyServiceAccountEmail } from '@documenso/lib/server-only/user/service-accounts/legacy-service-account';
 import { updatePassword } from '@documenso/lib/server-only/user/update-password';
 import { verifyEmail } from '@documenso/lib/server-only/user/verify-email';
+import { UserAuthMethod } from '@documenso/lib/types/user-auth-method';
 import { prisma } from '@documenso/prisma';
 import { sValidator } from '@hono/standard-validator';
 import { compare } from '@node-rs/bcrypt';
@@ -75,7 +78,7 @@ export const emailPasswordRoute = new Hono<HonoAuthContext>()
 
     const loginLimitResult = await loginRateLimit.check({
       ip: requestMetadata.ipAddress ?? 'unknown',
-      identifier: email,
+      identifier: email.toLowerCase(),
     });
 
     const loginLimited = rateLimitResponse(c, loginLimitResult);
@@ -235,6 +238,14 @@ export const emailPasswordRoute = new Hono<HonoAuthContext>()
       throw err;
     });
 
+    const adminRuleEngine = new AdminRuleEngine({ requestMetadata });
+
+    await adminRuleEngine.run({
+      trigger: 'USER_SIGNED_UP',
+      user,
+      signupMethod: UserAuthMethod.PASSWORD,
+    });
+
     await jobsClient.triggerJob({
       name: 'send.signup.confirmation.email',
       payload: {
@@ -248,7 +259,7 @@ export const emailPasswordRoute = new Hono<HonoAuthContext>()
    * Update password endpoint.
    */
   .post('/update-password', sValidator('json', ZUpdatePasswordSchema), async (c) => {
-    const { password, currentPassword } = c.req.valid('json');
+    const { password, currentPassword, totpCode, backupCode } = c.req.valid('json');
     const requestMetadata = c.get('requestMetadata');
 
     if (!isSigninEnabledForProvider('email')) {
@@ -259,10 +270,25 @@ export const emailPasswordRoute = new Hono<HonoAuthContext>()
 
     const { session, user } = await getSession(c);
 
+    const updateLimitResult = await updatePasswordRateLimit.check({
+      ip: requestMetadata.ipAddress ?? 'unknown',
+      identifier: String(user.id),
+    });
+
+    const updateLimited = rateLimitResponse(c, updateLimitResult);
+
+    if (updateLimited) {
+      throw new HTTPException(429, {
+        res: updateLimited,
+      });
+    }
+
     await updatePassword({
       userId: user.id,
       password,
       currentPassword,
+      totpCode,
+      backupCode,
       requestMetadata,
     });
 
@@ -333,7 +359,7 @@ export const emailPasswordRoute = new Hono<HonoAuthContext>()
 
     const resendLimitResult = await resendVerifyEmailRateLimit.check({
       ip: requestMetadata.ipAddress ?? 'unknown',
-      identifier: email,
+      identifier: email.toLowerCase(),
     });
 
     const resendLimited = rateLimitResponse(c, resendLimitResult);
@@ -369,7 +395,7 @@ export const emailPasswordRoute = new Hono<HonoAuthContext>()
 
     const forgotLimitResult = await forgotPasswordRateLimit.check({
       ip: requestMetadata.ipAddress ?? 'unknown',
-      identifier: email,
+      identifier: email.toLowerCase(),
     });
 
     const forgotLimited = rateLimitResponse(c, forgotLimitResult);

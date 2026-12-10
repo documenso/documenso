@@ -29,6 +29,14 @@ export const request2FAEmailRateLimit = createRateLimit({
   window: '15m',
 });
 
+// Each request makes the sender's webhook deliver a code, which usually costs them an SMS.
+export const requestExternal2FACodeRateLimit = createRateLimit({
+  action: 'auth.request-external-2fa-code',
+  max: 5,
+  globalMax: 20,
+  window: '15m',
+});
+
 // ---- Auth (Tier 2 - Unauthenticated) ----
 
 export const loginRateLimit = createRateLimit({
@@ -66,10 +74,63 @@ export const linkOrgAccountRateLimit = createRateLimit({
   window: '1h',
 });
 
+export const embedAuthStartRateLimit = createRateLimit({
+  action: 'auth.embed-start',
+  max: 100,
+  window: '15m',
+});
+
+// IP only: the nonce must never be a rate limit key (it would be persisted in plaintext).
+// The client polls every 2s, so this allows ~40 concurrent flows behind one IP.
+export const embedAuthRedeemRateLimit = createRateLimit({
+  action: 'auth.embed-redeem',
+  max: 1200,
+  window: '1m',
+});
+
+// ---- Auth (Tier 3 - Authenticated, verifies secrets) ----
+
+/**
+ * Bounds guessing of the current password and 2FA code via the update password endpoint.
+ */
+export const updatePasswordRateLimit = createRateLimit({
+  action: 'auth.update-password',
+  max: 5,
+  globalMax: 20,
+  window: '15m',
+});
+
+/**
+ * Bounds guessing of the 2FA code that a recipient enters to complete a document.
+ */
+export const verifyAccess2FACodeRateLimit = createRateLimit({
+  action: 'recipient.verify-access-2fa-code',
+  failClosed: true,
+  max: 5,
+  globalMax: 50,
+  window: '15m',
+});
+
+// Each test makes the server call the sender's endpoint, so keep it to a manual pace.
+export const testExternal2FAEndpointRateLimit = createRateLimit({
+  action: 'webhook.test-external-2fa-endpoint',
+  max: 10,
+  window: '15m',
+});
+
 export const reportSenderRateLimit = createRateLimit({
   action: 'recipient.report-sender',
   max: 1,
   window: '7d',
+});
+
+// ---- Embedding ----
+
+export const persistEmbedSignatureRateLimit = createRateLimit({
+  action: 'embed.persist-signature',
+  max: 10,
+  globalMax: 30,
+  window: '1m',
 });
 
 // ---- Billing ----
@@ -108,6 +169,16 @@ export const aiRateLimit = createRateLimit({
 
 export const fileUploadRateLimit = createRateLimit({
   action: 'api.file-upload',
+  max: 20,
+  window: '1m',
+});
+
+/**
+ * Envelope content image uploads, kept separate from the document (PDF)
+ * upload budget so placing several images does not block uploading a PDF.
+ */
+export const envelopeContentRateLimit = createRateLimit({
+  action: 'api.envelope-content',
   max: 20,
   window: '1m',
 });
