@@ -16,6 +16,7 @@ export const getSignerConversionMonthly = async (type: 'count' | 'cumulative' = 
         .over((ob) => ob.orderBy(fn('DATE_TRUNC', [sql.lit('MONTH'), 'User.createdAt']) as any))
         .as('cume_count'),
     ])
+    .where('User.disabled', '=', false)
     .where('Recipient.signedAt', 'is not', null)
     .where('Recipient.signedAt', '<', (eb) => eb.ref('User.createdAt'))
     .groupBy(({ fn }) => fn('DATE_TRUNC', [sql.lit('MONTH'), 'User.createdAt']))
