@@ -2,7 +2,7 @@ import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/e
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { EnvelopeRecipientSelector } from './envelope-recipient-selector';
 
 type EnvelopeEditorMobileDocumentRowProps = {
@@ -22,71 +22,11 @@ export const EnvelopeEditorMobileDocumentRow = ({
 }: EnvelopeEditorMobileDocumentRowProps) => {
   const { t } = useLingui();
   const { envelope, editorFields } = useCurrentEnvelopeEditor();
-  const [isRecipientSelectorOpen, setIsRecipientSelectorOpen] = useState(false);
-  const cleanupDismissSuppressionRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    if (!isRecipientSelectorOpen) {
-      return;
-    }
-
-    // Radix defers touch outside-dismissal until `click` (after `mouseup`), so
-    // swallow canvas `mouseup` events while the recipient popover is open.
-    const stopMouseUp = (event: MouseEvent) => {
-      event.stopPropagation();
-    };
-
-    window.addEventListener('mouseup', stopMouseUp, true);
-
-    return () => {
-      window.removeEventListener('mouseup', stopMouseUp, true);
-    };
-  }, [isRecipientSelectorOpen]);
-
-  useEffect(() => {
-    if (!showPlacementRecipient) {
-      setIsRecipientSelectorOpen(false);
-    }
-  }, [showPlacementRecipient]);
-
-  useEffect(() => {
-    return () => {
-      cleanupDismissSuppressionRef.current?.();
-    };
-  }, []);
-
-  // Mouse clicks outside the popover close it during `pointerdown`, before the
-  // accompanying `mouseup` reaches the placement listener.
-  const handleRecipientPointerDownOutside = (event: CustomEvent<{ originalEvent: PointerEvent }>) => {
-    if (event.detail.originalEvent.pointerType === 'touch') {
-      return;
-    }
-
-    cleanupDismissSuppressionRef.current?.();
-
-    const cleanup = () => {
-      window.removeEventListener('mouseup', onMouseUp, true);
-      window.removeEventListener('pointerdown', cleanup, true);
-
-      if (cleanupDismissSuppressionRef.current === cleanup) {
-        cleanupDismissSuppressionRef.current = null;
-      }
-    };
-
-    const onMouseUp = (mouseUpEvent: MouseEvent) => {
-      mouseUpEvent.stopPropagation();
-      cleanup();
-    };
-
-    cleanupDismissSuppressionRef.current = cleanup;
-    window.addEventListener('mouseup', onMouseUp, true);
-    window.addEventListener('pointerdown', cleanup, true);
-  };
 
   return (
     <fieldset
       aria-label={t`Documents`}
-      onMouseUp={(event) => event.stopPropagation()}
+      data-placement-keep=""
       className="mx-2 mt-3 grid min-h-[60px] min-w-0 shrink-0 md:hidden"
     >
       <div
@@ -109,8 +49,6 @@ export const EnvelopeEditorMobileDocumentRow = ({
                 onSelectedRecipientChange={(recipient) => editorFields.setSelectedRecipient(recipient.id)}
                 recipients={envelope.recipients}
                 fields={envelope.fields}
-                onOpenChange={setIsRecipientSelectorOpen}
-                onPointerDownOutside={handleRecipientPointerDownOutside}
                 className="mt-0.5 h-6 max-w-full gap-1 border-0 bg-transparent p-0 text-xs shadow-none hover:bg-transparent [&_svg]:ml-0 [&_svg]:size-3"
               />
             )}

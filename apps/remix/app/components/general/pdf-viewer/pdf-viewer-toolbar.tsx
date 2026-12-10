@@ -107,7 +107,7 @@ export const EnvelopePdfViewerToolbar = ({
   return (
     <fieldset
       aria-label={t`PDF viewer controls`}
-      onMouseUp={(event) => event.stopPropagation()}
+      data-pdf-toolbar=""
       className={cn(
         'fixed z-40 flex w-fit -translate-x-1/2 items-center gap-x-0.5 rounded-xl bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-black/10 dark:ring-white/10',
         className,

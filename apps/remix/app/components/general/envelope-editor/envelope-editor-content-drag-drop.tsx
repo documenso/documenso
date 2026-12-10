@@ -2,7 +2,7 @@ import { getBoundingClientRect } from '@documenso/lib/client-only/get-bounding-c
 import { useDocumentElement } from '@documenso/lib/client-only/hooks/use-document-element';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
-import { PDF_VIEWER_CONTENT_SELECTOR, PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
+import { PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
 import {
   CONTENT_HIGHLIGHT_META_DEFAULT_VALUES,
   CONTENT_IMAGE_META_DEFAULT_VALUES,
@@ -29,6 +29,8 @@ import { HighlighterIcon, ImageIcon, ScanLineIcon, SquareIcon, TextIcon } from '
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { match } from 'ts-pattern';
+
+import { useEnvelopeEditorPlacement } from './use-envelope-editor-placement';
 
 const MIN_HEIGHT_PX = 12;
 const MIN_WIDTH_PX = 36;
@@ -157,7 +159,7 @@ export const EnvelopeEditorContentDragDrop = ({
               onContentSelect(content);
             }
           }}
-          onMouseUp={(event) => event.stopPropagation()}
+          data-placement-keep=""
           data-selected={selectedContent?.key === content.key ? true : undefined}
           className="group flex h-10 cursor-pointer items-center justify-center rounded-lg border border-border px-4 transition-colors md:h-12"
         >
@@ -203,22 +205,9 @@ export const EnvelopeEditorContentPlacement = ({
     [getPage, isWithinPageBounds, selectedContent],
   );
 
-  const onMouseUp = useCallback(
-    (event: MouseEvent) => {
-      if (event.button !== 0) {
-        return;
-      }
-
-      const $page =
-        event.target instanceof Element && event.target.closest(PDF_VIEWER_CONTENT_SELECTOR)
-          ? getPage(event, PDF_VIEWER_PAGE_SELECTOR)
-          : null;
-
-      if (!$page) {
-        onFinish();
-        return;
-      }
-
+  useEnvelopeEditorPlacement({
+    onCancel: onFinish,
+    onPlace: ($page, event) => {
       const bounds = resolveDragBounds(selectedContent, $page);
       const { top, left, height, width } = getBoundingClientRect($page);
 
@@ -250,18 +239,15 @@ export const EnvelopeEditorContentPlacement = ({
 
       onFinish();
     },
-    [getPage, selectedContent, selectedEnvelopeItemId, onFinish, editorContents],
-  );
+  });
 
   useEffect(() => {
     window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
 
     return () => {
       window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
     };
-  }, [onMouseMove, onMouseUp]);
+  }, [onMouseMove]);
 
   if (!coords) {
     return null;

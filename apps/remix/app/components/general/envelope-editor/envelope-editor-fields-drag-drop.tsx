@@ -1,7 +1,7 @@
 import { getBoundingClientRect } from '@documenso/lib/client-only/get-bounding-client-rect';
 import { useDocumentElement } from '@documenso/lib/client-only/hooks/use-document-element';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
-import { PDF_VIEWER_CONTENT_SELECTOR, PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
+import { PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
 import { FIELD_META_DEFAULT_VALUES } from '@documenso/lib/types/field-meta';
 import { nanoid } from '@documenso/lib/universal/id';
 import { canRecipientFieldsBeModified } from '@documenso/lib/utils/recipients';
@@ -25,6 +25,8 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+
+import { useEnvelopeEditorPlacement } from './use-envelope-editor-placement';
 
 const MIN_HEIGHT_PX = 12;
 const MIN_WIDTH_PX = 36;
@@ -141,7 +143,7 @@ export const EnvelopeEditorFieldDragDrop = ({
               onFieldSelect(field);
             }
           }}
-          onMouseUp={(event) => event.stopPropagation()}
+          data-placement-keep=""
           data-selected={selectedField === field.type ? true : undefined}
           className={cn(
             'group flex h-10 cursor-pointer items-center justify-center rounded-lg border border-border px-4 transition-colors md:h-12',
@@ -179,7 +181,7 @@ export const EnvelopeEditorFieldPlacement = ({
 }: EnvelopeEditorFieldPlacementProps) => {
   const { editorFields, getRecipientColorKey } = useCurrentEnvelopeEditor();
   const { t } = useLingui();
-  const { getPage, isWithinPageBounds } = useDocumentElement();
+  const { isWithinPageBounds } = useDocumentElement();
 
   const [isFieldWithinBounds, setIsFieldWithinBounds] = useState(false);
   const [coords, setCoords] = useState<{ x: number; y: number } | null>(null);
@@ -196,22 +198,9 @@ export const EnvelopeEditorFieldPlacement = ({
     [isWithinPageBounds],
   );
 
-  const onMouseUp = useCallback(
-    (event: MouseEvent) => {
-      if (event.button !== 0) {
-        return;
-      }
-
-      const $page =
-        event.target instanceof Element && event.target.closest(PDF_VIEWER_CONTENT_SELECTOR)
-          ? getPage(event, PDF_VIEWER_PAGE_SELECTOR)
-          : null;
-
-      if (!$page) {
-        onFinish();
-        return;
-      }
-
+  useEnvelopeEditorPlacement({
+    onCancel: onFinish,
+    onPlace: ($page, event) => {
       const { top, left, height, width } = getBoundingClientRect($page);
 
       const pageNumber = parseInt($page.getAttribute('data-page-number') ?? '1', 10);
@@ -247,18 +236,15 @@ export const EnvelopeEditorFieldPlacement = ({
 
       onFinish();
     },
-    [getPage, selectedField, selectedRecipientId, selectedEnvelopeItemId, onFinish, editorFields],
-  );
+  });
 
   useEffect(() => {
     window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
 
     return () => {
       window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
     };
-  }, [onMouseMove, onMouseUp]);
+  }, [onMouseMove]);
 
   if (!coords) {
     return null;
