@@ -32,8 +32,8 @@ const TitleSceneInner = ({ eyebrow, title, subtitle }: TitleSceneProps) => {
       <Interactive.Div
         name="Eyebrow"
         style={{
-          color: colors.green,
-          fontSize: 34,
+          color: colors.accent,
+          fontSize: 30,
           fontWeight: 600,
           letterSpacing: 4,
           textTransform: "uppercase",

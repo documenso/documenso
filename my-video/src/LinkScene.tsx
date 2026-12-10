@@ -44,7 +44,7 @@ const LinkSceneInner = ({ heading, caption, groupId, value }: LinkSceneProps) =>
         name="Heading"
         style={{
           color: colors.text,
-          fontSize: 64,
+          fontSize: 48,
           fontWeight: 800,
           opacity: interpolate(frame, [0, 0.5 * fps], [0, 1], {
             extrapolateLeft: "clamp",
@@ -93,11 +93,11 @@ const LinkSceneInner = ({ heading, caption, groupId, value }: LinkSceneProps) =>
                   width: 320,
                   height: 92,
                   borderRadius: 10,
-                  border: `4px solid ${colors.green}`,
+                  border: `4px solid ${colors.brandBorder}`,
                   backgroundColor:
                     fillFlash === 0
                       ? colors.panel
-                      : `rgba(162, 231, 113, ${0.16 * fillFlash})`,
+                      : `rgba(162, 231, 113, ${0.28 * fillFlash})`,
                   display: "flex",
                   alignItems: "center",
                   padding: "0 24px",
@@ -116,8 +116,8 @@ const LinkSceneInner = ({ heading, caption, groupId, value }: LinkSceneProps) =>
       <Interactive.Div
         name="Group ID chip"
         style={{
-          color: colors.background,
-          backgroundColor: colors.green,
+          color: colors.text,
+          backgroundColor: colors.brand,
           borderRadius: 999,
           padding: "12px 30px",
           fontSize: 34,
@@ -135,7 +135,11 @@ const LinkSceneInner = ({ heading, caption, groupId, value }: LinkSceneProps) =>
         name="Caption"
         style={{
           color: colors.muted,
-          fontSize: 40,
+          fontSize: 32,
+          lineHeight: 1.35,
+          maxWidth: 960,
+          textAlign: "center",
+          textWrap: "balance",
           opacity: interpolate(
             frame,
             [typingStart + 1.4 * fps, typingStart + 2 * fps],

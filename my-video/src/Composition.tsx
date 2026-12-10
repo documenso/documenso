@@ -6,7 +6,7 @@ export const MyComposition = () => {
     <Composition
       id="FieldGroups"
       component={FieldGroupsVideo}
-      durationInFrames={1065}
+      durationInFrames={3060}
       fps={30}
       width={1280}
       height={720}

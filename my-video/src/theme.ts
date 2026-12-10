@@ -1,12 +1,18 @@
-// Colours sampled from Documenso's editor screenshots in public/field-groups.
+// A light palette so the video sits beside Documenso's documentation pages.
+// brand is Documenso's green; highlight is blue so it stands out against the
+// green field borders and orange warnings in the screenshots.
 export const colors = {
-  background: "#101412",
-  panel: "#1A201C",
-  text: "#F4F7F2",
-  muted: "#A3ADA6",
-  green: "#A2E771",
-  greenDim: "rgba(162, 231, 113, 0.16)",
-  orange: "#F5A142",
+  background: "#F6F7F5",
+  panel: "#FFFFFF",
+  line: "#E1E5E0",
+  text: "#18201B",
+  muted: "#57615B",
+  accent: "#3F6E12",
+  brand: "#A2E771",
+  brandBorder: "#7CC74F",
+  highlight: "#2563EB",
+  highlightGlow: "rgba(37, 99, 235, 0.22)",
+  calloutBackground: "#EAF1FD",
 };
 
 export const fontFamily =
