@@ -1,0 +1,221 @@
+---
+title: Version 2 Webhooks
+description: Signed webhook requests that follow the Standard Webhooks specification.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
+
+## Overview
+
+Version 2 webhooks send signed requests. They follow the [Standard Webhooks](https://www.standardwebhooks.com) specification, so you can verify them with an existing library.
+
+Version 1 and version 2 webhooks have different events and different request formats.
+
+|              | Version 1                                 | Version 2                                 |
+| ------------ | ----------------------------------------- | ----------------------------------------- |
+| Verification | Secret in the `X-Documenso-Secret` header | HMAC-SHA256 signature of the request body |
+| Secret       | You select it. It is optional             | Documenso generates it and shows it once  |
+| Event names  | `DOCUMENT_COMPLETED`                      | `recipient.external_2fa_requested`        |
+| Request body | `event`, `payload`, `createdAt`           | `id`, `type`, `timestamp`, `data`         |
+| URL          | HTTP or HTTPS                             | HTTPS only                                |
+
+<Callout type="info">
+  Version 2 has one event at this time, and you do not create a version 2 webhook from the **Create
+  Webhook** dialog. You set up its endpoint on the same page. The document and template events stay
+  on version 1. See [Events](/docs/developers/webhooks/events) for the version 1 events.
+</Callout>
+
+## Set Up the External 2FA Endpoint
+
+Each team can have one endpoint that receives external 2FA codes.
+
+1. Go to **Team Settings > Webhooks**.
+2. In **External 2FA codes**, select **Set up**.
+3. Enter the URL of your endpoint. The URL must use HTTPS.
+4. Select **Continue**.
+5. Copy the signing secret. The secret starts with `whsec_`. Documenso shows the secret only one time.
+6. Select **Done**.
+
+To change the URL, select **Edit**. The signing secret stays the same.
+
+To get a new signing secret, open the menu next to **Edit**, select **Delete** and set up the endpoint again.
+
+### Send a test request
+
+Open the menu next to **Edit** and select **Send test** to send a sample `recipient.external_2fa_requested` request to your endpoint. Documenso shows the status code that your endpoint returns.
+
+The sample request has the `recipientId` 0, the `envelopeId` `envelope_test` and the `code` `000000`. These values do not belong to a recipient. The signature is valid, so you can use the request to test your verification.
+
+## Request Format
+
+```bash
+POST /your-webhook-endpoint HTTP/1.1
+Content-Type: application/json
+webhook-id: evt_abcdefhiklmnorstuvwxyzab
+webhook-timestamp: 1796207400
+webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
+
+{
+  "id": "evt_abcdefhiklmnorstuvwxyzab",
+  "type": "recipient.external_2fa_requested",
+  "timestamp": "2026-12-02T10:30:00.000Z",
+  "data": {
+    "envelopeId": "envelope_abcdefhiklmnorst",
+    "recipientId": 789,
+    "code": "123456",
+    "expiresAt": "2026-12-02T10:35:00.000Z"
+  }
+}
+```
+
+### Headers
+
+| Header              | Description                                                                       |
+| ------------------- | --------------------------------------------------------------------------------- |
+| `webhook-id`        | The ID of the event. The same value as `id` in the body                           |
+| `webhook-timestamp` | The time of this request, in seconds since the Unix epoch                         |
+| `webhook-signature` | A space-delimited list of signatures. Each signature has the format `v1,<base64>` |
+
+### Body
+
+| Field       | Type   | Description                                               |
+| ----------- | ------ | --------------------------------------------------------- |
+| `id`        | string | The ID of the event                                       |
+| `type`      | string | The event type                                            |
+| `timestamp` | string | The time when the event occurred, in ISO 8601 format      |
+| `data`      | object | The data of the event. Each event type has its own fields |
+
+Documenso can add fields to `data`. Your endpoint must ignore fields that it does not know.
+
+## Verify the Signature
+
+The signature is the base64 HMAC-SHA256 of the string `{webhook-id}.{webhook-timestamp}.{body}`. The key is the base64-decoded part of the secret after the `whsec_` prefix.
+
+<Callout type="warn">
+  Verify the raw request body. If your framework parses the JSON and you serialize it again, the
+  signature does not match.
+</Callout>
+
+<Tabs items={['Library', 'Manual']}>
+<Tab value="Library">
+```typescript
+import express from 'express';
+import { Webhook } from 'standardwebhooks';
+
+const app = express();
+
+const webhook = new Webhook(process.env.DOCUMENSO_WEBHOOK_SECRET);
+
+app.post('/webhooks/documenso', express.raw({ type: 'application/json' }), (req, res) => {
+  let event;
+
+  try {
+    // Throws when the signature is not valid or the timestamp is too old.
+    event = webhook.verify(req.body, req.headers);
+  } catch {
+    return res.status(401).end();
+  }
+
+  // Process the event...
+
+  res.status(204).end();
+});
+```
+</Tab>
+<Tab value="Manual">
+```typescript
+import crypto from 'node:crypto';
+import express from 'express';
+
+const app = express();
+
+const key = Buffer.from(process.env.DOCUMENSO_WEBHOOK_SECRET.replace('whsec_', ''), 'base64');
+
+const isValidRequest = (headers, rawBody) => {
+  const id = headers['webhook-id'];
+  const timestamp = headers['webhook-timestamp'];
+  const signatures = (headers['webhook-signature'] ?? '').split(' ');
+
+  // Reject requests that are more than 5 minutes old to prevent replays.
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) {
+    return false;
+  }
+
+  const expected = crypto
+    .createHmac('sha256', key)
+    .update(`${id}.${timestamp}.${rawBody}`)
+    .digest();
+
+  return signatures.some((signature) => {
+    const [version, value] = signature.split(',');
+    const received = Buffer.from(value ?? '', 'base64');
+
+    return (
+      version === 'v1' &&
+      received.length === expected.length &&
+      crypto.timingSafeEqual(received, expected)
+    );
+  });
+};
+
+app.post('/webhooks/documenso', express.raw({ type: 'application/json' }), (req, res) => {
+  if (!isValidRequest(req.headers, req.body.toString('utf8'))) {
+    return res.status(401).end();
+  }
+
+  const event = JSON.parse(req.body.toString('utf8'));
+
+  // Process the event...
+
+  res.status(204).end();
+});
+```
+</Tab>
+</Tabs>
+
+## Respond to a Request
+
+- Return a `2xx` status code to accept the request. Documenso does not read the response body.
+- All other status codes are failures. Documenso does not follow redirects.
+- Self-hosted instances can permit an HTTP URL for a host. Add the host to the `NEXT_PRIVATE_WEBHOOK_SSRF_BYPASS_HOSTS` environment variable.
+
+### Logs
+
+Open the menu next to **Edit** and select **Logs** to see each request and the response of your endpoint.
+
+- Fields that hold a credential, such as `code`, are stored as `[redacted]`.
+- Documenso stores the first 64 KB of each response body.
+- You cannot resend a version 2 request from the logs.
+
+## Events
+
+### `recipient.external_2fa_requested`
+
+Documenso sends this event when a recipient with the `EXTERNAL_TWO_FACTOR_AUTH` access authentication requests a code. Your endpoint sends the code to the recipient, for example by SMS. The recipient enters the code to complete the document.
+
+This event is different from other webhook events:
+
+- **The recipient waits for your response.** Your endpoint must respond in 5 seconds.
+- **Documenso does not retry.** If your endpoint fails, the recipient sees an error and can request the code again.
+- **Each team has one endpoint.** A second endpoint would send a second message to the recipient.
+- **Documenso does not store the code.** The logs show the request with `code` replaced by `[redacted]`.
+
+| Field         | Type   | Description                                                                                        |
+| ------------- | ------ | -------------------------------------------------------------------------------------------------- |
+| `envelopeId`  | string | The ID of the envelope                                                                             |
+| `recipientId` | number | The ID of the recipient that requested the code                                                    |
+| `code`        | string | The 6-digit code to send to the recipient                                                          |
+| `expiresAt`   | string | The time after which Documenso does not accept the code. Approximately 5 minutes after the request |
+
+A `2xx` response tells Documenso that you accepted the code for delivery. Return a different status code if you cannot send the code, so that the recipient sees an error.
+
+See [External 2FA codes](/docs/developers/api/recipients#external-2fa-codes) for the full procedure.
+
+---
+
+## See Also
+
+- [Webhook Setup](/docs/developers/webhooks/setup) - Create and manage version 1 webhooks
+- [Webhook Verification](/docs/developers/webhooks/verification) - Verify version 1 webhooks
+- [Recipients API](/docs/developers/api/recipients#external-2fa-codes) - Require an external 2FA code
