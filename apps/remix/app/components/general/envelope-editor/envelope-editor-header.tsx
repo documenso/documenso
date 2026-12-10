@@ -181,9 +181,9 @@ export const EnvelopeEditorHeader = () => {
         <div className="flex shrink-0 items-center space-x-2">
           {allowAttachments &&
             (isEmbedded ? (
-              <EmbeddedEditorAttachmentPopover buttonSize="sm" collapseLabelOnMobile />
+              <EmbeddedEditorAttachmentPopover buttonSize="sm" />
             ) : (
-              <DocumentAttachmentsPopover envelopeId={envelope.id} buttonSize="sm" collapseLabelOnMobile />
+              <DocumentAttachmentsPopover envelopeId={envelope.id} buttonSize="sm" />
             ))}
 
           {editorConfig.settings && (
