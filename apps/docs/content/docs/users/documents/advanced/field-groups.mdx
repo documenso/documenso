@@ -1,0 +1,159 @@
+---
+title: Field Groups
+description: Link fields together so recipients fill in a value once, or choose from options spread across a document.
+---
+
+import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Step, Steps } from 'fumadocs-ui/components/steps';
+
+## Overview
+
+A field group links several fields so they act as one when your recipient signs. You create a group by giving the fields the same **Group ID**.
+
+Groups are useful when:
+
+- **The same answer appears in several places.** A contract mentions the client's company name on three pages. The recipient types it once and all three fields fill in.
+- **One question is spread across the document.** A form lists services in two columns, and you want the recipient to pick at least two in total.
+
+Fields in a group can be on different pages, or in different files within the same document.
+
+## Limitations
+
+- All fields in a group must be the same type and belong to the same recipient. To collect the same detail from two recipients, create a group for each.
+- Signature, Initials, and Date fields cannot be grouped.
+- Groups are not available on documents and templates created with the legacy editor.
+
+---
+
+## How Each Field Type Behaves
+
+| Field Type                          | What Happens in a Group                                                                              |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Text, Number, Dropdown, Name, Email | Every field shows the same value. Filling in or clearing one does the same to the rest.              |
+| Radio                               | Each field keeps its own options, but the recipient can only pick one option across the whole group. |
+| Checkbox                            | Each field keeps its own options, and selection rules count ticks across the whole group.            |
+
+## Create a Field Group
+
+This example links two **Company name** text fields.
+
+{/* prettier-ignore */}
+<Steps>
+<Step>
+
+### Add your fields
+
+In the document editor, go to **Add Fields** and place the fields you want to link. They must be the same type and assigned to the same recipient.
+
+</Step>
+<Step>
+
+### Name the group on the first field
+
+Select the first field. In the settings panel on the right, open **Advanced** and find **Group ID**.
+
+Type a name you will recognise, such as `company_name`, and press **Enter**. If you don't need a specific name, click **Create Group** to generate one.
+
+</Step>
+<Step>
+
+### Add the other fields
+
+Select the next field, open **Advanced**, and click **Group ID**. Choose your group from the list. Repeat for each field you want to link.
+
+![Choosing an existing group from the Group ID list in the document editor](/field-groups/join-group.webp)
+
+</Step>
+</Steps>
+
+<Callout type="info">
+  A field that joins a group takes on the group's shared settings, such as its label and whether it
+  is required. This replaces what you had set on that field.
+</Callout>
+
+### Repeat a Field on Every Page
+
+Duplicating a grouped field keeps the copy in the same group. To repeat a value throughout a document, set the **Group ID** on one field first, then duplicate it.
+
+## Set a Rule for a Checkbox Group
+
+Checkbox rules apply to the group as a whole. With **Select at least 2**, the recipient can tick two options in one field, or one option in each of two fields.
+
+Select any checkbox field in the group, then choose a rule and a number under **Validation**. The other fields in the group update to match.
+
+![Validation settings for a checkbox field that belongs to a group](/field-groups/checkbox-group-settings.webp)
+
+## Settings Shared by a Group
+
+Changing a shared setting on one field changes it on every field in the group.
+
+| Field Type | Shared Settings                                                 |
+| ---------- | --------------------------------------------------------------- |
+| All types  | Required, read-only, and label                                  |
+| Text       | Character limit and pre-filled text                             |
+| Number     | Number format, minimum and maximum values, and pre-filled value |
+| Dropdown   | Options and default value                                       |
+| Checkbox   | Validation rule                                                 |
+
+Appearance settings, such as font size and text alignment, stay separate. You can use large text on a cover page and small text in a footer within the same group.
+
+## What Recipients See
+
+When a recipient hovers over a grouped field, the whole group is highlighted. A bar above the field shows its position in the group, with arrows to move between the fields.
+
+![The grouped field bar above a field on the signing page](/field-groups/signing-group-bar.webp)
+
+Once they fill in one **Company name** field, the other fills in too.
+
+![Both company name fields showing the same value after one was filled in](/field-groups/signing-shared-value.webp)
+
+For checkbox groups, recipients can tick options freely. If the selection doesn't meet your rule, they see a message explaining what is needed and cannot complete the document until they fix it.
+
+![A message asking the recipient to select at least 2 options](/field-groups/signing-checkbox-rule.webp)
+
+A few details to know:
+
+- **The remaining fields counter counts every field.** A group of three text fields adds three to the count, and filling in one of them removes all three.
+- **Optional checkbox groups still follow their rule once used.** A recipient can skip the group, but if they tick an option, they must meet the rule.
+- **Touch devices have no hover.** On phones and tablets, the bar appears when **Next Field** takes the recipient to a group.
+
+## Change or Remove a Group
+
+| Task                          | How To                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------- |
+| Remove a field from a group   | Select the field, clear its **Group ID**, and press **Enter**                   |
+| Move a field to another group | Select the field and choose a different **Group ID**                            |
+| Rename a group                | Change the **Group ID** on each field. Changing one field only moves that field |
+
+Changing a field's type or recipient also removes it from its group.
+
+<Callout type="warn">
+  If a checkbox group no longer has enough options to meet its rule, the rule is removed from the
+  group. This can happen when you delete a field, an option, or a file. The editor shows a **Group
+  validation removed** message, so check the group and set a new rule if you still need one.
+</Callout>
+
+## Troubleshooting
+
+<Accordions type="multiple">
+  <Accordion title="There is no Group ID setting">
+    Check that the field is a type that can be grouped. If it is, the document may have been created with the legacy editor. Create a new document to use groups.
+  </Accordion>
+
+  <Accordion title="Group ID is used by fields of a different type or recipient">
+    Another group already uses that name. Choose a different **Group ID**, or check that the field has the right type and recipient.
+  </Accordion>
+
+  <Accordion title="My group is missing from the list">
+    The list only shows groups that match the selected field's type and recipient. Check both on the field you are adding.
+  </Accordion>
+</Accordions>
+
+---
+
+## See Also
+
+- [Add Fields](/docs/users/documents/add-fields) - Place and configure fields on a document
+- [Field Types](/docs/concepts/field-types) - Options available for each field type
+- [Create Templates](/docs/users/templates/create) - Save a field layout to use again

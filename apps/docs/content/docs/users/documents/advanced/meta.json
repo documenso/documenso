@@ -4,6 +4,7 @@
     "...index",
     "pdf-placeholders",
     "ai-detection",
+    "field-groups",
     "default-recipients",
     "document-visibility",
     "recipient-expiration",
