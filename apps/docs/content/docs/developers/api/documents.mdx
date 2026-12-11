@@ -569,6 +569,16 @@ const document = await response.json();
 </Tab>
 </Tabs>
 
+### Omit document PDFs from email
+
+Set `meta.emailSettings.attachDocument` to `false` when you create or update a document or template.
+
+| Field                               | Type    | Required | Description                                                   |
+| ----------------------------------- | ------- | -------- | ------------------------------------------------------------- |
+| `meta.emailSettings.attachDocument` | boolean | No       | Attach completed document PDFs to emails. Defaults to `true`. |
+
+The `emailSettings` object replaces all saved email settings. Each setting that you leave out becomes `true`. To change only the attachments, send the complete object with your current values.
+
 ---
 
 ## Send Document
