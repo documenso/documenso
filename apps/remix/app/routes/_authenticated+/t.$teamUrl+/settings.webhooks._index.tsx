@@ -22,6 +22,7 @@ import { WebhookCreateDialog } from '~/components/dialogs/webhook-create-dialog'
 import { WebhookDeleteDialog } from '~/components/dialogs/webhook-delete-dialog';
 import { WebhookEditDialog } from '~/components/dialogs/webhook-edit-dialog';
 import { SettingsHeader } from '~/components/general/settings-header';
+import { WebhookExternal2FACard } from '~/components/general/webhook-external-2fa-card';
 import { useCurrentTeam } from '~/providers/team';
 import { appMetaTags } from '~/utils/meta';
 
@@ -95,6 +96,11 @@ export default function WebhookPage() {
       >
         <WebhookCreateDialog />
       </SettingsHeader>
+
+      <div className="mb-4">
+        <WebhookExternal2FACard />
+      </div>
+
       {isLoading && (
         <div className="absolute inset-0 flex items-center justify-center bg-background/50">
           <Loader className="h-8 w-8 animate-spin text-muted-foreground" />

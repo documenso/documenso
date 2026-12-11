@@ -1,3 +1,8 @@
+import { AdminRuleEngine } from '@documenso/ee/server-only/admin-rules/admin-rule-engine';
+import type {
+  AdminRuleEventEnvelope,
+  AdminRuleEventUser,
+} from '@documenso/ee/server-only/admin-rules/admin-rule-event';
 import { materializeTspAnchorsForEnvelope } from '@documenso/ee/server-only/signing/csc/materialize-anchors';
 import { resolveExpiresAt } from '@documenso/lib/constants/envelope-expiration';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
@@ -5,7 +10,7 @@ import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-reques
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
 import { prisma } from '@documenso/prisma';
 import { checkboxValidationSigns } from '@documenso/ui/primitives/document-flow/field-items-advanced-settings/constants';
-import type { DocumentData, Envelope, EnvelopeItem, Field, Recipient } from '@prisma/client';
+import type { DocumentData, DocumentMeta, Envelope, EnvelopeItem, Field, Recipient } from '@prisma/client';
 import {
   DocumentSigningOrder,
   DocumentStatus,
@@ -17,6 +22,7 @@ import {
   WebhookTriggerEvents,
 } from '@prisma/client';
 import pMap from 'p-map';
+import { isDeepEqual } from 'remeda';
 
 import { validateCheckboxLength } from '../../advanced-fields-validation/validate-checkbox';
 import { DIRECT_TEMPLATE_RECIPIENT_EMAIL } from '../../constants/direct-templates';
@@ -39,19 +45,22 @@ import { isDocumentCompleted } from '../../utils/document';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import { type EnvelopeIdOptions, mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { assertEnvelopeContentLimits, getContentsMissingImages } from '../../utils/envelope-content';
+import { assertFieldGroupsValid, groupFieldsByGroupId } from '../../utils/field-groups';
 import { toCheckboxCustomText, toRadioCustomText } from '../../utils/fields';
 import { getRecipientsInActiveSigningStep } from '../../utils/recipient-groups';
 import { getRecipientsWithMissingFields, isRecipientEmailValidForSending } from '../../utils/recipients';
 import { loadContentImages } from '../data-content/load-content-images';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { lockEnvelope } from '../envelope/lock-envelope';
 import {
   commitRenderedEnvelopeItems,
   RENDER_CONTENTS_CONCURRENCY,
   type RenderedEnvelopeItem,
   renderContentsIntoEnvelopeItem,
 } from '../envelope-content/insert-contents-into-envelope-item';
+import { External2FA } from '../external-2fa/external-2fa';
 import { insertFormValuesInPdf } from '../pdf/insert-form-values-in-pdf';
-import { assertUserNotDisabledById } from '../user/assert-user-not-disabled';
+import { assertUserNotDisabled } from '../user/assert-user-not-disabled';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 
 export type SendDocumentOptions = {
@@ -59,14 +68,48 @@ export type SendDocumentOptions = {
   userId: number;
   teamId: number;
   sendEmail?: boolean;
+  /**
+   * Skips the admin rules here, for callers that already ran them for this document, as direct links
+   * do. The signing email jobs still check each email when they send it.
+   */
+  bypassAdminRules?: boolean;
   requestMetadata: ApiRequestMetadata;
 };
 
-export const sendDocument = async ({ id, userId, teamId, sendEmail, requestMetadata }: SendDocumentOptions) => {
+export const sendDocument = async ({
+  id,
+  userId,
+  teamId,
+  sendEmail,
+  bypassAdminRules,
+  requestMetadata,
+}: SendDocumentOptions) => {
+  // One lookup for both the disabled check and the sender the admin rules see.
+  const sender = await prisma.user.findFirst({
+    where: {
+      id: userId,
+    },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      createdAt: true,
+      twoFactorEnabled: true,
+      disabled: true,
+    },
+  });
+
+  if (!sender) {
+    throw new AppError(AppErrorCode.NOT_FOUND, {
+      message: 'User not found',
+      statusCode: 404,
+    });
+  }
+
   // Refuse to send on behalf of a disabled account. Guards distribute /
   // redistribute / template-use routes, the bulk-send job, and direct
   // templates that auto-send on creation.
-  await assertUserNotDisabledById({ userId });
+  assertUserNotDisabled(sender);
 
   const { envelopeWhereInput } = await getEnvelopeWhereInput({
     id,
@@ -106,11 +149,18 @@ export const sendDocument = async ({ id, userId, teamId, sendEmail, requestMetad
       },
       team: {
         select: {
+          id: true,
+          url: true,
+          name: true,
           organisation: {
             select: {
+              id: true,
+              type: true,
+              name: true,
               organisationClaim: {
                 select: {
                   recipientCount: true,
+                  originalSubscriptionClaimId: true,
                   envelopeContentCount: true,
                   envelopeContentImageCount: true,
                 },
@@ -146,7 +196,7 @@ export const sendDocument = async ({ id, userId, teamId, sendEmail, requestMetad
 
   const legacyDocumentId = mapSecondaryIdToDocumentId(envelope.secondaryId);
 
-  let signingOrder = envelope.documentMeta?.signingOrder || DocumentSigningOrder.PARALLEL;
+  const signingOrder = envelope.documentMeta?.signingOrder || DocumentSigningOrder.PARALLEL;
 
   if (isTspEnvelope(envelope) && signingOrder === DocumentSigningOrder.PARALLEL && envelope.documentMeta) {
     console.warn(
@@ -162,17 +212,7 @@ export const sendDocument = async ({ id, userId, teamId, sendEmail, requestMetad
       },
     });
 
-    signingOrder = DocumentSigningOrder.SEQUENTIAL;
-
     envelope.documentMeta.signingOrder = DocumentSigningOrder.SEQUENTIAL;
-  }
-
-  let recipientsToNotify = envelope.recipients;
-
-  if (signingOrder === DocumentSigningOrder.SEQUENTIAL) {
-    recipientsToNotify = getRecipientsInActiveSigningStep(envelope.recipients, {
-      strictlySequential: isTspEnvelope(envelope),
-    });
   }
 
   if (envelope.envelopeItems.length === 0) {
@@ -205,6 +245,12 @@ export const sendDocument = async ({ id, userId, teamId, sendEmail, requestMetad
     }
   });
 
+  await External2FA.assertDeliverable({
+    teamId: envelope.teamId,
+    documentAuth: envelope.authOptions,
+    recipients: envelope.recipients,
+  });
+
   // An image content without an image renders nothing, so the document would
   // silently ship without it.
   const contentsMissingImages = getContentsMissingImages(envelope.contents);
@@ -221,17 +267,12 @@ export const sendDocument = async ({ id, userId, teamId, sendEmail, requestMetad
     envelope.team.organisation.organisationClaim,
   );
 
-  // Validate that recipients who require fields (e.g., signers need signature fields) have them.
-  const recipientsWithMissingFields = getRecipientsWithMissingFields(envelope.recipients, envelope.fields);
+  assertRecipientsHaveRequiredFields(envelope);
 
-  if (recipientsWithMissingFields.length > 0) {
-    const missingRecipientDescriptions = recipientsWithMissingFields
-      .map((r) => (r.name ? `${r.name} (${r.email}, id: ${r.id})` : `${r.email} (id: ${r.id})`))
-      .join(', ');
+  const recipientsToNotify = getSigningRequestRecipients({ envelope, sendEmail });
 
-    throw new AppError(AppErrorCode.MISSING_SIGNATURE_FIELD, {
-      message: `The following recipients are missing required fields: ${missingRecipientDescriptions}. Signers must have at least one signature field.`,
-    });
+  if (!bypassAdminRules) {
+    await assertAdminRulesAllowSend({ envelope, sender, recipientsToNotify, requestMetadata });
   }
 
   // The items are only pointed at the rendered copies inside the transaction
@@ -272,6 +313,18 @@ export const sendDocument = async ({ id, userId, teamId, sendEmail, requestMetad
           renderedEnvelopeItems,
         });
 
+        const lockedEnvelope = await lockEnvelope(tx, envelope.id);
+
+        assertStatusUnchangedSinceRead(envelope, lockedEnvelope.status);
+
+        const lockedRecipients = await tx.recipient.findMany({
+          where: {
+            envelopeId: envelope.id,
+          },
+        });
+
+        assertRecipientsUnchangedSinceRead(envelope, lockedRecipients);
+
         await tx.envelope.update({
           where: {
             id: envelope.id,
@@ -303,27 +356,8 @@ export const sendDocument = async ({ id, userId, teamId, sendEmail, requestMetad
     });
   }
 
-  const fieldsToAutoInsert: { fieldId: number; customText: string }[] = [];
-
-  // Validate and autoinsert fields for V2 envelopes.
-  if (envelope.internalVersion === 2) {
-    for (const unknownField of envelope.fields) {
-      const recipient = envelope.recipients.find((r) => r.id === unknownField.recipientId);
-
-      if (!recipient) {
-        throw new AppError(AppErrorCode.NOT_FOUND, {
-          message: 'Recipient not found',
-        });
-      }
-
-      const fieldToAutoInsert = extractFieldAutoInsertValues(unknownField, recipient);
-
-      // Only auto-insert fields if the recipient has not been sent the document yet.
-      if (fieldToAutoInsert && recipient.sendStatus !== SendStatus.SENT) {
-        fieldsToAutoInsert.push(fieldToAutoInsert);
-      }
-    }
-  }
+  // Fails fast before the slow work below. The values come from the re-run under the lock.
+  resolveFieldsToAutoInsert(envelope);
 
   if (isTspEnvelope(envelope) && envelope.status === DocumentStatus.DRAFT) {
     await materializeTspAnchorsForEnvelope({
@@ -341,7 +375,14 @@ export const sendDocument = async ({ id, userId, teamId, sendEmail, requestMetad
         contents: envelope.contents,
         renderedEnvelopeItems,
       });
+    }
 
+    // For a draft, `commitRenderedEnvelopeItems` above has already taken this lock first.
+    const { status: lockedStatus } = await lockEnvelope(tx, envelope.id);
+
+    assertStatusUnchangedSinceRead(envelope, lockedStatus);
+
+    if (envelope.status === DocumentStatus.DRAFT) {
       await tx.documentAuditLog.create({
         data: createDocumentAuditLogData({
           type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_SENT,
@@ -351,6 +392,23 @@ export const sendDocument = async ({ id, userId, teamId, sendEmail, requestMetad
         }),
       });
     }
+
+    const lockedEnvelope = await tx.envelope.findFirstOrThrow({
+      where: {
+        id: envelope.id,
+      },
+      select: {
+        internalVersion: true,
+        recipients: true,
+        fields: true,
+      },
+    });
+
+    assertRecipientsUnchangedSinceRead(envelope, lockedEnvelope.recipients);
+
+    assertRecipientsHaveRequiredFields(lockedEnvelope);
+
+    const fieldsToAutoInsert = resolveFieldsToAutoInsert(lockedEnvelope);
 
     if (envelope.internalVersion === 2) {
       const autoInsertedFields = await Promise.all(
@@ -420,32 +478,19 @@ export const sendDocument = async ({ id, userId, teamId, sendEmail, requestMetad
     });
   });
 
-  const isRecipientSigningRequestEmailEnabled = extractDerivedDocumentEmailSettings(
-    envelope.documentMeta,
-  ).recipientSigningRequest;
-
-  // Only send email if one of the following is true:
-  // - It is explicitly set
-  // - The email is enabled for signing requests AND sendEmail is undefined
-  if (sendEmail || (isRecipientSigningRequestEmailEnabled && sendEmail === undefined)) {
-    await Promise.all(
-      recipientsToNotify.map(async (recipient) => {
-        if (recipient.sendStatus === SendStatus.SENT || recipient.role === RecipientRole.CC) {
-          return;
-        }
-
-        await jobs.triggerJob({
-          name: 'send.signing.requested.email',
-          payload: {
-            userId,
-            documentId: legacyDocumentId,
-            recipientId: recipient.id,
-            requestMetadata: requestMetadata?.requestMetadata,
-          },
-        });
-      }),
-    );
-  }
+  await Promise.all(
+    recipientsToNotify.map(async (recipient) => {
+      await jobs.triggerJob({
+        name: 'send.signing.requested.email',
+        payload: {
+          userId,
+          documentId: legacyDocumentId,
+          recipientId: recipient.id,
+          requestMetadata: requestMetadata?.requestMetadata,
+        },
+      });
+    }),
+  );
 
   await triggerWebhook({
     event: WebhookTriggerEvents.DOCUMENT_SENT,
@@ -455,6 +500,181 @@ export const sendDocument = async ({ id, userId, teamId, sendEmail, requestMetad
   });
 
   return updatedEnvelope;
+};
+
+const assertStatusUnchangedSinceRead = (envelope: Pick<Envelope, 'id' | 'status'>, lockedStatus: DocumentStatus) => {
+  if (lockedStatus !== envelope.status) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: `Document ${envelope.id} was changed by another request while it was being sent, try again`,
+      statusCode: 409,
+    });
+  }
+};
+
+/**
+ * Who is emailed, the auth checks and the admin rules are all decided from the read made before
+ * the lock, since the admin rules are too slow to run under it.
+ */
+const assertRecipientsUnchangedSinceRead = (
+  envelope: Pick<Envelope, 'id'> & { recipients: Recipient[] },
+  lockedRecipients: Recipient[],
+) => {
+  const toSendDecisionInput = (recipient: Recipient) => ({
+    id: recipient.id,
+    email: recipient.email,
+    role: recipient.role,
+    signingOrder: recipient.signingOrder,
+    signingStatus: recipient.signingStatus,
+    authOptions: recipient.authOptions,
+  });
+
+  const sortById = (recipients: Recipient[]) =>
+    [...recipients].sort((a, b) => a.id - b.id).map((recipient) => toSendDecisionInput(recipient));
+
+  if (!isDeepEqual(sortById(envelope.recipients), sortById(lockedRecipients))) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: `Document ${envelope.id} was changed by another request while it was being sent, try again`,
+      statusCode: 409,
+    });
+  }
+};
+
+type SendFieldsSnapshot = Pick<Envelope, 'internalVersion'> & {
+  recipients: Recipient[];
+  fields: Field[];
+};
+
+const assertRecipientsHaveRequiredFields = ({ recipients, fields }: SendFieldsSnapshot) => {
+  const recipientsWithMissingFields = getRecipientsWithMissingFields(recipients, fields);
+
+  if (recipientsWithMissingFields.length > 0) {
+    const missingRecipientDescriptions = recipientsWithMissingFields
+      .map((r) => (r.name ? `${r.name} (${r.email}, id: ${r.id})` : `${r.email} (id: ${r.id})`))
+      .join(', ');
+
+    throw new AppError(AppErrorCode.MISSING_SIGNATURE_FIELD, {
+      message: `The following recipients are missing required fields: ${missingRecipientDescriptions}. Signers must have at least one signature field.`,
+    });
+  }
+};
+
+const resolveFieldsToAutoInsert = ({ internalVersion, recipients, fields }: SendFieldsSnapshot) => {
+  const fieldsToAutoInsert: { fieldId: number; customText: string }[] = [];
+
+  if (internalVersion !== 2) {
+    return fieldsToAutoInsert;
+  }
+
+  // Grouped fields must be in a valid state before the document can be sent.
+  assertFieldGroupsValid(fields);
+
+  const hasFieldWithoutRecipient = fields.some(
+    (field) => !recipients.some((recipient) => recipient.id === field.recipientId),
+  );
+
+  if (hasFieldWithoutRecipient) {
+    throw new AppError(AppErrorCode.NOT_FOUND, {
+      message: 'Recipient not found',
+    });
+  }
+
+  for (const recipient of recipients) {
+    const recipientFields = fields.filter((field) => field.recipientId === recipient.id);
+
+    // Run for every recipient, since it also validates the field settings.
+    const recipientAutoInsertValues = extractRecipientAutoInsertValues(recipientFields, recipient);
+
+    // Only auto-insert fields if the recipient has not been sent the document yet.
+    if (recipient.sendStatus !== SendStatus.SENT) {
+      fieldsToAutoInsert.push(...recipientAutoInsertValues);
+    }
+  }
+
+  return fieldsToAutoInsert;
+};
+
+type SigningRequestRecipient = Pick<Recipient, 'role' | 'signingOrder' | 'signingStatus' | 'sendStatus'>;
+
+type GetSigningRequestRecipientsOptions<T extends SigningRequestRecipient> = {
+  envelope: Pick<Envelope, 'signatureLevel'> & {
+    recipients: T[];
+    documentMeta: Pick<DocumentMeta, 'signingOrder' | 'emailSettings' | 'distributionMethod'> | null;
+  };
+  sendEmail?: boolean;
+};
+
+/**
+ * The recipients `sendDocument` emails a signing request to: those in the active signing step who
+ * haven't been sent one. Empty when signing request emails are off.
+ */
+export const getSigningRequestRecipients = <T extends SigningRequestRecipient>({
+  envelope,
+  sendEmail,
+}: GetSigningRequestRecipientsOptions<T>) => {
+  const isRecipientSigningRequestEmailEnabled = extractDerivedDocumentEmailSettings(
+    envelope.documentMeta,
+  ).recipientSigningRequest;
+
+  // Only send email if one of the following is true:
+  // - It is explicitly set
+  // - The email is enabled for signing requests AND sendEmail is undefined
+  const shouldSendEmails = sendEmail || (isRecipientSigningRequestEmailEnabled && sendEmail === undefined);
+
+  if (!shouldSendEmails) {
+    return [];
+  }
+
+  const recipientsInActiveStep =
+    envelope.documentMeta?.signingOrder === DocumentSigningOrder.SEQUENTIAL
+      ? getRecipientsInActiveSigningStep(envelope.recipients, {
+          strictlySequential: isTspEnvelope(envelope),
+        })
+      : envelope.recipients;
+
+  return recipientsInActiveStep.filter(
+    (recipient) => recipient.sendStatus !== SendStatus.SENT && recipient.role !== RecipientRole.CC,
+  );
+};
+
+type AssertAdminRulesAllowSendOptions = {
+  envelope: AdminRuleEventEnvelope;
+  sender: AdminRuleEventUser;
+  recipientsToNotify: Pick<Recipient, 'email'>[];
+  requestMetadata: ApiRequestMetadata;
+};
+
+/**
+ * Runs the "Document sent" rules, then the "Email sent" rules for the signing requests about to go
+ * out, and throws `ADMIN_RULE_BLOCKED` if either blocks. A rule that turns off the organisation's
+ * emails needs no handling here: the signing email jobs check that setting when they run.
+ */
+export const assertAdminRulesAllowSend = async ({
+  envelope,
+  sender,
+  recipientsToNotify,
+  requestMetadata,
+}: AssertAdminRulesAllowSendOptions) => {
+  const adminRuleEngine = new AdminRuleEngine({
+    requestMetadata: requestMetadata.requestMetadata,
+    requestSource: requestMetadata.source,
+  });
+
+  await adminRuleEngine.runAndAssert({ trigger: 'DOCUMENT_SENT', envelope, sender });
+
+  // Recipients without an email address aren't emailed, so the "Email sent" rules leave them out.
+  const recipientsToEmail = recipientsToNotify.filter((recipient) => isRecipientEmailValidForSending(recipient));
+
+  if (recipientsToEmail.length === 0) {
+    return;
+  }
+
+  await adminRuleEngine.runAndAssert({
+    trigger: 'EMAIL_SENT',
+    envelope,
+    sender,
+    emailType: 'signing_request',
+    recipients: recipientsToEmail,
+  });
 };
 
 const injectFormValuesIntoDocument = async (
@@ -492,11 +712,57 @@ const injectFormValuesIntoDocument = async (
 };
 
 /**
- * Extracts the auto insertion values for a given field.
+ * The values to auto insert into a recipient's fields, such as their email or pre-checked
+ * options, when the fields are first shown to them.
+ *
+ * Radio and checkbox fields are resolved as a whole group, since pre-checked options and
+ * validation rules count across every field in it. An ungrouped one is a group of one.
+ */
+export const extractRecipientAutoInsertValues = (
+  fields: Field[],
+  recipient: Pick<Recipient, 'id' | 'email'>,
+): { fieldId: number; customText: string }[] => {
+  const autoInsertValues: { fieldId: number; customText: string }[] = [];
+
+  for (const field of fields) {
+    // Backup check.
+    if (field.recipientId !== recipient.id) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: `Mismatch between field recipient ID and passed in recipient ID`,
+      });
+    }
+
+    // Run for every field, including radio and checkbox, since it also validates the meta.
+    const autoInsertValue = extractFieldAutoInsertValues(field, recipient);
+
+    if (autoInsertValue) {
+      autoInsertValues.push(autoInsertValue);
+    }
+  }
+
+  const radioAndCheckboxFields = fields.filter(
+    (field) => field.type === FieldType.RADIO || field.type === FieldType.CHECKBOX,
+  );
+
+  const radioAndCheckboxGroups = [
+    ...groupFieldsByGroupId(radioAndCheckboxFields).values(),
+    ...radioAndCheckboxFields.filter((field) => !field.groupId).map((field) => [field]),
+  ];
+
+  for (const items of radioAndCheckboxGroups) {
+    autoInsertValues.push(...extractGroupedOptionFieldAutoInsertValues(items));
+  }
+
+  return autoInsertValues;
+};
+
+/**
+ * Extracts the auto insertion values for a given field. Radio and checkbox fields are
+ * resolved as a group by `extractGroupedOptionFieldAutoInsertValues` instead.
  *
  * If field is not auto insertable, returns `null`.
  */
-export const extractFieldAutoInsertValues = (
+const extractFieldAutoInsertValues = (
   unknownField: Field,
   recipient: Pick<Recipient, 'email'>,
 ): { fieldId: number; customText: string } | null => {
@@ -504,7 +770,7 @@ export const extractFieldAutoInsertValues = (
 
   if (parsedField.error) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, {
-      message: 'One or more fields have invalid metadata. Error: ' + parsedField.error.message,
+      message: `One or more fields have invalid metadata. Error: ${parsedField.error.message}`,
     });
   }
 
@@ -547,20 +813,6 @@ export const extractFieldAutoInsertValues = (
     }
   }
 
-  // Auto insert radio fields with the pre-checked value.
-  if (field.type === FieldType.RADIO) {
-    const { values = [] } = ZRadioFieldMeta.parse(field.fieldMeta);
-
-    const checkedItemIndex = values.findIndex((value) => value.checked);
-
-    if (checkedItemIndex !== -1) {
-      return {
-        fieldId,
-        customText: toRadioCustomText(checkedItemIndex),
-      };
-    }
-  }
-
   // Auto insert dropdown fields with the default value.
   if (field.type === FieldType.DROPDOWN) {
     const { defaultValue, values = [] } = ZDropdownFieldMeta.parse(field.fieldMeta);
@@ -573,39 +825,91 @@ export const extractFieldAutoInsertValues = (
     }
   }
 
-  // Auto insert checkbox fields with the pre-checked values.
-  if (field.type === FieldType.CHECKBOX) {
-    const { values = [], validationRule, validationLength } = ZCheckboxFieldMeta.parse(field.fieldMeta);
+  return null;
+};
 
-    const checkedIndices: number[] = [];
+/**
+ * Extracts the auto insertion values for a group of radio or checkbox fields.
+ *
+ * Pre-checked options are counted across the group. If the group should be auto
+ * inserted, every field is returned so the whole group is inserted together,
+ * with fields that have no checked options receiving an empty value.
+ *
+ * Returns an empty list if the group should not be auto inserted.
+ */
+const extractGroupedOptionFieldAutoInsertValues = (items: Field[]): { fieldId: number; customText: string }[] => {
+  const [firstItem] = items;
 
-    values.forEach((value, i) => {
-      if (value.checked) {
-        checkedIndices.push(i);
-      }
-    });
-
-    let isValid = true;
-
-    if (validationRule && validationLength) {
-      const validation = checkboxValidationSigns.find((sign) => sign.label === validationRule);
-
-      if (!validation) {
-        throw new AppError(AppErrorCode.INVALID_REQUEST, {
-          message: 'Invalid checkbox validation rule',
-        });
-      }
-
-      isValid = validateCheckboxLength(checkedIndices.length, validation.value, validationLength);
-    }
-
-    if (isValid && checkedIndices.length > 0) {
-      return {
-        fieldId,
-        customText: toCheckboxCustomText(checkedIndices),
-      };
-    }
+  if (!firstItem) {
+    return [];
   }
 
-  return null;
+  if (firstItem.type === FieldType.RADIO) {
+    const itemWithCheckedOption = items.find((item) => {
+      const { values = [] } = ZRadioFieldMeta.parse(item.fieldMeta);
+
+      return values.some((value) => value.checked);
+    });
+
+    if (!itemWithCheckedOption) {
+      return [];
+    }
+
+    return items.map((item) => {
+      if (item.id !== itemWithCheckedOption.id) {
+        return {
+          fieldId: item.id,
+          customText: '',
+        };
+      }
+
+      const { values = [] } = ZRadioFieldMeta.parse(item.fieldMeta);
+
+      return {
+        fieldId: item.id,
+        customText: toRadioCustomText(values.findIndex((value) => value.checked)),
+      };
+    });
+  }
+
+  if (firstItem.type === FieldType.CHECKBOX) {
+    const { validationRule, validationLength } = ZCheckboxFieldMeta.parse(firstItem.fieldMeta);
+
+    const validation = checkboxValidationSigns.find((sign) => sign.label === validationRule);
+
+    // Checked before counting the pre-checked options, so an unknown rule is rejected
+    // even when nothing is pre-checked.
+    if (validationRule && validationLength && !validation) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: 'Invalid checkbox validation rule',
+      });
+    }
+
+    const itemCheckedIndices = items.map((item) => {
+      const { values = [] } = ZCheckboxFieldMeta.parse(item.fieldMeta);
+
+      return values.flatMap((value, index) => (value.checked ? [index] : []));
+    });
+
+    const totalCheckedCount = itemCheckedIndices.reduce((total, indices) => total + indices.length, 0);
+
+    if (totalCheckedCount === 0) {
+      return [];
+    }
+
+    if (
+      validation &&
+      validationLength &&
+      !validateCheckboxLength(totalCheckedCount, validation.value, validationLength)
+    ) {
+      return [];
+    }
+
+    return items.map((item, index) => ({
+      fieldId: item.id,
+      customText: itemCheckedIndices[index].length > 0 ? toCheckboxCustomText(itemCheckedIndices[index]) : '',
+    }));
+  }
+
+  return [];
 };

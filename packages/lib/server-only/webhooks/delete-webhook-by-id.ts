@@ -1,6 +1,7 @@
 import { prisma } from '@documenso/prisma';
 
 import { TEAM_MEMBER_ROLE_PERMISSIONS_MAP } from '../../constants/teams';
+import { WEBHOOK_VERSION } from '../../types/webhook-v2';
 import { buildTeamWhereQuery } from '../../utils/teams';
 
 export type DeleteWebhookByIdOptions = {
@@ -13,6 +14,7 @@ export const deleteWebhookById = async ({ id, userId, teamId }: DeleteWebhookByI
   return await prisma.webhook.delete({
     where: {
       id,
+      version: WEBHOOK_VERSION.V1,
       team: buildTeamWhereQuery({
         teamId,
         userId,
