@@ -6,6 +6,7 @@ import { match } from 'ts-pattern';
 
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { getUserTeamGroups } from '../team/get-user-team-groups';
+import { getCompletedDocumentQrToken } from './get-document-by-access-token';
 
 export type SearchDocumentsWithKeywordOptions = {
   query: string;
@@ -82,6 +83,8 @@ export const searchDocumentsWithKeyword = async ({ query, userId, limit = 20 }: 
       title: true,
       secondaryId: true,
       visibility: true,
+      status: true,
+      qrToken: true,
       recipients: {
         select: {
           email: true,
@@ -134,7 +137,9 @@ export const searchDocumentsWithKeyword = async ({ query, userId, limit = 20 }: 
         path = `${formatDocumentsPath(envelope.team.url)}/${legacyDocumentId}`;
       } else {
         const signingToken = envelope.recipients.find((r) => r.email === user.email)?.token;
-        path = `/sign/${signingToken}`;
+        const qrToken = getCompletedDocumentQrToken(envelope);
+
+        path = qrToken ? `/share/${qrToken}` : `/sign/${signingToken}`;
       }
 
       return {

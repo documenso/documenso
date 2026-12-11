@@ -1,5 +1,5 @@
 import { NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
-import { generateDatabaseId } from '@documenso/lib/universal/id';
+import { generateDatabaseId, prefixedId } from '@documenso/lib/universal/id';
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus } from '@documenso/prisma/client';
 import { seedCompletedDocument, seedDocuments, seedPendingDocument } from '@documenso/prisma/seed/documents';
@@ -280,24 +280,29 @@ test.describe('Document Search - Cross-Team Isolation', () => {
 // ─── Recipient Search ────────────────────────────────────────────────────────
 
 test.describe('Document Search - Recipient', () => {
-  test('should find documents where user is a recipient', async ({ page }) => {
+  test('should link recipients to the share page only once the document is completed', async ({ page }) => {
     const { team: senderTeam, owner: sender } = await seedTeam();
     const { user: recipient } = await seedUser();
 
-    await seedPendingDocument(sender, senderTeam.id, [recipient], {
-      createDocumentOptions: { title: 'Recipient Search Test Doc' },
+    const pendingDocument = await seedPendingDocument(sender, senderTeam.id, [recipient], {
+      createDocumentOptions: { title: 'Share Path Pending Doc', qrToken: prefixedId('qr') },
+    });
+
+    const completedDocument = await seedCompletedDocument(sender, senderTeam.id, [recipient], {
+      createDocumentOptions: { title: 'Share Path Completed Doc', qrToken: prefixedId('qr') },
     });
 
     await apiSignin({ page, email: recipient.email });
 
-    const { data } = await trpcDocumentSearch(page, 'Recipient Search Test');
+    const { data } = await trpcDocumentSearch(page, 'Share Path');
 
-    expect(data).not.toBeNull();
-    expect(data!.length).toBeGreaterThanOrEqual(1);
+    expect(data).toHaveLength(2);
 
-    const result = data!.find((d) => d.title === 'Recipient Search Test Doc');
-    expect(result).toBeDefined();
-    expect(result!.path).toMatch(/^\/sign\/.+/);
+    const pendingResult = data!.find((d) => d.title === 'Share Path Pending Doc');
+    const completedResult = data!.find((d) => d.title === 'Share Path Completed Doc');
+
+    expect(pendingResult!.path).toBe(`/sign/${pendingDocument.recipients[0].token}`);
+    expect(completedResult!.path).toBe(`/share/${completedDocument.qrToken}`);
 
     await apiSignout({ page });
   });

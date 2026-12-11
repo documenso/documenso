@@ -1,3 +1,4 @@
+import { getCompletedDocumentQrToken } from '@documenso/lib/server-only/document/get-document-by-access-token';
 import type { FindResultResponse } from '@documenso/lib/types/search-params';
 import { mapEnvelopesToDocumentMany } from '@documenso/lib/utils/document';
 import { prisma } from '@documenso/prisma';
@@ -25,7 +26,10 @@ export const findInboxRoute = authenticatedProcedure
 
     return {
       ...envelopes,
-      data: envelopes.data.map(mapEnvelopesToDocumentMany),
+      data: envelopes.data.map((envelope) => ({
+        ...mapEnvelopesToDocumentMany(envelope),
+        qrToken: getCompletedDocumentQrToken(envelope),
+      })),
     };
   });
 

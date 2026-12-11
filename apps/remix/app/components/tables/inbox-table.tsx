@@ -18,6 +18,7 @@ import { CheckCircleIcon, DownloadIcon, EyeIcon, Loader, PencilIcon } from 'luci
 import { DateTime } from 'luxon';
 import { useQueryStates } from 'nuqs';
 import { useMemo, useTransition } from 'react';
+import { Link } from 'react-router';
 import { match } from 'ts-pattern';
 
 import { DocumentStatus } from '~/components/general/document/document-status';
@@ -67,9 +68,18 @@ export const InboxTable = () => {
       },
       {
         header: _(msg`Title`),
-        cell: ({ row }) => (
-          <span className="block max-w-[10rem] truncate font-medium md:max-w-[20rem]">{row.original.title}</span>
-        ),
+        cell: ({ row }) =>
+          row.original.qrToken ? (
+            <Link
+              to={`/share/${row.original.qrToken}`}
+              title={row.original.title}
+              className="block max-w-[10rem] truncate font-medium hover:underline md:max-w-[20rem]"
+            >
+              {row.original.title}
+            </Link>
+          ) : (
+            <span className="block max-w-[10rem] truncate font-medium md:max-w-[20rem]">{row.original.title}</span>
+          ),
       },
       {
         id: 'sender',
