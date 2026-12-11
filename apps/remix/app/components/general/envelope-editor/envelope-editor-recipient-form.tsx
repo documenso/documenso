@@ -374,9 +374,15 @@ export const EnvelopeEditorRecipientForm = () => {
   const recipientCountLimit = organisation.organisationClaim.recipientCount;
   const isOverRecipientLimit = recipientCountLimit > 0 && watchedSigners.length > recipientCountLimit;
 
+  const aiDetectionLabel = team.preferences.aiFeaturesEnabled ? (
+    <Trans>Detect recipients with AI</Trans>
+  ) : (
+    <Trans>Enable AI detection</Trans>
+  );
+
   return (
-    <Card backdropBlur={false} className="border">
-      <CardHeader className="flex flex-row justify-between">
+    <Card backdropBlur={false} className="sm:@container/recipients border">
+      <CardHeader className="flex @xl/recipients:flex-row flex-col @xl/recipients:flex-wrap justify-between gap-4 space-y-0 p-4 sm:p-6">
         <div>
           <CardTitle>
             <Trans>Recipients</Trans>
@@ -386,7 +392,32 @@ export const EnvelopeEditorRecipientForm = () => {
           </CardDescription>
         </div>
 
-        <div className="flex flex-row items-center space-x-2">
+        <div className="flex @xl/recipients:flex-row flex-col @xl/recipients:items-center gap-2 @xl/recipients:[reading-flow:flex-visual]">
+          <Button
+            variant="outline"
+            type="button"
+            className="@xl/recipients:order-last @xl/recipients:h-9 h-10"
+            size="sm"
+            disabled={isSubmitting || watchedSigners.length >= remaining.recipients}
+            onClick={onAddSigner}
+          >
+            <PlusIcon className="mr-1 -ml-1 h-5 w-5" />
+            <Trans>Add Signer</Trans>
+          </Button>
+
+          {(!isEmbedded || hasCurrentEditorInfo) && (
+            <Button
+              variant="outline"
+              type="button"
+              className="@xl/recipients:h-9 h-10"
+              size="sm"
+              disabled={isSubmitting || isUserAlreadyARecipient}
+              onClick={onAddSelfSigner}
+            >
+              <Trans>Add Myself</Trans>
+            </Button>
+          )}
+
           {editorConfig.recipients?.allowAIDetection && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -394,50 +425,22 @@ export const EnvelopeEditorRecipientForm = () => {
                   variant="outline"
                   type="button"
                   size="sm"
+                  className="@xl/recipients:order-first @xl/recipients:h-9 h-10"
                   disabled={isSubmitting}
                   onClick={onDetectRecipientsClick}
                 >
                   <SparklesIcon className="h-4 w-4" />
+                  <span className="@xl/recipients:sr-only ml-2">{aiDetectionLabel}</span>
                 </Button>
               </TooltipTrigger>
 
-              <TooltipContent>
-                {team.preferences.aiFeaturesEnabled ? (
-                  <Trans>Detect recipients with AI</Trans>
-                ) : (
-                  <Trans>Enable AI detection</Trans>
-                )}
-              </TooltipContent>
+              <TooltipContent>{aiDetectionLabel}</TooltipContent>
             </Tooltip>
           )}
-
-          {(!isEmbedded || hasCurrentEditorInfo) && (
-            <Button
-              variant="outline"
-              className="flex flex-row items-center"
-              size="sm"
-              disabled={isSubmitting || isUserAlreadyARecipient}
-              onClick={() => onAddSelfSigner()}
-            >
-              <Trans>Add Myself</Trans>
-            </Button>
-          )}
-
-          <Button
-            variant="outline"
-            type="button"
-            className="flex-1"
-            size="sm"
-            disabled={isSubmitting || watchedSigners.length >= remaining.recipients}
-            onClick={() => onAddSigner()}
-          >
-            <PlusIcon className="mr-1 -ml-1 h-5 w-5" />
-            <Trans>Add Signer</Trans>
-          </Button>
         </div>
       </CardHeader>
 
-      <CardContent>
+      <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
         {isOverRecipientLimit && (
           <Alert variant="destructive" className="mb-4">
             <AlertDescription>

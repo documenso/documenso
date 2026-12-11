@@ -240,6 +240,62 @@ test.describe('document editor', () => {
       ...result,
     });
   });
+
+  test('stacks recipient actions when the tablet sidebar narrows the form', async ({ page }) => {
+    await page.setViewportSize({ width: 767, height: 1100 });
+    await openDocumentEnvelopeEditor(page);
+
+    const sidebarStep = page.getByTestId('envelope-editor-step-upload');
+    const actions = page.getByRole('button', { name: 'Add Signer', exact: true }).locator('..').getByRole('button');
+    const getActionTops = () =>
+      actions.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
+
+    await expect(sidebarStep).toBeHidden();
+    await expect(actions).toHaveCount(3);
+    const [signerTop, myselfTop, detectionTop] = await getActionTops();
+    expect(myselfTop).toBe(signerTop);
+    expect(detectionTop).toBe(signerTop);
+
+    await page.setViewportSize({ width: 850, height: 1100 });
+    await expect(sidebarStep).toBeVisible();
+    const [stackedSignerTop, stackedMyselfTop, stackedDetectionTop] = await getActionTops();
+    expect(stackedMyselfTop).toBeGreaterThan(stackedSignerTop);
+    expect(stackedDetectionTop).toBeGreaterThan(stackedMyselfTop);
+
+    await page.getByRole('button', { name: /Recipient 1.*Signer/ }).click();
+    await page.getByRole('menuitemradio', { name: 'Needs to approve' }).click();
+    await expect(page.getByRole('button', { name: /Recipient 1.*Approver/ })).toBeVisible();
+  });
+});
+
+test.describe('mobile document editor', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('change a role and remove a recipient from their heading', async ({ page }) => {
+    const surface = await openDocumentEnvelopeEditor(page);
+
+    await clickAddMyselfButton(page);
+    await clickAddSignerButton(page);
+    await setRecipientEmail(page, 1, TEST_RECIPIENT_VALUES.secondRecipient.email);
+    await setRecipientName(page, 1, TEST_RECIPIENT_VALUES.secondRecipient.name);
+
+    const menu = page.getByRole('menu');
+    await page.getByRole('button', { name: /Recipient 2.*Signer/ }).tap();
+    await expect(menu.getByRole('menuitemradio', { name: 'Needs to sign' })).toBeChecked();
+    await expect(menu.getByRole('menuitemradio', { name: 'Can prepare' })).toBeDisabled();
+    await menu.getByRole('menuitemradio', { name: 'Needs to approve' }).tap();
+    await expect(menu).toBeHidden();
+
+    await page.getByRole('button', { name: /Recipient 2.*Approver/ }).tap();
+    await expect(menu.getByRole('menuitemradio', { name: 'Needs to approve' })).toBeChecked();
+    await menu.getByRole('menuitem', { name: 'Remove recipient' }).tap();
+    await expect(getRecipientEmailInputs(page)).toHaveCount(1);
+    await expect(getRecipientEmailInputs(page)).toHaveValue(surface.userEmail);
+
+    await page.getByRole('button', { name: /Recipient 1.*Signer/ }).tap();
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Remove recipient' })).toHaveCount(0);
+  });
 });
 
 test.describe('template editor', () => {

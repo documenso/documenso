@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
 import { createApiToken } from '@documenso/lib/server-only/public-api/create-api-token';
-import { DEFAULT_EMBEDDED_EDITOR_CONFIG } from '@documenso/lib/types/envelope-editor';
+import { DEFAULT_EMBEDDED_EDITOR_CONFIG, type TEnvelopeEditorSettings } from '@documenso/lib/types/envelope-editor';
 import { seedBlankDocument } from '@documenso/prisma/seed/documents';
 import { seedBlankTemplate } from '@documenso/prisma/seed/templates';
 import { seedUser } from '@documenso/prisma/seed/users';
@@ -28,7 +28,7 @@ export type TEnvelopeEditorType = 'DOCUMENT' | 'TEMPLATE';
 
 type TEmbeddedHashCommonOptions = {
   externalId?: string;
-  features?: typeof DEFAULT_EMBEDDED_EDITOR_CONFIG;
+  features?: TEnvelopeEditorSettings;
   css?: string;
   cssVars?: Record<string, string>;
   darkModeDisabled?: boolean;
@@ -141,7 +141,7 @@ type OpenEmbeddedEnvelopeEditorOptions = {
   tokenNamePrefix?: string;
   externalId?: string;
   folderId?: string;
-  features?: typeof DEFAULT_EMBEDDED_EDITOR_CONFIG;
+  features?: TEnvelopeEditorSettings;
   css?: string;
   cssVars?: Record<string, string>;
   darkModeDisabled?: boolean;
@@ -218,7 +218,7 @@ export const openEmbeddedEnvelopeEditor = async (
     await page.goto(`/embed/v2/authoring/envelope/create?token=${encodeURIComponent(embeddedToken)}#${hash}`);
   }
 
-  await expect(page.getByRole('heading', { name: 'Documents' })).toBeVisible();
+  await expect(page.getByTestId('envelope-title-input')).toBeVisible();
 
   return {
     root: page,
