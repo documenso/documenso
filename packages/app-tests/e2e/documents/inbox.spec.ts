@@ -162,7 +162,6 @@ test.describe('Inbox - Search & Status Filter', () => {
     await expect(inboxRow(page, 'Inbox Signed Document')).toBeVisible();
     await expect(inboxRow(page, 'Inbox Unsigned Document')).not.toBeVisible();
 
-    // The other recipient has not signed, so the same document is not partially approved for them.
     await page.context().clearCookies();
     await apiSignin({ page, email: otherRecipient.email, redirectPath: '/inbox?status=PARTIALLY_APPROVED' });
 

@@ -427,7 +427,6 @@ test.describe('Inbox Find - Status Filter Hardening', () => {
 
     await apiSignout({ page });
 
-    // The other recipient has signed neither shared document, so both still need their action.
     await apiSignin({ page, email: otherRecipient.email });
 
     const otherPending = await trpcInboxFind(page, { query: 'Scoped', status: 'PENDING' });

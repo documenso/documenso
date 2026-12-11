@@ -14,8 +14,8 @@ import { documentsSearchParams } from '~/utils/documents-search-params';
 
 type DocumentsTableStatusFilterProps = {
   /**
-   * Per-status document counts, shown next to each option. When omitted, or
-   * when a status has no count, no count is rendered.
+   * Per-status document counts, shown next to each option. When omitted no
+   * counts are rendered.
    */
   stats?: Partial<Record<ExtendedDocumentStatus, number>>;
 
