@@ -17,8 +17,8 @@ import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { assertRecipientNotExpired } from '../../utils/recipients';
-import { lockEnvelope } from '../envelope/lock-envelope';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
+import { commitRecipientRejection } from './commit-recipient-rejection';
 
 export type RejectDocumentWithTokenOptions = {
   token: string;
@@ -63,38 +63,11 @@ export async function rejectDocumentWithToken({ token, id, reason, requestMetada
 
   assertRecipientNotExpired(recipient);
 
-  // Update the recipient status to rejected
   const updatedRecipient = await prisma.$transaction(async (tx) => {
-    const lockedEnvelope = await lockEnvelope(tx, envelope.id);
-
-    const lockedRecipient = await tx.recipient.findFirst({
-      where: {
-        id: recipient.id,
-        envelopeId: envelope.id,
-      },
-    });
-
-    if (lockedEnvelope.status !== DocumentStatus.PENDING) {
-      throw new AppError(AppErrorCode.INVALID_REQUEST, {
-        message: `Document ${envelope.id} must be pending to reject`,
-      });
-    }
-
-    if (lockedRecipient?.signingStatus !== SigningStatus.NOT_SIGNED) {
-      throw new AppError(AppErrorCode.INVALID_REQUEST, {
-        message: `Recipient ${recipient.id} has already actioned this document`,
-      });
-    }
-
-    const updatedRecipient = await tx.recipient.update({
-      where: {
-        id: recipient.id,
-      },
-      data: {
-        signedAt: new Date(),
-        signingStatus: SigningStatus.REJECTED,
-        rejectionReason: reason,
-      },
+    const rejectedRecipient = await commitRecipientRejection(tx, {
+      envelopeId: envelope.id,
+      recipientId: recipient.id,
+      reason,
     });
 
     await tx.documentAuditLog.create({
@@ -116,7 +89,7 @@ export async function rejectDocumentWithToken({ token, id, reason, requestMetada
       }),
     });
 
-    return updatedRecipient;
+    return rejectedRecipient;
   });
 
   const legacyDocumentId = mapSecondaryIdToDocumentId(envelope.secondaryId);

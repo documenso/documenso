@@ -13,6 +13,7 @@ import { isDeepEqual } from 'remeda';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
 import { extractDerivedDocumentEmailSettings } from '../../types/document-email';
+import { isDocumentCompleted } from '../../utils/document';
 import { type EnvelopeIdOptions, mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { assertRecipientIdsUnique } from '../../utils/fields';
 import { canRecipientBeModified, isRecipientEmailValidForSending } from '../../utils/recipients';
@@ -80,7 +81,7 @@ export const setDocumentRecipients = async ({
 
   assertEnvelopeMutable(envelope);
 
-  if (envelope.completedAt) {
+  if (isDocumentCompleted(envelope)) {
     throw new Error('Document already complete');
   }
 
@@ -117,7 +118,7 @@ export const setDocumentRecipients = async ({
 
     await assertEnvelopeMutable(lockedEnvelope);
 
-    if (lockedEnvelope.completedAt) {
+    if (isDocumentCompleted(lockedEnvelope)) {
       throw new AppError(AppErrorCode.INVALID_REQUEST, {
         message: 'Document already complete',
       });
