@@ -18,9 +18,7 @@ export const ZDocumentEmailSettingsSchema = z
   .object({
     attachDocument: z
       .boolean()
-      .describe(
-        'Whether to attach the completed document PDFs to emails sent to the owner and recipients. Document links are always included.',
-      )
+      .describe('Whether to attach the completed document PDFs to emails sent to the owner and recipients.')
       .default(true),
     recipientSigningRequest: z
       .boolean()
