@@ -265,8 +265,8 @@ test('[DOCUMENTS]: deleting documents as a recipient should only hide it for the
 
   // Delete document.
   await expect(page.getByRole('menuitem', { name: 'Hide' })).toBeVisible();
-  await page.getByRole('menuitem', { name: 'Hide' }).click({ force: true });
-  await page.getByRole('button', { name: 'Hide' }).click({ force: true });
+  await page.getByRole('menuitem', { name: 'Hide' }).click();
+  await page.getByRole('button', { name: 'Hide' }).click();
   await page.waitForTimeout(2000);
 
   const pendingDocActionBtn = page
@@ -276,8 +276,8 @@ test('[DOCUMENTS]: deleting documents as a recipient should only hide it for the
 
   // Delete document.
   await expect(page.getByRole('menuitem', { name: 'Hide' })).toBeVisible();
-  await page.getByRole('menuitem', { name: 'Hide' }).click({ force: true });
-  await page.getByRole('button', { name: 'Hide' }).click({ force: true });
+  await page.getByRole('menuitem', { name: 'Hide' }).click();
+  await page.getByRole('button', { name: 'Hide' }).click();
 
   await page.waitForTimeout(2500);
 
