@@ -167,9 +167,12 @@ test.describe('Find Documents UI - Personal Context', () => {
     await expect(page.getByRole('link', { name: 'Annual Budget Plan', exact: true })).not.toBeVisible();
   });
 
-  test('should reset pagination when the search query changes', async ({ page }) => {
+  test('search resets the page and stays active when paginating', async ({ page }) => {
     const { user: owner, team } = await seedUser();
 
+    await seedDraftDocument(owner, team.id, [], {
+      createDocumentOptions: { title: 'Quarterly Report 2023' },
+    });
     await seedDraftDocument(owner, team.id, [], {
       createDocumentOptions: { title: 'Quarterly Report 2024' },
     });
@@ -181,13 +184,19 @@ test.describe('Find Documents UI - Personal Context', () => {
     await apiSignin({
       page,
       email: owner.email,
-      redirectPath: `/t/${team.url}/documents?page=2&perPage=1`,
+      redirectPath: `/t/${team.url}/documents?page=3&perPage=1`,
     });
 
     await page.getByPlaceholder('Search documents...').fill('Quarterly');
     await page.waitForURL((url) => url.searchParams.get('query') === 'Quarterly' && !url.searchParams.has('page'));
 
     await expect(page.getByRole('link', { name: 'Quarterly Report 2024' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Go to next page' }).click();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('page') === '2' && url.searchParams.get('query') === 'Quarterly',
+    );
+    await expect(page.getByRole('link', { name: 'Quarterly Report 2023' })).toBeVisible();
   });
 
   test('should not show deleted documents', async ({ page }) => {
