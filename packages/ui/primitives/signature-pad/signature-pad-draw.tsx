@@ -13,6 +13,9 @@ import { checkSignatureValidity, getSvgPathFromStroke } from './helper';
 import { Point } from './point';
 import { SignaturePadColorPicker } from './signature-pad-color-picker';
 
+// In canvas pixels, so half this in CSS pixels.
+const MIN_POINT_DISTANCE = 5;
+
 export type SignaturePadDrawProps = {
   className?: string;
   value: string;
@@ -49,6 +52,13 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
     } satisfies StrokeOptions;
   }, []);
 
+  const getLinePath = (line: Point[]) => {
+    // The end taper would shrink a single-point dot to about a pixel.
+    const options = line.length === 1 ? { ...perfectFreehandOptions, end: { taper: 0 } } : perfectFreehandOptions;
+
+    return new Path2D(getSvgPathFromStroke(getStroke(line, options)));
+  };
+
   const onMouseDown = (event: MouseEvent | PointerEvent | TouchEvent) => {
     if (event.cancelable) {
       event.preventDefault();
@@ -84,7 +94,7 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
     const point = Point.fromEvent(event, SIGNATURE_CANVAS_DPI, $el.current);
     const lastPoint = currentLine[currentLine.length - 1];
 
-    if (lastPoint && point.distanceTo(lastPoint) > 5) {
+    if (lastPoint && point.distanceTo(lastPoint) > MIN_POINT_DISTANCE) {
       setCurrentLine([...currentLine, point]);
 
       // Update the canvas here to draw the lines
@@ -98,12 +108,12 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
           ctx.fillStyle = selectedColor;
 
           lines.forEach((line) => {
-            const pathData = new Path2D(getSvgPathFromStroke(getStroke(line, perfectFreehandOptions)));
+            const pathData = getLinePath(line);
 
             ctx.fill(pathData);
           });
 
-          const pathData = new Path2D(getSvgPathFromStroke(getStroke([...currentLine, point], perfectFreehandOptions)));
+          const pathData = getLinePath([...currentLine, point]);
           ctx.fill(pathData);
         }
       }
@@ -122,7 +132,10 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
     const newLines = [...lines];
 
     if (addLine && currentLine.length > 0) {
-      newLines.push([...currentLine, point]);
+      // Appending the release point to a tap would leave no outline, or one too small to see.
+      const isTap = currentLine.length === 1 && point.distanceTo(currentLine[0]) <= MIN_POINT_DISTANCE;
+
+      newLines.push(isTap ? currentLine : [...currentLine, point]);
       setCurrentLine([]);
     }
 
@@ -138,7 +151,7 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
         ctx.fillStyle = selectedColor;
 
         newLines.forEach((line) => {
-          const pathData = new Path2D(getSvgPathFromStroke(getStroke(line, perfectFreehandOptions)));
+          const pathData = getLinePath(line);
           ctx.fill(pathData);
         });
 
@@ -216,7 +229,7 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
     }
 
     newLines.forEach((line) => {
-      const pathData = new Path2D(getSvgPathFromStroke(getStroke(line, perfectFreehandOptions)));
+      const pathData = getLinePath(line);
       ctx?.fill(pathData);
     });
 
