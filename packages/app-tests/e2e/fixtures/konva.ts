@@ -285,26 +285,9 @@ export const getKonvaFieldBackground = async (page: Page, pageNumber: number, fi
 /**
  * Whether a field on the signing page canvas currently shows its loading spinner.
  */
-export const hasKonvaFieldSpinner = async (page: Page, pageNumber: number, fieldId: number) => {
-  return await hasKonvaFieldNode(page, pageNumber, fieldId, '.loading-spinner-group');
-};
-
-export const hasKonvaFieldRequiredMarker = async (page: Page, pageNumber: number, fieldId: number) => {
-  return await hasKonvaFieldNode(page, pageNumber, fieldId, '.required-marker');
-};
-
-/**
- * Null when the field is not drawn on the page, so a missing field never passes as a field
- * without the node.
- */
-const hasKonvaFieldNode = async (
-  page: Page,
-  pageNumber: number,
-  fieldId: number,
-  selector: string,
-): Promise<boolean | null> => {
+export const hasKonvaFieldSpinner = async (page: Page, pageNumber: number, fieldId: number): Promise<boolean> => {
   return await page.evaluate(
-    ({ pageNumber, fieldId, selector }) => {
+    ({ pageNumber, fieldId }) => {
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
       const konva: typeof Konva = (window as unknown as { Konva: typeof Konva }).Konva;
 
@@ -312,12 +295,12 @@ const hasKonvaFieldNode = async (
       const fieldGroup = stage?.findOne(`#${fieldId}`);
 
       if (!fieldGroup || !(fieldGroup instanceof konva.Group)) {
-        return null;
+        return false;
       }
 
-      return fieldGroup.findOne(selector) !== undefined;
+      return fieldGroup.findOne('.loading-spinner-group') !== undefined;
     },
-    { pageNumber, fieldId, selector },
+    { pageNumber, fieldId },
   );
 };
 
