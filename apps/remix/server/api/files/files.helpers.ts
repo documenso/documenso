@@ -15,7 +15,6 @@ import {
   FieldType,
   type Prisma,
   type Recipient,
-  RecipientRole,
   SigningStatus,
   type TemplateType,
   TemplateType as TemplateTypeEnum,
@@ -85,10 +84,9 @@ type HandleEnvelopeItemFileRequestOptions = {
       envelope: EnvelopeForPendingDownload;
 
       /**
-       * Limits the PDF to fields visible to this recipient. Assistants can also
-       * see non-signature fields for unsigned recipients after them.
+       * Limits the PDF to the fields that the signing page shows to this recipient.
+       * Omit it for a team member, who gets every inserted field.
        */
-      recipientToken?: string;
       recipient?: PendingDownloadRecipient;
     }
 );
@@ -174,7 +172,6 @@ const handlePendingFileRequest = async ({
   envelopeItemId,
   envelope,
   documentData,
-  recipientToken,
   recipient,
   context: c,
 }: PendingFileRequestOptions) => {
@@ -198,43 +195,11 @@ const handlePendingFileRequest = async ({
     });
   }
 
-  let visibleFieldWhere: Prisma.FieldWhereInput = {};
-
-  if (recipient?.role === RecipientRole.ASSISTANT) {
-    visibleFieldWhere = {
-      OR: [
-        {
-          recipient: {
-            signingStatus: SigningStatus.SIGNED,
-          },
-        },
-        {
-          recipientId: recipient.id,
-        },
-        {
-          type: {
-            not: FieldType.SIGNATURE,
-          },
-          recipient: getRecipientFieldsWhereInput({
-            recipient,
-            allowAssistantAccessToOtherRecipients: true,
-          }),
-        },
-      ],
-    };
-  } else if (recipientToken) {
-    visibleFieldWhere = {
-      recipient: {
-        OR: [{ signingStatus: SigningStatus.SIGNED }, { token: recipientToken }],
-      },
-    };
-  }
-
   const fields = await prisma.field.findMany({
     where: {
       envelopeItemId,
       inserted: true,
-      ...visibleFieldWhere,
+      ...(recipient ? getSigningPageFieldsWhereInput(recipient) : {}),
     },
     include: {
       signature: true,
@@ -309,6 +274,33 @@ const handlePendingFileRequest = async ({
 
   return c.body(pdf);
 };
+
+/**
+ * The fields that the signing page shows to a recipient: the fields of each
+ * recipient who signed, and the fields that this recipient can fill. Only for an
+ * assistant does the last clause add fields of other recipients.
+ */
+const getSigningPageFieldsWhereInput = (recipient: PendingDownloadRecipient): Prisma.FieldWhereInput => ({
+  OR: [
+    {
+      recipient: {
+        signingStatus: SigningStatus.SIGNED,
+      },
+    },
+    {
+      recipientId: recipient.id,
+    },
+    {
+      type: {
+        not: FieldType.SIGNATURE,
+      },
+      recipient: getRecipientFieldsWhereInput({
+        recipient,
+        allowAssistantAccessToOtherRecipients: true,
+      }),
+    },
+  ],
+});
 
 type CheckEnvelopeFileAccessOptions = {
   userId: number;

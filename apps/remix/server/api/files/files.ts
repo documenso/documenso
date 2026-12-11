@@ -288,100 +288,98 @@ export const filesRoute = new Hono<HonoEnv>()
     '/token/:token/envelopeItem/:envelopeItemId/download/:version?',
     sValidator('param', ZGetEnvelopeItemFileTokenDownloadRequestParamsSchema),
     async (c) => {
-      const logger = c.get('logger');
+      const { token, envelopeItemId, version } = c.req.valid('param');
 
-      try {
-        const { token, envelopeItemId, version } = c.req.valid('param');
-
-        let envelopeWhereQuery: Prisma.EnvelopeItemWhereUniqueInput = {
-          id: envelopeItemId,
-          envelope: {
-            recipients: {
-              some: {
-                token,
-              },
+      let envelopeWhereQuery: Prisma.EnvelopeItemWhereUniqueInput = {
+        id: envelopeItemId,
+        envelope: {
+          recipients: {
+            some: {
+              token,
             },
           },
+        },
+      };
+
+      if (token.startsWith('qr_')) {
+        envelopeWhereQuery = {
+          id: envelopeItemId,
+          envelope: {
+            qrToken: token,
+          },
         };
+      }
 
-        if (token.startsWith('qr_')) {
-          envelopeWhereQuery = {
-            id: envelopeItemId,
-            envelope: {
-              qrToken: token,
-            },
-          };
-        }
-
-        const envelopeItem = await prisma.envelopeItem.findUnique({
-          where: envelopeWhereQuery,
-          include: {
-            envelope: {
-              include: {
-                recipients: {
-                  where: {
-                    token,
-                  },
-                  select: {
-                    id: true,
-                    role: true,
-                    signingOrder: true,
-                    envelopeId: true,
-                  },
+      const envelopeItem = await prisma.envelopeItem.findUnique({
+        where: envelopeWhereQuery,
+        include: {
+          envelope: {
+            include: {
+              recipients: {
+                where: {
+                  token,
+                },
+                select: {
+                  id: true,
+                  role: true,
+                  signingOrder: true,
+                  envelopeId: true,
                 },
               },
             },
-            documentData: true,
           },
-        });
+          documentData: true,
+        },
+      });
 
-        if (!envelopeItem) {
+      if (!envelopeItem) {
+        return c.json({ error: 'Envelope item not found' }, 404);
+      }
+
+      if (!envelopeItem.documentData) {
+        return c.json({ error: 'Document data not found' }, 404);
+      }
+
+      if (version === 'pending') {
+        const [recipient] = envelopeItem.envelope.recipients;
+
+        // A QR token has no recipient. The signing page shows a deleted envelope as cancelled, with none of its fields.
+        if (!recipient || envelopeItem.envelope.deletedAt) {
           return c.json({ error: 'Envelope item not found' }, 404);
         }
 
-        if (!envelopeItem.documentData) {
-          return c.json({ error: 'Document data not found' }, 404);
-        }
-
-        const baseOptions = {
-          title: envelopeItem.title,
-          documentData: envelopeItem.documentData,
-          isDownload: true,
-          context: c,
-        } as const;
-
-        if (version === 'pending') {
-          // The signing page shows a deleted envelope as cancelled and shows none of its fields.
-          if (envelopeItem.envelope.deletedAt) {
-            return c.json({ error: 'Envelope item not found' }, 404);
-          }
-
+        try {
           return await handleEnvelopeItemFileRequest({
-            ...baseOptions,
+            title: envelopeItem.title,
+            documentData: envelopeItem.documentData,
             version,
+            isDownload: true,
+            context: c,
             envelopeItemId: envelopeItem.id,
             envelope: envelopeItem.envelope,
-            recipientToken: token,
-            recipient: envelopeItem.envelope.recipients[0],
+            recipient,
           });
+        } catch (error) {
+          c.get('logger').error(error);
+
+          if (error instanceof AppError) {
+            const { status, body } = AppError.toRestAPIError(error);
+
+            return c.json({ error: body.message, code: error.code }, status);
+          }
+
+          return c.json({ error: 'Internal server error' }, 500);
         }
-
-        return await handleEnvelopeItemFileRequest({
-          ...baseOptions,
-          version,
-          status: envelopeItem.envelope.status,
-        });
-      } catch (error) {
-        logger.error(error);
-
-        if (error instanceof AppError) {
-          const { status, body } = AppError.toRestAPIError(error);
-
-          return c.json({ error: body.message, code: error.code }, status);
-        }
-
-        return c.json({ error: 'Internal server error' }, 500);
       }
+
+      return await handleEnvelopeItemFileRequest({
+        title: envelopeItem.title,
+        status: envelopeItem.envelope.status,
+        documentData: envelopeItem.documentData,
+        version,
+        isDownload: true,
+        context: c,
+      });
     },
   );
 

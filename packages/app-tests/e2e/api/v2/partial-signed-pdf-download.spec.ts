@@ -375,11 +375,13 @@ test.describe('API V2 partial signed PDF downloads', () => {
       throw new Error('Expected assistant test fields');
     }
 
-    await trpcMutation(request, 'field.signFieldWithToken', {
+    await trpcMutation(request, 'envelope.field.sign', {
       token: assistant.token,
       fieldId: textField.id,
-      value: 'Filled by assistant',
-      isBase64: false,
+      fieldValue: {
+        type: FieldType.TEXT,
+        value: 'Filled by assistant',
+      },
     });
 
     const download = (token: string) =>
@@ -437,15 +439,41 @@ test.describe('API V2 partial signed PDF downloads', () => {
     expect(completedError.code).toBe('ENVELOPE_COMPLETED');
   });
 
-  test('rejects a recipient token pending download for a deleted envelope', async ({ request }) => {
-    const { envelope, distributeResult } = await apiSeedPendingDocument(request);
+  test('rejects a pending download for a QR token, a token of a different envelope and a deleted envelope', async ({
+    request,
+  }) => {
+    const [{ envelope, distributeResult }, otherDocument] = await Promise.all([
+      apiSeedPendingDocument(request),
+      apiSeedPendingDocument(request),
+    ]);
 
     const [recipient] = distributeResult.recipients;
-    const downloadUrl = `${WEBAPP_BASE_URL}/api/files/token/${recipient.token}/envelopeItem/${envelope.envelopeItems[0].id}/download/pending`;
+    const [otherRecipient] = otherDocument.distributeResult.recipients;
 
-    const pendingResponse = await request.get(downloadUrl);
+    const { qrToken } = await prisma.envelope.findUniqueOrThrow({
+      where: {
+        id: envelope.id,
+      },
+    });
 
-    expect(pendingResponse.status()).toBe(200);
+    if (!qrToken) {
+      throw new Error('Expected the envelope to have a QR token');
+    }
+
+    const download = async (token: string, version: 'pending' | 'original') => {
+      const response = await request.get(
+        `${WEBAPP_BASE_URL}/api/files/token/${token}/envelopeItem/${envelope.envelopeItems[0].id}/download/${version}`,
+      );
+
+      return response.status();
+    };
+
+    // Positive controls: the recipient token and the QR token each give access to this envelope item.
+    expect(await download(recipient.token, 'pending')).toBe(200);
+    expect(await download(qrToken, 'original')).toBe(200);
+
+    expect(await download(qrToken, 'pending')).toBe(404);
+    expect(await download(otherRecipient.token, 'pending')).toBe(404);
 
     await prisma.envelope.update({
       where: {
@@ -456,8 +484,6 @@ test.describe('API V2 partial signed PDF downloads', () => {
       },
     });
 
-    const deletedResponse = await request.get(downloadUrl);
-
-    expect(deletedResponse.status()).toBe(404);
+    expect(await download(recipient.token, 'pending')).toBe(404);
   });
 });

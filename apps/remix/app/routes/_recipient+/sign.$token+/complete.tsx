@@ -155,6 +155,11 @@ export default function CompletedSigningPage({ loaderData }: Route.ComponentProp
     .with('REJECTED', () => DocumentStatus.REJECTED)
     .otherwise(() => document.status);
 
+  // Before completion the dialog adds only the partial PDF, which a legacy or deleted envelope does not have.
+  const canDownload =
+    isDocumentCompleted(envelopeStatus) ||
+    (envelopeStatus === DocumentStatus.PENDING && document.internalVersion === 2 && !document.deletedAt);
+
   return (
     <>
       <RecipientBranding branding={branding} cspNonce={cspNonce} />
@@ -262,12 +267,10 @@ export default function CompletedSigningPage({ loaderData }: Route.ComponentProp
                 className="w-full max-w-none md:flex-1"
               />
 
-              {(isDocumentCompleted(envelopeStatus) ||
-                (envelopeStatus === DocumentStatus.PENDING && !document.deletedAt)) && (
+              {canDownload && (
                 <EnvelopeDownloadDialog
                   envelopeId={document.envelopeId}
                   envelopeStatus={envelopeStatus}
-                  isLegacy={document.internalVersion === 1}
                   envelopeItems={document.envelopeItems}
                   token={recipient?.token}
                   trigger={
