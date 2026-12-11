@@ -20,6 +20,7 @@ import {
   FIELD_SPINNER_NAME,
   type FieldGroupHighlightLevel,
   syncFieldGroupHighlight,
+  syncFieldRequiredMarker,
   syncFieldSpinner,
 } from '@documenso/lib/universal/field-renderer/field-generic-items';
 import { renderField } from '@documenso/lib/universal/field-renderer/render-field';
@@ -83,6 +84,7 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
     recipient,
     recipientFields,
     pendingRecipientSigningItems,
+    recipientFieldsRemaining,
     signingFieldIds,
     showPendingFieldTooltip,
     signField: signFieldInternal,
@@ -155,6 +157,11 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
   const pendingFieldIds = useMemo(
     () => new Set(pendingRecipientSigningItems.flatMap((item) => item.fields.map((field) => field.id))),
     [pendingRecipientSigningItems],
+  );
+
+  const remainingFieldIds = useMemo(
+    () => new Set(recipientFieldsRemaining.map((field) => field.id)),
+    [recipientFieldsRemaining],
   );
 
   const nextPendingSigningItem = pendingRecipientSigningItems[0];
@@ -304,6 +311,7 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
       fieldCanvasStyleCache,
     });
 
+    syncFieldRequiredMarker(fieldGroup, remainingFieldIds.has(fieldToRender.id));
     syncFieldSpinner(fieldGroup, signingFieldIds.has(fieldToRender.id));
     syncFieldGroupHighlight(fieldGroup, groupHighlightLevelsRef.current.get(fieldToRender.id) ?? null, {
       isAnimated: false,
@@ -704,8 +712,8 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
   }, [localPageFields, showPendingFieldTooltip, pendingFieldIds]);
 
   /**
-   * Spinners and highlights don't change the cached field data, so sync them directly
-   * whenever they change. Full re-renders pick them up through the render path.
+   * Required markers, spinners and highlights don't change the cached field data, so sync
+   * them directly whenever they change. Full re-renders pick them up through the render path.
    */
   useEffect(() => {
     if (!pageLayer.current) {
@@ -716,13 +724,14 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
       const fieldGroup = pageLayer.current.findOne(`#${field.id}`);
 
       if (fieldGroup instanceof Konva.Group) {
+        syncFieldRequiredMarker(fieldGroup, remainingFieldIds.has(field.id));
         syncFieldSpinner(fieldGroup, signingFieldIds.has(field.id));
         syncFieldGroupHighlight(fieldGroup, groupHighlightLevels.get(field.id) ?? null);
       }
     }
 
     pageLayer.current.batchDraw();
-  }, [signingFieldIds, groupHighlightLevels, localPageFields]);
+  }, [remainingFieldIds, signingFieldIds, groupHighlightLevels, localPageFields]);
 
   /**
    * Rerender the whole page if the selected assistant recipient changes.
