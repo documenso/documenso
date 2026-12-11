@@ -1,4 +1,5 @@
 import { useLimits } from '@documenso/ee/server-only/limits/provider/client';
+import { useUpdateSearchParams } from '@documenso/lib/client-only/hooks/use-update-search-params';
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { formatTemplatesPath } from '@documenso/lib/utils/teams';
 import type { TFindTemplatesResponse } from '@documenso/trpc/server/template-router/schema';
@@ -14,13 +15,11 @@ import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
 import { AlertTriangle, Building2Icon, Globe2Icon, InfoIcon, Link2Icon, Loader, LockIcon } from 'lucide-react';
-import { useQueryStates } from 'nuqs';
 import { useMemo, useTransition } from 'react';
 import { Link } from 'react-router';
 
 import { TemplateType } from '~/components/general/template/template-type';
 import { useCurrentTeam } from '~/providers/team';
-import { templatesSearchParams } from '~/utils/templates-search-params';
 
 import { TemplateUseDialog } from '../dialogs/template-use-dialog';
 import { TemplateDirectLinkBadge } from '../general/template/template-direct-link-badge';
@@ -57,13 +56,7 @@ export const TemplatesTable = ({
 
   const [isPending, startTransition] = useTransition();
 
-  const [, setPaginationSearchParams] = useQueryStates(
-    {
-      page: templatesSearchParams.page,
-      perPage: templatesSearchParams.perPage,
-    },
-    { history: 'push' },
-  );
+  const updateSearchParams = useUpdateSearchParams();
 
   const formatTemplateLink = (row: TemplatesTableRow) => {
     const path = formatTemplatesPath(team.url);
@@ -234,7 +227,7 @@ export const TemplatesTable = ({
 
   const onPaginationChange = (page: number, perPage: number) => {
     startTransition(() => {
-      void setPaginationSearchParams({
+      updateSearchParams({
         page,
         perPage,
       });

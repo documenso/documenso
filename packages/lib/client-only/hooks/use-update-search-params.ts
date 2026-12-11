@@ -1,14 +1,11 @@
 import { useSearchParams } from 'react-router';
 
 export const useUpdateSearchParams = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [, setSearchParams] = useSearchParams();
 
   return (params: Record<string, string | number | boolean | null | undefined>) => {
-    // Shallow nuqs updates mutate history without notifying React Router, so read
-    // the live query string instead of React Router's snapshot.
-    const nextSearchParams = new URLSearchParams(
-      typeof window !== 'undefined' ? window.location.search : (searchParams?.toString() ?? ''),
-    );
+    // React Router's search params can lag behind shallow nuqs filter updates.
+    const nextSearchParams = new URLSearchParams(window.location.search);
 
     Object.entries(params).forEach(([key, value]) => {
       if (value === undefined || value === null) {
