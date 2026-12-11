@@ -402,7 +402,17 @@ test.describe('Inbox Find - Status Filter Hardening', () => {
     await apiSignin({ page, email: recipient.email });
 
     const expectations = [
-      { status: 'PENDING', expected: ['Scoped Rejecting Document', 'Scoped Pending Document'] },
+      {
+        status: undefined,
+        expected: [
+          'Scoped Completed Document',
+          'Scoped Partially Approved Document',
+          'Scoped Pending Document',
+          'Scoped Rejected Document',
+          'Scoped Rejecting Document',
+        ],
+      },
+      { status: 'PENDING', expected: ['Scoped Pending Document', 'Scoped Rejecting Document'] },
       { status: 'PARTIALLY_APPROVED', expected: ['Scoped Partially Approved Document'] },
       { status: 'COMPLETED', expected: ['Scoped Completed Document'] },
       { status: 'CANCELLED', expected: ['Scoped Cancelled Document'] },
@@ -412,7 +422,7 @@ test.describe('Inbox Find - Status Filter Hardening', () => {
     for (const { status, expected } of expectations) {
       const { data } = await trpcInboxFind(page, { query: 'Scoped', status });
 
-      expect(titlesOf(data), `status "${status}"`).toEqual(expected);
+      expect(titlesOf(data).sort(), `status "${status}"`).toEqual(expected);
     }
 
     await apiSignout({ page });

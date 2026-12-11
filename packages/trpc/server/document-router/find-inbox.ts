@@ -41,7 +41,8 @@ export type FindInboxOptions = {
   query?: string;
 
   /**
-   * Restrict results to a single status. When omitted, every non-draft status is returned.
+   * Restrict results to a single status. When omitted, every status except draft and
+   * cancelled is returned, since cancelled documents need no action from the recipient.
    */
   status?: TInboxStatus;
   orderBy?: {
@@ -79,7 +80,7 @@ export const findInbox = async ({ userId, page = 1, perPage = 10, query = '', st
 
   const statusWhere = match(status)
     .with(undefined, () => ({
-      status: { not: DocumentStatus.DRAFT },
+      status: { notIn: [DocumentStatus.DRAFT, DocumentStatus.CANCELLED] },
       recipients: { some: userRecipient },
     }))
     .with(DocumentStatus.PENDING, () => ({

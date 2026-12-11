@@ -88,6 +88,8 @@ jobs:
           # Needed since we use next start which will set the NODE_ENV to production
           NEXT_PRIVATE_SIGNING_LOCAL_FILE_PATH: './example/cert.p12'
           DANGEROUS_BYPASS_RATE_LIMITS: 'true'
+          # The external 2FA tests deliver webhooks to a receiver on the loopback address.
+          NEXT_PRIVATE_WEBHOOK_SSRF_BYPASS_HOSTS: '127.0.0.1'
 
       - uses: actions/upload-artifact@v4
         if: always()
