@@ -1,4 +1,6 @@
+import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { executeWebhookCall } from '@documenso/lib/server-only/webhooks/execute-webhook-call';
+import { WEBHOOK_VERSION } from '@documenso/lib/types/webhook-v2';
 import { prisma } from '@documenso/prisma';
 import type { Prisma } from '@prisma/client';
 import { WebhookCallStatus } from '@prisma/client';
@@ -14,6 +16,13 @@ export const run = async ({ payload, io: _io }: { payload: TExecuteWebhookJobDef
       id: webhookId,
     },
   });
+
+  // This job sends the secret in clear, which would leak a version 2 signing key and let anyone forge its requests.
+  if (webhook.version !== WEBHOOK_VERSION.V1) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: `Webhook ${webhook.id} is not a version 1 webhook`,
+    });
+  }
 
   const { webhookUrl: url, secret } = webhook;
 
