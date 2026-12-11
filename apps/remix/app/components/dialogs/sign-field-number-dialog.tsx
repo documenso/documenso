@@ -20,12 +20,6 @@ import { z } from 'zod';
 
 export type SignFieldNumberDialogProps = {
   fieldMeta: TNumberFieldMeta;
-  /**
-   * The number currently inserted into the field.
-   *
-   * When provided, the dialog is prefilled with this number and the user can remove it
-   * by either clearing the number or clicking the remove button.
-   */
   insertedNumber?: string;
 };
 
@@ -101,7 +95,6 @@ export const SignFieldNumberDialog = createCallable<SignFieldNumberDialogProps, 
     const numberSchema = createNumberFieldSchema(fieldMeta);
 
     const ZSignFieldNumberFormSchema = z.object({
-      // An inserted number can be cleared, which removes it from the field.
       number: isInserted ? numberSchema.or(z.literal('')) : numberSchema,
     });
 

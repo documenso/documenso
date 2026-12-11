@@ -28,7 +28,6 @@ export const handleNumberFieldClick = async (
     };
   }
 
-  // Inserted fields reopen the dialog with their current number so it can be edited or removed.
   const result = await SignFieldNumberDialog.call({
     fieldMeta: field.fieldMeta,
     insertedNumber: field.inserted ? field.customText : undefined,
@@ -45,7 +44,6 @@ export const handleNumberFieldClick = async (
     };
   }
 
-  // Avoid re-signing the field when the number has not changed.
   if (field.inserted && result.number === field.customText) {
     return null;
   }

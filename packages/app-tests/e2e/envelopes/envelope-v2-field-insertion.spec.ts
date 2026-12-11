@@ -289,7 +289,6 @@ test.describe('V2 envelope field insertion during signing', () => {
 
     const canvasBox = await getCanvasBox(page);
 
-    // Field positions and sizes are percentages of the page.
     const numberFieldCenter = {
       x: ((Number(numberField.positionX) + Number(numberField.width) / 2) / 100) * canvasBox.width,
       y: ((Number(numberField.positionY) + Number(numberField.height) / 2) / 100) * canvasBox.height,
