@@ -2,6 +2,8 @@ import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session
 import { useOptionalSession } from '@documenso/lib/client-only/providers/session';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { findUserByProvidedEmail } from '@documenso/lib/server-only/user/find-user-by-provided-email';
+import { withReturnTo } from '@documenso/lib/utils/is-valid-return-to';
+import { formatOrganisationInvitePath } from '@documenso/lib/utils/organisations';
 import { prisma } from '@documenso/prisma';
 import { trpc } from '@documenso/trpc/react';
 import { Button } from '@documenso/ui/primitives/button';
@@ -9,7 +11,7 @@ import { useToast } from '@documenso/ui/primitives/use-toast';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { OrganisationMemberInviteStatus } from '@prisma/client';
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, redirect, useSearchParams } from 'react-router';
 import { match } from 'ts-pattern';
 
 import type { Route } from './+types/organisation.invite.$token';
@@ -61,6 +63,15 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   }
 
   const user = await findUserByProvidedEmail({ email: organisationMemberInvite.email });
+
+  const isDeclineAction = new URL(request.url).searchParams.get('action') === 'decline';
+
+  // Accepting needs a verified email, declining doesn't. Signed-out visitors go through sign in:
+  // confirming the email from here would also confirm a password someone else may have set.
+  // Unverified accounts cannot sign in, so a signed-in visitor is someone else; leave them on the invite.
+  if (user && !user.emailVerified && !isDeclineAction && !session.user) {
+    throw redirect(withReturnTo('/signin', formatOrganisationInvitePath(token)));
+  }
 
   return {
     state: 'Pending',
@@ -160,7 +171,7 @@ const PendingInvitation = ({
   const { refreshSession } = useOptionalSession();
 
   const [searchParams] = useSearchParams();
-  const actionIsDecline = searchParams.get('action') === 'decline';
+  const isDeclineAction = searchParams.get('action') === 'decline';
 
   const [result, setResult] = useState<InvitationResult>('idle');
   const [acceptFailureReason, setAcceptFailureReason] = useState<AcceptFailureReason | null>(null);
@@ -237,7 +248,7 @@ const PendingInvitation = ({
 
   // Accepting requires an account (acceptance keys off the invited email).
   // Declining does not, so we only gate account creation on the accept flow.
-  if (!actionIsDecline && !userExists) {
+  if (!isDeclineAction && !userExists) {
     return (
       <div className="w-screen max-w-lg px-4">
         <div className="w-full">
@@ -256,7 +267,9 @@ const PendingInvitation = ({
           </p>
 
           <Button asChild>
-            <Link to={`/signup#email=${encodeURIComponent(email)}`}>
+            <Link
+              to={`${withReturnTo('/signup', formatOrganisationInvitePath(token))}#email=${encodeURIComponent(email)}`}
+            >
               <Trans>Create account</Trans>
             </Link>
           </Button>
@@ -315,7 +328,7 @@ const PendingInvitation = ({
             <Trans>Decline</Trans>
           </Button>
 
-          {!actionIsDecline && (
+          {!isDeclineAction && (
             <Button
               onClick={async () => acceptInvitation.mutateAsync({ token })}
               loading={acceptInvitation.isPending}
