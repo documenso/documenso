@@ -51,9 +51,11 @@ type EditorFieldsProps = {
 type UseEditorFieldsResponse = {
   localFields: TLocalField[];
 
-  // Selected field
+  // Selected fields. `selectedField` is set only when exactly one field is selected.
+  selectedFields: TLocalField[];
   selectedField: TLocalField | undefined;
   setSelectedField: (formId: string | null) => void;
+  setSelectedFields: (formIds: string[]) => void;
 
   // Field operations
   addField: (field: Omit<TLocalField, 'formId'>) => TLocalField;
@@ -127,6 +129,18 @@ export const useEditorFields = ({ envelope, handleFieldsUpdate }: EditorFieldsPr
       fieldsArray.setSelected(formId, bypassCheck);
     },
     [fieldsArray.findItem, fieldsArray.setSelected, setSelectedRecipient],
+  );
+
+  const setSelectedFields = useCallback(
+    (formIds: string[]) => {
+      if (formIds.length === 1) {
+        setSelectedField(formIds[0]);
+        return;
+      }
+
+      fieldsArray.setSelectedItems(formIds);
+    },
+    [setSelectedField, fieldsArray.setSelectedItems],
   );
 
   // A group's validation rule is removed rather than blocking the change which made it
@@ -438,9 +452,11 @@ export const useEditorFields = ({ envelope, handleFieldsUpdate }: EditorFieldsPr
     getFieldByFormId: fieldsArray.findItem,
     getFieldMetaRewriteCount,
 
-    // Selected field
+    // Selected fields
+    selectedFields: fieldsArray.selectedItems,
     selectedField: fieldsArray.selectedItem,
     setSelectedField,
+    setSelectedFields,
 
     // Selected recipient
     selectedRecipient,
