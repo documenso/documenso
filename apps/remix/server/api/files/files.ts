@@ -165,12 +165,6 @@ export const filesRoute = new Hono<HonoEnv>()
                 documentData: true,
               },
             },
-            recipients: {
-              select: {
-                role: true,
-                signingStatus: true,
-              },
-            },
           },
         });
 
@@ -319,7 +313,21 @@ export const filesRoute = new Hono<HonoEnv>()
       const envelopeItem = await prisma.envelopeItem.findUnique({
         where: envelopeWhereQuery,
         include: {
-          envelope: true,
+          envelope: {
+            include: {
+              recipients: {
+                where: {
+                  token,
+                },
+                select: {
+                  id: true,
+                  role: true,
+                  signingOrder: true,
+                  envelopeId: true,
+                },
+              },
+            },
+          },
           documentData: true,
         },
       });
@@ -330,6 +338,38 @@ export const filesRoute = new Hono<HonoEnv>()
 
       if (!envelopeItem.documentData) {
         return c.json({ error: 'Document data not found' }, 404);
+      }
+
+      if (version === 'pending') {
+        const [recipient] = envelopeItem.envelope.recipients;
+
+        // A QR token has no recipient. The signing page shows a deleted envelope as cancelled, with none of its fields.
+        if (!recipient || envelopeItem.envelope.deletedAt) {
+          return c.json({ error: 'Envelope item not found' }, 404);
+        }
+
+        try {
+          return await handleEnvelopeItemFileRequest({
+            title: envelopeItem.title,
+            documentData: envelopeItem.documentData,
+            version,
+            isDownload: true,
+            context: c,
+            envelopeItemId: envelopeItem.id,
+            envelope: envelopeItem.envelope,
+            recipient,
+          });
+        } catch (error) {
+          c.get('logger').error(error);
+
+          if (error instanceof AppError) {
+            const { status, body } = AppError.toRestAPIError(error);
+
+            return c.json({ error: body.message, code: error.code }, status);
+          }
+
+          return c.json({ error: 'Internal server error' }, 500);
+        }
       }
 
       return await handleEnvelopeItemFileRequest({

@@ -148,6 +148,18 @@ export default function CompletedSigningPage({ loaderData }: Route.ComponentProp
     );
   }
 
+  // The envelope may complete or get rejected while this page polls, so derive
+  // the download dialog status from the live signing status.
+  const envelopeStatus = match(signingStatus)
+    .with('COMPLETED', () => DocumentStatus.COMPLETED)
+    .with('REJECTED', () => DocumentStatus.REJECTED)
+    .otherwise(() => document.status);
+
+  // Before completion the dialog adds only the partial PDF, which a legacy or deleted envelope does not have.
+  const canDownload =
+    isDocumentCompleted(envelopeStatus) ||
+    (envelopeStatus === DocumentStatus.PENDING && document.internalVersion === 2 && !document.deletedAt);
+
   return (
     <>
       <RecipientBranding branding={branding} cspNonce={cspNonce} />
@@ -255,10 +267,10 @@ export default function CompletedSigningPage({ loaderData }: Route.ComponentProp
                 className="w-full max-w-none md:flex-1"
               />
 
-              {isDocumentCompleted(document) && (
+              {canDownload && (
                 <EnvelopeDownloadDialog
                   envelopeId={document.envelopeId}
-                  envelopeStatus={document.status}
+                  envelopeStatus={envelopeStatus}
                   envelopeItems={document.envelopeItems}
                   token={recipient?.token}
                   trigger={
