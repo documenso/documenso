@@ -26,14 +26,25 @@ export const createUser = async ({ name, email, password, signature }: CreateUse
     throw new AppError(AppErrorCode.ALREADY_EXISTS);
   }
 
-  const user = await prisma.user.create({
-    data: {
-      name,
-      email: email.toLowerCase(),
-      password: hashedPassword, // Todo: (RR7) Drop password.
-      signature,
-    },
-  });
+  const user = await prisma.user
+    .create({
+      data: {
+        name,
+        email: email.toLowerCase(),
+        password: hashedPassword, // Todo: (RR7) Drop password.
+        signature,
+      },
+    })
+    .catch((err) => {
+      // Two sign-ups for the same email can both pass the check above, and then the unique
+      // constraint on `email` rejects the second one. Report that the same way a sequential
+      // duplicate sign-up is reported instead of letting it surface as an unknown error.
+      if (err.code === 'P2002') {
+        throw new AppError(AppErrorCode.ALREADY_EXISTS);
+      }
+
+      throw err;
+    });
 
   await onCreateUserHook(user).catch((err) => {
     // Todo: (RR7) Add logging.
