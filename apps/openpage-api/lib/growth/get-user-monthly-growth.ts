@@ -15,6 +15,7 @@ export const getUserMonthlyGrowth = async (type: 'count' | 'cumulative' = 'count
         .over((ob) => ob.orderBy(fn('DATE_TRUNC', [sql.lit('MONTH'), 'User.createdAt']) as any))
         .as('cume_count'),
     ])
+    .where('User.disabled', '=', false)
     .groupBy('month')
     .orderBy('month', 'desc');
 

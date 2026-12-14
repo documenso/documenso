@@ -127,6 +127,7 @@ export const send2FATokenEmail = async ({ token, envelopeId }: Send2FATokenEmail
         recipientEmail: recipient.email,
         recipientName: recipient.name,
         recipientId: recipient.id,
+        method: 'email',
       },
     }),
   });

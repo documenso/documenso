@@ -20,6 +20,7 @@ import { z } from 'zod';
 import { zfd } from 'zod-form-data';
 
 import { zfdFile, zodFormData } from '../../utils/zod-form-data';
+import { ZDocumentTitleSchema } from '../document-router/schema';
 import type { TrpcRouteMeta } from '../trpc';
 import { ZRecipientWithSigningUrlSchema } from './schema';
 
@@ -53,20 +54,35 @@ export const ZUseEnvelopePayloadSchema = z.object({
     .boolean()
     .describe('Whether to create the document as pending and distribute it to recipients.')
     .optional(),
+  includeContents: z
+    .boolean()
+    .optional()
+    .default(true)
+    .describe(
+      'Whether to copy the contents (text, shapes, images, etc.) from the template to the created document. Defaults to true.',
+    ),
   customDocumentData: z
     .array(
-      z.object({
-        identifier: z
-          .union([z.string(), z.number()])
-          .describe(
-            'Either the filename or the index of the file that was uploaded. This maps to which envelope item in the template should use this file.',
+      z
+        .object({
+          identifier: z
+            .union([z.string(), z.number()])
+            .optional()
+            .describe(
+              'Either the filename or the index of the file that was uploaded. This maps to which envelope item in the template should use this file. If omitted, the PDF attached to the template envelope item is used.',
+            ),
+          envelopeItemId: z.string().describe('The envelope item ID from the template to replace or rename.'),
+          title: ZDocumentTitleSchema.optional().describe(
+            'The title for the created envelope item. Defaults to the uploaded file name without `.pdf`, or the template envelope item title. Required when identifier is omitted.',
           ),
-        envelopeItemId: z
-          .string()
-          .describe('The envelope item ID from the template to replace with the uploaded file.'),
-      }),
+        })
+        .refine((data) => data.identifier !== undefined || data.title !== undefined, {
+          message: 'Either identifier or title is required',
+        }),
     )
-    .describe('Map uploaded files to specific envelope items in the template. If not provided, files will be ignored.')
+    .describe(
+      'Map uploaded files and custom titles to specific envelope items in the template. If not provided, files will be ignored.',
+    )
     .optional(),
   folderId: z
     .string()
@@ -122,6 +138,9 @@ export const ZUseEnvelopeResponseSchema = z.object({
   recipients: ZRecipientWithSigningUrlSchema.array(),
 });
 
-export type TUseEnvelopePayload = z.infer<typeof ZUseEnvelopePayloadSchema>;
+/**
+ * The payload as a caller sends it, i.e. before defaults are applied.
+ */
+export type TUseEnvelopePayload = z.input<typeof ZUseEnvelopePayloadSchema>;
 export type TUseEnvelopeRequest = z.infer<typeof ZUseEnvelopeRequestSchema>;
 export type TUseEnvelopeResponse = z.infer<typeof ZUseEnvelopeResponseSchema>;

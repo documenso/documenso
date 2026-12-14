@@ -75,8 +75,15 @@ const useTemplate = async (request: APIRequestContext, token: string, payload: T
   const { id }: TUseEnvelopeResponse = await res.json();
 
   return await prisma.envelopeItem.findMany({
-    where: { envelopeId: id },
-    orderBy: { order: 'asc' },
+    where: {
+      envelopeId: id,
+    },
+    include: {
+      documentData: true,
+    },
+    orderBy: {
+      order: 'asc',
+    },
   });
 };
 
@@ -184,5 +191,64 @@ test.describe('API V2 envelope use with custom documents', () => {
     );
 
     expect(envelopeItems.map((item) => item.title)).toEqual([TEMPLATE_ITEM_TITLE, 'Replacement']);
+  });
+
+  test('renames the envelope item with a custom title without replacing the PDF', async ({ request }) => {
+    const { token, template } = await seedTemplateWithApiToken();
+
+    const [envelopeItem] = await useTemplate(
+      request,
+      token,
+      {
+        envelopeId: template.id,
+        customDocumentData: [{ envelopeItemId: template.envelopeItems[0].id, title: 'Renamed Item' }],
+      },
+      [],
+    );
+
+    expect(envelopeItem.title).toBe('Renamed Item');
+    expect(envelopeItem.documentData.initialData).toBe(template.envelopeItems[0].documentData.data);
+  });
+
+  test('uses an explicit title over the uploaded file name', async ({ request }) => {
+    const { token, template } = await seedTemplateWithApiToken();
+
+    const [envelopeItem] = await useTemplate(
+      request,
+      token,
+      {
+        envelopeId: template.id,
+        customDocumentData: [
+          {
+            identifier: 0,
+            envelopeItemId: template.envelopeItems[0].id,
+            title: 'Explicit Title',
+          },
+        ],
+      },
+      [new File([examplePdf], 'Uploaded.pdf', { type: 'application/pdf' })],
+    );
+
+    expect(envelopeItem.title).toBe('Explicit Title');
+  });
+
+  test('rejects a customDocumentData entry with neither identifier nor title', async ({ request }) => {
+    const { token, template } = await seedTemplateWithApiToken();
+
+    const formData = new FormData();
+    formData.append(
+      'payload',
+      JSON.stringify({
+        envelopeId: template.id,
+        customDocumentData: [{ envelopeItemId: template.envelopeItems[0].id }],
+      }),
+    );
+
+    const res = await request.post(`${baseUrl}/envelope/use`, {
+      headers: { Authorization: `Bearer ${token}` },
+      multipart: formData,
+    });
+
+    expect(res.status()).toBe(400);
   });
 });

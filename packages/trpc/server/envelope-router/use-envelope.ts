@@ -27,6 +27,7 @@ export const useEnvelopeRoute = authenticatedProcedure
       externalId,
       recipients = [],
       distributeDocument,
+      includeContents,
       customDocumentData = [],
       folderId,
       prefillFields,
@@ -77,27 +78,29 @@ export const useEnvelopeRoute = authenticatedProcedure
     const uploadedFiles = await Promise.all(
       filesToUpload.map(async ({ file, index }) => {
         // We disable flattening here since `createDocumentFromTemplate` will handle it.
-        const { id: documentDataId } = await putNormalizedPdfFileServerSide(file, {
+        const { documentData } = await putNormalizedPdfFileServerSide(file, {
           flattenForm: false,
         });
 
         return {
           index,
           name: file.name,
-          documentDataId,
+          documentDataId: documentData.id,
         };
       }),
     );
 
     // Map custom document data using identifiers
-    const customDocumentDataMapped = customDocumentData?.map((mapping) => {
-      // Find the uploaded file by identifier
-      const uploadedFile = match(mapping.identifier)
-        .with(P.string, (name) => uploadedFiles.find((file) => file.name === name))
-        .with(P.number, (index) => uploadedFiles.find((file) => file.index === index))
-        .exhaustive();
+    const customDocumentDataMapped = customDocumentData.map((mapping) => {
+      const uploadedFile =
+        mapping.identifier === undefined
+          ? undefined
+          : match(mapping.identifier)
+              .with(P.string, (name) => uploadedFiles.find((file) => file.name === name))
+              .with(P.number, (index) => uploadedFiles.find((file) => file.index === index))
+              .exhaustive();
 
-      if (!uploadedFile) {
+      if (mapping.identifier !== undefined && !uploadedFile) {
         throw new AppError(AppErrorCode.NOT_FOUND, {
           message: `File with identifier "${mapping.identifier}" not found in uploaded files`,
         });
@@ -113,9 +116,9 @@ export const useEnvelopeRoute = authenticatedProcedure
       }
 
       return {
-        documentDataId: uploadedFile.documentDataId,
+        documentDataId: uploadedFile?.documentDataId,
         envelopeItemId: mapping.envelopeItemId,
-        title: getUploadedFileTitle(uploadedFile.name),
+        title: mapping.title ?? (uploadedFile ? getUploadedFileTitle(uploadedFile.name) : undefined),
       };
     });
 
@@ -135,6 +138,7 @@ export const useEnvelopeRoute = authenticatedProcedure
       prefillFields,
       override,
       attachments,
+      includeContents,
       formValues,
     });
 
@@ -150,6 +154,12 @@ export const useEnvelopeRoute = authenticatedProcedure
         requestMetadata: ctx.metadata,
       }).catch((err) => {
         console.error(err);
+
+        // Keep specific errors (e.g. a missing signature field) so callers
+        // can act on them, only generic failures become a send failure.
+        if (err instanceof AppError) {
+          throw err;
+        }
 
         throw new AppError('DOCUMENT_SEND_FAILED');
       });
