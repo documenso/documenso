@@ -77,8 +77,12 @@ const openPendingDocumentEditor = async (page: Page) => {
 
 const getEnvelopeWithItems = async (envelopeId: string) => {
   return await prisma.envelope.findFirstOrThrow({
-    where: { id: envelopeId },
-    include: { envelopeItems: true },
+    where: {
+      id: envelopeId,
+    },
+    include: {
+      envelopeItems: true,
+    },
   });
 };
 

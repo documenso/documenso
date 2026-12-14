@@ -140,8 +140,12 @@ test.describe('API V2 envelope use with custom documents', () => {
     const { token, template } = await seedTemplateWithApiToken();
 
     await prisma.envelopeItem.update({
-      where: { id: template.envelopeItems[0].id },
-      data: { title: '.pdf' },
+      where: {
+        id: template.envelopeItems[0].id,
+      },
+      data: {
+        title: '.pdf',
+      },
     });
 
     const [envelopeItem] = await useTemplate(

@@ -1,6 +1,7 @@
 import { useLimits } from '@documenso/ee/server-only/limits/provider/client';
 import { useAnalytics } from '@documenso/lib/client-only/hooks/use-analytics';
 import { useEnvelopeAutosave } from '@documenso/lib/client-only/hooks/use-envelope-autosave';
+import { useLatestRef } from '@documenso/lib/client-only/hooks/use-latest-ref';
 import {
   type EnvelopeItemTitleUpdate,
   useCurrentEnvelopeEditor,
@@ -439,8 +440,7 @@ export const EnvelopeEditorUploadPage = () => {
     debouncedUpdateEnvelopeItems(newLocalFilesValue);
   };
 
-  const onEnvelopeItemTitleChangeRef = useRef(onEnvelopeItemTitleChange);
-  onEnvelopeItemTitleChangeRef.current = onEnvelopeItemTitleChange;
+  const onEnvelopeItemTitleChangeRef = useLatestRef(onEnvelopeItemTitleChange);
 
   /**
    * Header renames join this page's save queue, so a newer edit here can't be overwritten by a
@@ -463,8 +463,7 @@ export const EnvelopeEditorUploadPage = () => {
     }
   };
 
-  const onEnvelopeItemRenameRef = useRef(onEnvelopeItemRename);
-  onEnvelopeItemRenameRef.current = onEnvelopeItemRename;
+  const onEnvelopeItemRenameRef = useLatestRef(onEnvelopeItemRename);
 
   useEffect(
     () => registerEnvelopeItemTitleHandler(async (update) => onEnvelopeItemRenameRef.current(update)),

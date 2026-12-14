@@ -73,7 +73,7 @@ export const ZUseEnvelopePayloadSchema = z.object({
             ),
           envelopeItemId: z.string().describe('The envelope item ID from the template to replace or rename.'),
           title: ZDocumentTitleSchema.optional().describe(
-            'The title for the created envelope item. Defaults to the uploaded file name without `.pdf`, or the template envelope item title. Required when identifier is omitted.',
+            'The title for the created envelope item. Defaults to the uploaded file name without `.pdf` when it ends in `.pdf`, or the template envelope item title. Required when identifier is omitted.',
           ),
         })
         .refine((data) => data.identifier !== undefined || data.title !== undefined, {

@@ -239,8 +239,7 @@ export function TemplateUseDialog({
       const replacedDocumentData = customFilesToUpload.map((item, index) => ({
         identifier: index,
         envelopeItemId: item.envelopeItemId,
-        title:
-          customFileTitle ?? (isUploadedFileNameUsable(item.data) ? getUploadedDocumentTitle(item.data) : undefined),
+        ...(customFileTitle ? { title: customFileTitle } : {}),
       }));
 
       // Without a replacement PDF only the title is sent, and the server copies the template's current PDF.

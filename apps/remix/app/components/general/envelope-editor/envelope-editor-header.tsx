@@ -14,7 +14,7 @@ import {
   SendIcon,
   SettingsIcon,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { match } from 'ts-pattern';
 
@@ -61,12 +61,37 @@ export default function EnvelopeEditorHeader() {
 
   const [matchTitlePrompt, setMatchTitlePrompt] = useState<EnvelopeItemMatchTitlePrompt | null>(null);
 
+  useEffect(() => {
+    if (!matchTitlePrompt) {
+      return;
+    }
+
+    const [envelopeItem] = envelope.envelopeItems;
+
+    if (envelope.envelopeItems.length !== 1 || envelopeItem.id !== matchTitlePrompt.envelopeItemId) {
+      setMatchTitlePrompt(null);
+      return;
+    }
+
+    const currentTitle = removePdfExtension(envelopeItem.title);
+
+    if (currentTitle === matchTitlePrompt.newTitle) {
+      setMatchTitlePrompt(null);
+      return;
+    }
+
+    if (currentTitle !== matchTitlePrompt.currentTitle) {
+      setMatchTitlePrompt((prev) => (prev ? { ...prev, currentTitle } : null));
+    }
+  }, [envelope.envelopeItems, matchTitlePrompt]);
+
   /**
    * Downloads and emails are named after the envelope item, so offer to rename a single item
    * whenever the envelope title changes.
    */
   const onEnvelopeTitleCommit = (title: string) => {
     if (envelope.envelopeItems.length !== 1 || !editorConfig.envelopeItems?.allowConfigureTitle) {
+      setMatchTitlePrompt(null);
       return;
     }
 
@@ -77,6 +102,7 @@ export default function EnvelopeEditorHeader() {
     const newTitle = removePdfExtension(title).trim();
 
     if (newTitle.length === 0 || currentTitle === newTitle) {
+      setMatchTitlePrompt(null);
       return;
     }
 

@@ -144,7 +144,7 @@ const handleStaticFileRequest = async ({
 
   if (isDownload) {
     // Generate filename following the pattern from envelope-download-dialog.tsx
-    const baseTitle = title.replace(/\.pdf$/, '');
+    const baseTitle = removePdfExtension(title);
     const suffix = version === 'signed' ? '_signed.pdf' : '.pdf';
     const filename = `${baseTitle}${suffix}`;
 

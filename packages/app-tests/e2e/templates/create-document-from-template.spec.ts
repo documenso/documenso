@@ -362,8 +362,12 @@ test('[TEMPLATE]: should give the file the custom document name when using a cus
   await page.waitForURL(new RegExp(`/t/${team.url}/documents/envelope_.*`));
 
   const document = await prisma.envelope.findFirstOrThrow({
-    where: { id: page.url().split('/').pop() },
-    include: { envelopeItems: true },
+    where: {
+      id: page.url().split('/').pop(),
+    },
+    include: {
+      envelopeItems: true,
+    },
   });
 
   expect(document.title).toEqual('Wilson Agreement');
@@ -380,8 +384,16 @@ test('[TEMPLATE]: should give the file the custom document name without a custom
   await page.waitForURL(new RegExp(`/t/${team.url}/documents/envelope_.*`));
 
   const document = await prisma.envelope.findFirstOrThrow({
-    where: { id: page.url().split('/').pop() },
-    include: { envelopeItems: { include: { documentData: true } } },
+    where: {
+      id: page.url().split('/').pop(),
+    },
+    include: {
+      envelopeItems: {
+        include: {
+          documentData: true,
+        },
+      },
+    },
   });
 
   expect(document.title).toEqual('Wilson Agreement');
@@ -396,12 +408,20 @@ test('[TEMPLATE]: should copy the current template PDF when only a custom docume
   const replacementPdf = fs.readFileSync(A4_PDF_PATH).toString('base64');
 
   const replacementDocumentData = await prisma.documentData.create({
-    data: { type: DocumentDataType.BYTES_64, data: replacementPdf, initialData: replacementPdf },
+    data: {
+      type: DocumentDataType.BYTES_64,
+      data: replacementPdf,
+      initialData: replacementPdf,
+    },
   });
 
   await prisma.envelopeItem.update({
-    where: { id: template.envelopeItems[0].id },
-    data: { documentDataId: replacementDocumentData.id },
+    where: {
+      id: template.envelopeItems[0].id,
+    },
+    data: {
+      documentDataId: replacementDocumentData.id,
+    },
   });
 
   await page.getByLabel('Enter custom document name').click();
@@ -411,8 +431,16 @@ test('[TEMPLATE]: should copy the current template PDF when only a custom docume
   await page.waitForURL(new RegExp(`/t/${team.url}/documents/envelope_.*`));
 
   const document = await prisma.envelope.findFirstOrThrow({
-    where: { id: page.url().split('/').pop() },
-    include: { envelopeItems: { include: { documentData: true } } },
+    where: {
+      id: page.url().split('/').pop(),
+    },
+    include: {
+      envelopeItems: {
+        include: {
+          documentData: true,
+        },
+      },
+    },
   });
 
   expect(document.envelopeItems[0].title).toEqual('Wilson Agreement');
@@ -438,8 +466,12 @@ test('[TEMPLATE]: should keep a repeated .pdf extension when naming the file aft
   await page.waitForURL(new RegExp(`/t/${team.url}/documents/envelope_.*`));
 
   const document = await prisma.envelope.findFirstOrThrow({
-    where: { id: page.url().split('/').pop() },
-    include: { envelopeItems: true },
+    where: {
+      id: page.url().split('/').pop(),
+    },
+    include: {
+      envelopeItems: true,
+    },
   });
 
   expect(document.title).toEqual('Contract.pdf');

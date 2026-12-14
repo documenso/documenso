@@ -37,7 +37,7 @@ The request uses `multipart/form-data`:
 | `externalId`         | string  | No       | Your identifier for the created document envelope                        |
 | `recipients`         | array   | No       | Recipient details mapped to recipients in the template                    |
 | `distributeDocument` | boolean | No       | If `true`, create the document as pending and distribute it               |
-| `customDocumentData` | array   | No       | Maps uploaded replacement PDFs to template envelope items                 |
+| `customDocumentData` | array   | No       | Replaces template envelope item PDFs and/or overrides their titles       |
 | `folderId`           | string  | No       | Folder in which to create the document                                    |
 | `prefillFields`      | array   | No       | Field values to prefill before distribution                               |
 | `override`           | object  | No       | Template values to override for the created document                      |
