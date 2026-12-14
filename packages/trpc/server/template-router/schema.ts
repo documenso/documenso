@@ -70,12 +70,20 @@ export const ZTemplateMetaUpsertSchema = z.object({
   allowDictateNextSigner: z.boolean().optional(),
 });
 
+// Not trimmed, so a V2 value is compared with the field's options exactly as signing does,
+// such as a dropdown option ending in a space. V1 values are trimmed when they are used.
+export const ZDirectTemplateSignedFieldValueSchema = ZSignFieldWithTokenMutationSchema.extend({
+  value: z.string().optional(),
+});
+
+export type TDirectTemplateSignedFieldValue = z.infer<typeof ZDirectTemplateSignedFieldValueSchema>;
+
 export const ZCreateDocumentFromDirectTemplateRequestSchema = z.object({
   directRecipientName: z.string().max(255).optional(),
   directRecipientEmail: zEmail().max(254),
   directTemplateToken: z.string().min(1),
   directTemplateExternalId: z.string().optional(),
-  signedFieldValues: z.array(ZSignFieldWithTokenMutationSchema),
+  signedFieldValues: z.array(ZDirectTemplateSignedFieldValueSchema),
   templateUpdatedAt: z.date(),
   nextSigner: z
     .object({
@@ -285,7 +293,12 @@ export const ZUpdateTemplateResponseSchema = ZTemplateLiteSchema;
 
 export const ZFindTemplatesRequestSchema = ZFindSearchParamsSchema.extend({
   type: z.nativeEnum(TemplateType).describe('Filter templates by type.').optional(),
-  folderId: z.string().describe('The ID of the folder to filter templates by.').optional(),
+  folderId: z
+    .string()
+    .describe(
+      'The ID of the folder to filter templates by. When omitted, only root-level templates (not in any folder) are returned.',
+    )
+    .optional(),
 });
 
 export const ZFindOrganisationTemplatesRequestSchema = ZFindSearchParamsSchema;

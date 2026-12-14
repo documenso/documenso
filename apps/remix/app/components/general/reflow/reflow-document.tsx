@@ -208,6 +208,16 @@ const fieldValueText = (field: SignerField): string | null => {
   return meta.readOnly ? (meta.type === 'text' ? meta.text : meta.value) || null : null;
 };
 
+/** Serialises a field value for the embed `onFieldSigned` callback, as EnvelopeSignerPageRenderer does. */
+const toEmbedFieldValue = (value: unknown): string | undefined => (value ? JSON.stringify(value) : undefined);
+
+/** The signed value of a field from the server response, in the shape the client sends for its type. */
+const toSignedFieldValue = (field: Pick<Field, 'type' | 'customText'>): unknown =>
+  match(field.type)
+    .with(FieldType.CHECKBOX, () => parseCheckboxCustomText(field.customText))
+    .with(FieldType.RADIO, () => (field.customText === '' ? null : Number(field.customText)))
+    .otherwise(() => field.customText);
+
 export type ReflowDocumentProps = {
   /** Called for a field this view can't fill (checkbox, radio) or a document it can't show. */
   onShowOriginal: () => void;
@@ -237,6 +247,7 @@ export default function ReflowDocument({ onShowOriginal }: ReflowDocumentProps) 
     selectedAssistantRecipientFields,
     selectedAssistantRecipient,
     isDirectTemplate,
+    signingFieldIds,
   } = useRequiredEnvelopeSigningContext();
 
   const { envelope } = envelopeData;
@@ -476,16 +487,23 @@ export default function ReflowDocument({ onShowOriginal }: ReflowDocumentProps) 
 
   const signField = async (fieldId: number, payload: TSignEnvelopeFieldValue, authOptions?: TRecipientActionAuth) => {
     try {
-      const { inserted } = await signFieldInternal(fieldId, payload, authOptions);
+      const signedFields = await signFieldInternal(fieldId, payload, authOptions);
 
-      if (inserted && onFieldSigned) {
-        const value = payload.value ? JSON.stringify(payload.value) : undefined;
+      // As in EnvelopeSignerPageRenderer: signing a grouped field updates the rest of its group,
+      // so the embedding page hears about every field in the response.
+      for (const signedField of signedFields) {
+        if (signedField.inserted && onFieldSigned) {
+          const value =
+            signedField.id === fieldId
+              ? toEmbedFieldValue(payload.value)
+              : toEmbedFieldValue(toSignedFieldValue(signedField));
 
-        onFieldSigned({ fieldId, value, isBase64: value ? isBase64Image(value) : undefined });
-      }
+          onFieldSigned({ fieldId: signedField.id, value, isBase64: value ? isBase64Image(value) : undefined });
+        }
 
-      if (!inserted && onFieldUnsigned) {
-        onFieldUnsigned({ fieldId });
+        if (!signedField.inserted && onFieldUnsigned) {
+          onFieldUnsigned({ fieldId: signedField.id });
+        }
       }
     } catch (err) {
       console.error(err);
@@ -518,7 +536,7 @@ export default function ReflowDocument({ onShowOriginal }: ReflowDocumentProps) 
       return;
     }
 
-    if (loadingFieldIds.includes(unparsedField.id)) {
+    if (loadingFieldIds.includes(unparsedField.id) || signingFieldIds.has(unparsedField.id)) {
       return;
     }
 
@@ -685,7 +703,7 @@ export default function ReflowDocument({ onShowOriginal }: ReflowDocumentProps) 
       readOnly?: boolean;
       required?: boolean;
     };
-    const isLoading = loadingFieldIds.includes(field.id);
+    const isLoading = loadingFieldIds.includes(field.id) || signingFieldIds.has(field.id);
     const isValidating = showPendingFieldTooltip && isFieldUnsignedAndRequired(field);
     const isSignature = isSignatureField(field);
 
