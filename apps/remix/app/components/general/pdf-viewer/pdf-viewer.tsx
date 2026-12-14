@@ -23,11 +23,33 @@ type PageMeta = {
   height: number;
 };
 
+type CachedPdfDocument = {
+  pdf: pdfjsLib.PDFDocumentProxy;
+  pages: PageMeta[];
+};
+
+type LoadedPdfDocument = CachedPdfDocument & {
+  key: number;
+};
+
 type LoadingState = 'loading' | 'loaded' | 'error';
 
 const LOW_RENDER_RESOLUTION = 1;
 const HIGH_RENDER_RESOLUTION = 2;
 const IDLE_RENDER_DELAY = 200;
+const MAX_CACHED_PDF_DOCUMENTS = 5;
+
+const canvasToObjectUrl = (canvas: HTMLCanvasElement) =>
+  new Promise<string>((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        reject(new Error('Failed to encode PDF page image'));
+        return;
+      }
+
+      resolve(URL.createObjectURL(blob));
+    }, 'image/jpeg');
+  });
 
 // 32px for the page number text and margins (my-2 = 8px * 2 + ~16px text) plus 2px
 // so the page outline ring (drawn outside the page box) does not touch neighbouring items.
@@ -88,14 +110,50 @@ export default function PDFViewer({
   const $el = useRef<HTMLDivElement>(null);
 
   const [loadingState, setLoadingState] = useState<LoadingState>('loading');
+  const [loadedDocument, setLoadedDocument] = useState<LoadedPdfDocument | null>(null);
 
-  const pdfRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
+  const pdfCacheRef = useRef(new Map<string, CachedPdfDocument>());
+  const uncachedPdfRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
+  const nextDocumentKeyRef = useRef(0);
 
-  const [pages, setPages] = useState<PageMeta[]>([]);
+  useEffect(() => {
+    return () => {
+      for (const cached of pdfCacheRef.current.values()) {
+        void cached.pdf.destroy();
+      }
+
+      pdfCacheRef.current.clear();
+
+      if (uncachedPdfRef.current) {
+        void uncachedPdfRef.current.destroy();
+        uncachedPdfRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!data) {
       return;
+    }
+
+    if (typeof data === 'string') {
+      const cached = pdfCacheRef.current.get(data);
+
+      if (cached) {
+        // Refresh LRU order so recently viewed files stay cached.
+        pdfCacheRef.current.delete(data);
+        pdfCacheRef.current.set(data, cached);
+
+        nextDocumentKeyRef.current += 1;
+        setLoadedDocument({
+          key: nextDocumentKeyRef.current,
+          pdf: cached.pdf,
+          pages: cached.pages,
+        });
+        setLoadingState('loaded');
+
+        return;
+      }
     }
 
     let isCancelled = false;
@@ -103,7 +161,7 @@ export default function PDFViewer({
     const fetchMetadata = async () => {
       try {
         setLoadingState('loading');
-        setPages([]);
+        setLoadedDocument(null);
 
         if (isCancelled) {
           return;
@@ -132,14 +190,6 @@ export default function PDFViewer({
           return;
         }
 
-        // Destroy previous PDF if it exists
-        if (pdfRef.current) {
-          await pdfRef.current.destroy();
-        }
-
-        // eslint-disable-next-line require-atomic-updates
-        pdfRef.current = loadedPdf;
-
         // Fetch the pages
         const pages = await pMap(Array.from({ length: loadedPdf.numPages }), async (_, pageIndex) => {
           const page = await loadedPdf.getPage(pageIndex + 1);
@@ -152,10 +202,44 @@ export default function PDFViewer({
         });
 
         if (isCancelled) {
+          await loadedPdf.destroy();
           return;
         }
 
-        setPages(pages);
+        if (typeof data === 'string') {
+          const existing = pdfCacheRef.current.get(data);
+
+          if (existing) {
+            void existing.pdf.destroy();
+            pdfCacheRef.current.delete(data);
+          }
+
+          pdfCacheRef.current.set(data, { pdf: loadedPdf, pages });
+
+          if (pdfCacheRef.current.size > MAX_CACHED_PDF_DOCUMENTS) {
+            const oldestKey = pdfCacheRef.current.keys().next().value;
+
+            if (oldestKey !== undefined) {
+              const oldest = pdfCacheRef.current.get(oldestKey);
+              pdfCacheRef.current.delete(oldestKey);
+              void oldest?.pdf.destroy();
+            }
+          }
+        } else {
+          if (uncachedPdfRef.current) {
+            await uncachedPdfRef.current.destroy();
+          }
+
+          // eslint-disable-next-line require-atomic-updates
+          uncachedPdfRef.current = loadedPdf;
+        }
+
+        nextDocumentKeyRef.current += 1;
+        setLoadedDocument({
+          key: nextDocumentKeyRef.current,
+          pdf: loadedPdf,
+          pages,
+        });
 
         setLoadingState('loaded');
       } catch (err) {
@@ -183,20 +267,15 @@ export default function PDFViewer({
 
     return () => {
       isCancelled = true;
-
-      if (pdfRef.current) {
-        void pdfRef.current.destroy();
-        pdfRef.current = null;
-      }
     };
   }, [data]);
 
   // Notify when document is loaded
   useEffect(() => {
-    if (loadingState === 'loaded' && onDocumentLoad) {
+    if (loadingState === 'loaded' && loadedDocument && onDocumentLoad) {
       onDocumentLoad();
     }
-  }, [loadingState, onDocumentLoad]);
+  }, [loadingState, loadedDocument?.key, onDocumentLoad]);
 
   const isLoading = loadingState === 'loading';
   const hasError = loadingState === 'error';
@@ -220,13 +299,14 @@ export default function PDFViewer({
       {hasError && <PdfViewerErrorState />}
 
       {/* Loaded State */}
-      {loadingState === 'loaded' && pages.length > 0 && pdfRef.current && (
+      {loadingState === 'loaded' && loadedDocument && loadedDocument.pages.length > 0 && (
         <VirtualizedPageList
+          key={loadedDocument.key}
           scrollParentRef={scrollParentRef}
           constraintRef={$el}
-          numPages={pages.length}
-          pages={pages}
-          pdf={pdfRef.current}
+          numPages={loadedDocument.pages.length}
+          pages={loadedDocument.pages}
+          pdf={loadedDocument.pdf}
           zoom={zoom}
           maxPageWidth={maxPageWidth}
           customPageRenderer={customPageRenderer}
@@ -465,7 +545,11 @@ const PdfViewerPage = ({
   return (
     // Must use ring instead of border since borders take up space inside the box,
     // which shrinks the page image (constrained to the box by `max-width: 100%`)
-    <div className="relative w-full rounded ring-1 ring-border" style={{ width: scaledWidth, height: scaledHeight }}>
+    <div
+      data-pdf-page=""
+      className="relative w-full rounded ring-1 ring-border"
+      style={{ width: scaledWidth, height: scaledHeight }}
+    >
       {CustomPageRenderer && imageLoadingState === 'loaded' && (
         <CustomPageRenderer
           pageData={{
@@ -494,12 +578,23 @@ const usePdfPageImage = ({ pageNumber, pdf, scale, scaledWidth, scaledHeight }: 
   const [imageLoadingState, setImageLoadingState] = useState<ImageLoadingState>('loading');
 
   const [imageUrl, setImageUrl] = useState('');
+  const objectUrlsRef = useRef<string[]>([]);
   const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const renderedResolutionRef = useRef<number | null>(null);
   const renderedPageNumberRef = useRef<number | null>(null);
   const renderedPdfRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
+
+  useEffect(() => {
+    return () => {
+      for (const url of objectUrlsRef.current) {
+        URL.revokeObjectURL(url);
+      }
+
+      objectUrlsRef.current = [];
+    };
+  }, []);
 
   useEffect(() => {
     let isCancelled = false;
@@ -572,9 +667,17 @@ const usePdfPageImage = ({ pageNumber, pdf, scale, scaledWidth, scaledHeight }: 
           return;
         }
 
+        const nextImageUrl = await canvasToObjectUrl(canvas);
+
+        if (isCancelled || renderTaskRef.current !== currentTask) {
+          URL.revokeObjectURL(nextImageUrl);
+          return;
+        }
+
+        objectUrlsRef.current.push(nextImageUrl);
         setRenderedImageMeta(resolution);
 
-        setImageUrl(canvas.toDataURL('image/jpeg'));
+        setImageUrl(nextImageUrl);
       } catch (err) {
         if (err instanceof Error && err.name === 'RenderingCancelledException') {
           return;
@@ -629,7 +732,17 @@ const usePdfPageImage = ({ pageNumber, pdf, scale, scaledWidth, scaledHeight }: 
         maxWidth: 'none',
       },
       alt: '',
-      onLoad: () => setImageLoadingState('loaded'),
+      onLoad: () => {
+        setImageLoadingState('loaded');
+
+        for (const url of objectUrlsRef.current) {
+          if (url !== imageUrl) {
+            URL.revokeObjectURL(url);
+          }
+        }
+
+        objectUrlsRef.current = imageUrl ? [imageUrl] : [];
+      },
       onError: () => setImageLoadingState('error'),
       src: imageUrl,
       'data-page-number': pageNumber,

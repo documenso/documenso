@@ -1,6 +1,6 @@
 import { getBoundingClientRect } from '@documenso/lib/client-only/get-bounding-client-rect';
 import { useAutoSave } from '@documenso/lib/client-only/hooks/use-autosave';
-import { useDocumentElement } from '@documenso/lib/client-only/hooks/use-document-element';
+import { useDocumentElement, usePlacementPreview } from '@documenso/lib/client-only/hooks/use-document-element';
 import { getPdfPagesCount, PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
 import { RECIPIENT_ROLES_DESCRIPTION } from '@documenso/lib/constants/recipient-roles';
 import { isTemplateRecipientEmailPlaceholder } from '@documenso/lib/constants/template';
@@ -265,35 +265,10 @@ export const AddTemplateFieldsFormPartial = ({
 
   const hasErrors = emptyCheckboxFields.length > 0 || emptyRadioFields.length > 0 || emptySelectFields.length > 0;
 
-  const [isFieldWithinBounds, setIsFieldWithinBounds] = useState(false);
-  const [coords, setCoords] = useState({
-    x: 0,
-    y: 0,
-  });
-
   const fieldBounds = useRef({
-    height: 0,
-    width: 0,
+    height: DEFAULT_HEIGHT_PX,
+    width: DEFAULT_WIDTH_PX,
   });
-
-  const onMouseMove = useCallback(
-    (event: MouseEvent) => {
-      setIsFieldWithinBounds(
-        isWithinPageBounds(
-          event,
-          getPage(event, PDF_VIEWER_PAGE_SELECTOR),
-          fieldBounds.current.width,
-          fieldBounds.current.height,
-        ),
-      );
-
-      setCoords({
-        x: event.clientX - fieldBounds.current.width / 2,
-        y: event.clientY - fieldBounds.current.height / 2,
-      });
-    },
-    [getPage, isWithinPageBounds],
-  );
 
   const onMouseClick = useCallback(
     (event: MouseEvent) => {
@@ -344,11 +319,17 @@ export const AddTemplateFieldsFormPartial = ({
         setShowAdvancedSettings(true);
       }
 
-      setIsFieldWithinBounds(false);
       setSelectedField(null);
     },
     [append, isWithinPageBounds, selectedField, selectedSigner, getPage],
   );
+
+  const { previewRef, isWithinBounds: isFieldWithinBounds } = usePlacementPreview({
+    isActive: selectedField !== null,
+    pageSelector: PDF_VIEWER_PAGE_SELECTOR,
+    boundsRef: fieldBounds,
+    onPlace: onMouseClick,
+  });
 
   const onFieldResize = useCallback(
     (node: HTMLElement, index: number) => {
@@ -401,42 +382,6 @@ export const AddTemplateFieldsFormPartial = ({
     },
     [getFieldPosition, localFields, update, handleAutoSave],
   );
-
-  useEffect(() => {
-    if (selectedField) {
-      window.addEventListener('mousemove', onMouseMove);
-      window.addEventListener('mouseup', onMouseClick);
-    }
-
-    return () => {
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseClick);
-    };
-  }, [onMouseClick, onMouseMove, selectedField]);
-
-  useEffect(() => {
-    const observer = new MutationObserver((_mutations) => {
-      const $page = document.querySelector(PDF_VIEWER_PAGE_SELECTOR);
-
-      if (!$page) {
-        return;
-      }
-
-      fieldBounds.current = {
-        height: Math.max(DEFAULT_HEIGHT_PX),
-        width: Math.max(DEFAULT_WIDTH_PX),
-      };
-    });
-
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
 
   useEffect(() => {
     setSelectedSigner(recipients[0]);
@@ -521,24 +466,27 @@ export const AddTemplateFieldsFormPartial = ({
             <div className="flex flex-col">
               {selectedField && (
                 <div
-                  className={cn(
-                    'pointer-events-none fixed z-50 flex cursor-pointer flex-col items-center justify-center rounded-[2px] bg-white text-muted-foreground ring-2 transition duration-200 [container-type:size] dark:text-muted',
-                    selectedSignerStyles?.base,
-                    {
-                      '-rotate-6 scale-90 opacity-50 dark:bg-black/20': !isFieldWithinBounds,
-                      'dark:text-black/60': isFieldWithinBounds,
-                    },
-                  )}
+                  ref={previewRef}
+                  className="pointer-events-none invisible fixed top-0 left-0 z-50 data-[ready=true]:visible"
                   style={{
-                    top: coords.y,
-                    left: coords.x,
                     height: fieldBounds.current.height,
                     width: fieldBounds.current.width,
                   }}
                 >
-                  <span className="text-[clamp(0.425rem,25cqw,0.825rem)]">
-                    {parseMessageDescriptor(_, FRIENDLY_FIELD_TYPE[selectedField])}
-                  </span>
+                  <div
+                    className={cn(
+                      'flex h-full w-full cursor-pointer flex-col items-center justify-center rounded-[2px] bg-white text-muted-foreground ring-2 transition duration-200 [container-type:size] dark:text-muted',
+                      selectedSignerStyles?.base,
+                      {
+                        '-rotate-6 scale-90 opacity-50 dark:bg-black/20': !isFieldWithinBounds,
+                        'dark:text-black/60': isFieldWithinBounds,
+                      },
+                    )}
+                  >
+                    <span className="text-[clamp(0.425rem,25cqw,0.825rem)]">
+                      {parseMessageDescriptor(_, FRIENDLY_FIELD_TYPE[selectedField])}
+                    </span>
+                  </div>
                 </div>
               )}
 
