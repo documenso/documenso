@@ -106,18 +106,18 @@ const getClipBounds = ($element: Element): RectBounds => {
 
   while ($current && $current !== document.body && $current !== document.documentElement) {
     const style = window.getComputedStyle($current);
-    const clipsX = style.overflowX !== 'visible';
-    const clipsY = style.overflowY !== 'visible';
+    const isClippingX = style.overflowX !== 'visible';
+    const isClippingY = style.overflowY !== 'visible';
 
-    if (clipsX || clipsY) {
+    if (isClippingX || isClippingY) {
       const rect = $current.getBoundingClientRect();
 
-      if (clipsX) {
+      if (isClippingX) {
         left = Math.max(left, rect.left);
         right = Math.min(right, rect.right);
       }
 
-      if (clipsY) {
+      if (isClippingY) {
         top = Math.max(top, rect.top);
         bottom = Math.min(bottom, rect.bottom);
       }

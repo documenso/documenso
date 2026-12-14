@@ -1,6 +1,7 @@
 import { getBoundingClientRect } from '@documenso/lib/client-only/get-bounding-client-rect';
 import { useDocumentElement, usePlacementPreview } from '@documenso/lib/client-only/hooks/use-document-element';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
+import { useCurrentEnvelopeRender } from '@documenso/lib/client-only/providers/envelope-render-provider';
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
 import {
@@ -83,6 +84,7 @@ type EnvelopeEditorContentDragDropProps = {
 
 export const EnvelopeEditorContentDragDrop = ({ selectedEnvelopeItemId }: EnvelopeEditorContentDragDropProps) => {
   const { envelope, editorContents, setIsPlacingItem } = useCurrentEnvelopeEditor();
+  const { viewerControls } = useCurrentEnvelopeRender();
 
   const organisation = useCurrentOrganisation();
 
@@ -110,14 +112,24 @@ export const EnvelopeEditorContentDragDrop = ({ selectedEnvelopeItemId }: Envelo
 
   const { isWithinPageBounds, getPage } = useDocumentElement();
 
-  const dragBounds = useMemo(() => {
-    const $page = typeof document !== 'undefined' ? document.querySelector(PDF_VIEWER_PAGE_SELECTOR) : null;
-
-    return $page ? resolveDragBounds(selectedContent, $page) : { width: DEFAULT_WIDTH_PX, height: DEFAULT_HEIGHT_PX };
-  }, [selectedContent]);
+  const [dragBounds, setDragBounds] = useState({
+    width: DEFAULT_WIDTH_PX,
+    height: DEFAULT_HEIGHT_PX,
+  });
 
   const contentBounds = useRef(dragBounds);
   contentBounds.current = dragBounds;
+
+  useEffect(() => {
+    const $page = document.querySelector(PDF_VIEWER_PAGE_SELECTOR);
+
+    const nextBounds = $page
+      ? resolveDragBounds(selectedContent, $page)
+      : { width: DEFAULT_WIDTH_PX, height: DEFAULT_HEIGHT_PX };
+
+    contentBounds.current = nextBounds;
+    setDragBounds(nextBounds);
+  }, [selectedContent, viewerControls.zoom, selectedEnvelopeItemId]);
 
   const onMouseClick = useCallback(
     (event: MouseEvent) => {

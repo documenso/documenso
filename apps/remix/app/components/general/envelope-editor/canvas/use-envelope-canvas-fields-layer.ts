@@ -14,10 +14,10 @@ import { MIN_FIELD_HEIGHT_PX, MIN_FIELD_WIDTH_PX } from '@documenso/lib/universa
 import { renderField } from '@documenso/lib/universal/field-renderer/render-field';
 import { getClientSideFieldTranslations } from '@documenso/lib/utils/fields';
 import { getOverlappingFieldPairs } from '@documenso/lib/utils/fields-overlap';
+import { canRecipientFieldsBeModified } from '@documenso/lib/utils/recipients';
 import type { TRecipientColor } from '@documenso/ui/lib/recipient-colors';
 import { useLingui } from '@lingui/react/macro';
 import type { FieldType } from '@prisma/client';
-import { RecipientRole, SigningStatus } from '@prisma/client';
 import Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -81,28 +81,13 @@ export const useEnvelopeCanvasFieldsLayer = ({
   const fieldTranslations = useMemo(() => getClientSideFieldTranslations(i18n), [i18n]);
 
   const editableRecipientIds = useMemo(() => {
-    const recipientsWithInsertedFields = new Set<number>();
+    const insertedFields = envelope.fields.filter((field) => field.inserted);
 
-    for (const field of envelope.fields) {
-      if (field.inserted) {
-        recipientsWithInsertedFields.add(field.recipientId);
-      }
-    }
-
-    const editable = new Set<number>();
-
-    for (const recipient of envelope.recipients) {
-      if (
-        recipient.role !== RecipientRole.CC &&
-        recipient.role !== RecipientRole.VIEWER &&
-        recipient.signingStatus !== SigningStatus.SIGNED &&
-        !recipientsWithInsertedFields.has(recipient.id)
-      ) {
-        editable.add(recipient.id);
-      }
-    }
-
-    return editable;
+    return new Set(
+      envelope.recipients
+        .filter((recipient) => canRecipientFieldsBeModified(recipient, insertedFields))
+        .map((recipient) => recipient.id),
+    );
   }, [envelope.recipients, envelope.fields]);
 
   const renderedFieldsRef = useRef<{
@@ -241,13 +226,13 @@ export const useEnvelopeCanvasFieldsLayer = ({
    * the field, and sits on top of the field's own rect (which is re-styled on
    * every render and would otherwise clobber a direct stroke change).
    */
-  const syncOverlapHighlight = (fieldGroup: Konva.Group, isOverlapping: boolean, currentlyTransforming: boolean) => {
+  const syncOverlapHighlight = (fieldGroup: Konva.Group, isOverlapping: boolean, isCurrentlyTransforming: boolean) => {
     const existingHighlight = fieldGroup.findOne('.field-overlap-highlight');
 
     // Skip while a field is actively being dragged/resized. The highlight is driven
     // by debounced field data, so it would lag behind and distort during the gesture.
     // It is repainted once the gesture settles (the effect re-runs on isTransforming).
-    if (currentlyTransforming || !isOverlapping) {
+    if (isCurrentlyTransforming || !isOverlapping) {
       existingHighlight?.destroy();
       return;
     }

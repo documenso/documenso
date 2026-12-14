@@ -226,12 +226,11 @@ export default function PDFViewer({
             }
           }
         } else {
-          if (uncachedPdfRef.current) {
-            await uncachedPdfRef.current.destroy();
-          }
+          const previousUncachedPdf = uncachedPdfRef.current;
 
-          // eslint-disable-next-line require-atomic-updates
           uncachedPdfRef.current = loadedPdf;
+
+          void previousUncachedPdf?.destroy();
         }
 
         nextDocumentKeyRef.current += 1;
