@@ -121,7 +121,12 @@ export const EnvelopeEditorContentDragDrop = ({ selectedEnvelopeItemId }: Envelo
   const onMouseMove = useCallback(
     (event: MouseEvent) => {
       setIsContentWithinBounds(
-        isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, contentBounds.current.width, contentBounds.current.height),
+        isWithinPageBounds(
+          event,
+          getPage(event, PDF_VIEWER_PAGE_SELECTOR),
+          contentBounds.current.width,
+          contentBounds.current.height,
+        ),
       );
 
       setCoords({
@@ -129,7 +134,7 @@ export const EnvelopeEditorContentDragDrop = ({ selectedEnvelopeItemId }: Envelo
         y: event.clientY - contentBounds.current.height / 2,
       });
     },
-    [isWithinPageBounds],
+    [getPage, isWithinPageBounds],
   );
 
   const onMouseClick = useCallback(
@@ -140,10 +145,7 @@ export const EnvelopeEditorContentDragDrop = ({ selectedEnvelopeItemId }: Envelo
 
       const $page = getPage(event, PDF_VIEWER_PAGE_SELECTOR);
 
-      if (
-        !$page ||
-        !isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, contentBounds.current.width, contentBounds.current.height)
-      ) {
+      if (!$page || !isWithinPageBounds(event, $page, contentBounds.current.width, contentBounds.current.height)) {
         setSelectedContent(null);
         return;
       }
@@ -176,7 +178,7 @@ export const EnvelopeEditorContentDragDrop = ({ selectedEnvelopeItemId }: Envelo
       setIsContentWithinBounds(false);
       setSelectedContent(null);
     },
-    [isWithinPageBounds, selectedContent, selectedEnvelopeItemId, getPage, editorContents],
+    [getPage, isWithinPageBounds, selectedContent, selectedEnvelopeItemId, editorContents],
   );
 
   const selectedContentRef = useLatestRef(selectedContent);

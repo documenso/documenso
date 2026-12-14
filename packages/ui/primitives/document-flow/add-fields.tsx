@@ -247,7 +247,12 @@ export const AddFieldsFormPartial = ({
   const onMouseMove = useCallback(
     (event: MouseEvent) => {
       setIsFieldWithinBounds(
-        isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, fieldBounds.current.width, fieldBounds.current.height),
+        isWithinPageBounds(
+          event,
+          getPage(event, PDF_VIEWER_PAGE_SELECTOR),
+          fieldBounds.current.width,
+          fieldBounds.current.height,
+        ),
       );
 
       setCoords({
@@ -255,7 +260,7 @@ export const AddFieldsFormPartial = ({
         y: event.clientY - fieldBounds.current.height / 2,
       });
     },
-    [isWithinPageBounds],
+    [getPage, isWithinPageBounds],
   );
 
   const onMouseClick = useCallback(
@@ -266,10 +271,7 @@ export const AddFieldsFormPartial = ({
 
       const $page = getPage(event, PDF_VIEWER_PAGE_SELECTOR);
 
-      if (
-        !$page ||
-        !isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, fieldBounds.current.width, fieldBounds.current.height)
-      ) {
+      if (!$page || !isWithinPageBounds(event, $page, fieldBounds.current.width, fieldBounds.current.height)) {
         setSelectedField(null);
         return;
       }

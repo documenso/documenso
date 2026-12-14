@@ -2,6 +2,7 @@ import { useCurrentEnvelopeRender } from '@documenso/lib/client-only/providers/e
 import { cn } from '@documenso/ui/lib/utils';
 import { ScrollArea, ScrollBar } from '@documenso/ui/primitives/scroll-area';
 import { Plural } from '@lingui/react/macro';
+import { useMemo } from 'react';
 
 type EnvelopeItemSelectorProps = {
   number: number;
@@ -67,6 +68,19 @@ export const EnvelopeRendererFileSelector = ({
 }: EnvelopeRendererFileSelectorProps) => {
   const { envelopeItems, currentEnvelopeItem, setCurrentEnvelopeItem } = useCurrentEnvelopeRender();
 
+  const showFieldCounts = secondaryOverride == null;
+  const fieldCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+
+    if (showFieldCounts) {
+      for (const { envelopeItemId } of fields) {
+        counts.set(envelopeItemId, (counts.get(envelopeItemId) ?? 0) + 1);
+      }
+    }
+
+    return counts;
+  }, [fields, showFieldCounts]);
+
   return (
     <ScrollArea className={cn('h-fit w-full flex-shrink-0 px-4 pt-4 pb-1.5', className)}>
       <div className="flex w-max space-x-2 pb-2.5">
@@ -76,13 +90,7 @@ export const EnvelopeRendererFileSelector = ({
             number={i + 1}
             primaryText={doc.title}
             secondaryText={
-              secondaryOverride ?? (
-                <Plural
-                  one="1 Field"
-                  other="# Fields"
-                  value={fields.filter((field) => field.envelopeItemId === doc.id).length}
-                />
-              )
+              secondaryOverride ?? <Plural one="1 Field" other="# Fields" value={fieldCounts.get(doc.id) ?? 0} />
             }
             isSelected={currentEnvelopeItem?.id === doc.id}
             buttonProps={{
