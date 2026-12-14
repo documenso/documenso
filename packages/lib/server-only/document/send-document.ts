@@ -58,6 +58,7 @@ import {
   type RenderedEnvelopeItem,
   renderContentsIntoEnvelopeItem,
 } from '../envelope-content/insert-contents-into-envelope-item';
+import { External2FA } from '../external-2fa/external-2fa';
 import { insertFormValuesInPdf } from '../pdf/insert-form-values-in-pdf';
 import { assertUserNotDisabled } from '../user/assert-user-not-disabled';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
@@ -242,6 +243,12 @@ export const sendDocument = async ({
         message: `Recipient ${recipient.id} requires an email because they have auth requirements.`,
       });
     }
+  });
+
+  await External2FA.assertDeliverable({
+    teamId: envelope.teamId,
+    documentAuth: envelope.authOptions,
+    recipients: envelope.recipients,
   });
 
   // An image content without an image renders nothing, so the document would

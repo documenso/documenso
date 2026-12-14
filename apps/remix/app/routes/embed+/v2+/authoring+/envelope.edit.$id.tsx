@@ -29,6 +29,7 @@ import { redirect, type ShouldRevalidateFunctionArgs } from 'react-router';
 
 import { EnvelopeEditor } from '~/components/general/envelope-editor/envelope-editor';
 import { EnvelopeEditorRenderProviderWrapper } from '~/components/general/envelope-editor/envelope-editor-renderer-provider-wrapper';
+import { getEmbedAuthoringErrorPath } from '~/utils/embed-authoring-error';
 import { superLoaderJson, useSuperLoaderData } from '~/utils/super-json-loader';
 
 import type { Route } from './+types/envelope.edit.$id';
@@ -43,21 +44,21 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
   const { id } = params;
 
   if (!id || !id.startsWith('envelope_')) {
-    throw redirect(`/embed/v2/authoring/error/not-found`);
+    throw redirect(getEmbedAuthoringErrorPath('v2', 'invalid-id'));
   }
 
   // We know that the token is present because we're checking it in the parent _layout route
   const token = url.searchParams.get('token') || '';
 
   if (!token) {
-    throw new Response('Invalid token', { status: 404 });
+    throw redirect(getEmbedAuthoringErrorPath('v2', 'invalid-token'));
   }
 
   // We also know that the token is valid, but we need the userId + teamId
   const result = await verifyEmbeddingPresignToken({ token, scope: `envelopeId:${id}` }).catch(() => null);
 
   if (!result) {
-    throw new Error('Invalid token');
+    throw redirect(getEmbedAuthoringErrorPath('v2', 'invalid-token'));
   }
 
   const [settings, envelope] = await Promise.all([
@@ -77,13 +78,13 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
   ]);
 
   if (!envelope) {
-    throw redirect(`/embed/v2/authoring/error/not-found`);
+    throw redirect(getEmbedAuthoringErrorPath('v2', 'not-found'));
   }
 
   // V1 envelopes belong to the V1 embed editor. The V2 editor offers settings, such as field
   // groups, which the server rejects for V1 envelopes, so saving could never succeed.
   if (envelope.internalVersion !== 2) {
-    throw redirect(`/embed/v2/authoring/error/not-found`);
+    throw redirect(getEmbedAuthoringErrorPath('v2', 'version-mismatch'));
   }
 
   const organisationEmails = await prisma.organisationEmail.findMany({

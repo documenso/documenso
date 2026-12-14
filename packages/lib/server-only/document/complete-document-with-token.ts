@@ -7,11 +7,8 @@ import { assertRecipientFieldsComplete } from '@documenso/lib/utils/signing-item
 import { prisma } from '@documenso/prisma';
 import {
   DocumentSigningOrder,
-  DocumentStatus,
-  type Envelope,
   EnvelopeType,
   FieldType,
-  type Recipient,
   RecipientRole,
   SigningStatus,
   WebhookTriggerEvents,
@@ -21,19 +18,19 @@ import { DateTime } from 'luxon';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
 import type { TRecipientAccessAuth } from '../../types/document-auth';
-import { DocumentAuth } from '../../types/document-auth';
 import { isTspEnvelope } from '../../types/signature-level';
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { getRecipientsInActiveSigningStep, isRecipientTurnBySigningOrder } from '../../utils/recipient-groups';
-import { assertRecipientNotExpired, isRecipientBefore } from '../../utils/recipients';
+import { isRecipientBefore } from '../../utils/recipients';
 import { lockEnvelope } from '../envelope/lock-envelope';
 import { getIsRecipientsTurnToSign } from '../recipient/get-is-recipient-turn';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
-import { isRecipientAuthorized } from './is-recipient-authorized';
+import { assertRecipientAccess2FA } from './assert-recipient-access-2fa';
+import { assertRecipientCanComplete } from './assert-recipient-can-complete';
 
 export type CompleteDocumentWithTokenOptions = {
   token: string;
@@ -121,63 +118,7 @@ export const completeDocumentWithToken = async ({
     }
   }
 
-  // Check ACCESS AUTH 2FA validation during document completion
-  const { derivedRecipientAccessAuth } = extractDocumentAuthMethods({
-    documentAuth: envelope.authOptions,
-    recipientAuth: recipient.authOptions,
-  });
-
-  if (derivedRecipientAccessAuth.includes(DocumentAuth.TWO_FACTOR_AUTH)) {
-    if (!accessAuthOptions) {
-      throw new AppError(AppErrorCode.UNAUTHORIZED, {
-        message: 'Access authentication required',
-      });
-    }
-
-    if (!recipient.email.trim()) {
-      throw new AppError(AppErrorCode.INVALID_REQUEST, {
-        message: `Recipient ${recipient.id} requires an email because they have auth requirements.`,
-      });
-    }
-
-    const isValid = await isRecipientAuthorized({
-      type: 'ACCESS_2FA',
-      documentAuthOptions: envelope.authOptions,
-      recipient: recipient,
-      userId, // Can be undefined for non-account recipients
-      authOptions: accessAuthOptions,
-    });
-
-    if (!isValid) {
-      await prisma.documentAuditLog.create({
-        data: createDocumentAuditLogData({
-          type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_ACCESS_AUTH_2FA_FAILED,
-          envelopeId: envelope.id,
-          data: {
-            recipientId: recipient.id,
-            recipientName: recipient.name,
-            recipientEmail: recipient.email,
-          },
-        }),
-      });
-
-      throw new AppError(AppErrorCode.TWO_FACTOR_AUTH_FAILED, {
-        message: 'Invalid 2FA authentication',
-      });
-    }
-
-    await prisma.documentAuditLog.create({
-      data: createDocumentAuditLogData({
-        type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_ACCESS_AUTH_2FA_VALIDATED,
-        envelopeId: envelope.id,
-        data: {
-          recipientId: recipient.id,
-          recipientName: recipient.name,
-          recipientEmail: recipient.email,
-        },
-      }),
-    });
-  }
+  await assertRecipientAccess2FA({ envelope, recipient, accessAuthOptions, userId, requestMetadata });
 
   // Signing a field takes the same lock, so no field can change between the checks below and
   // the recipient being marked as signed.
@@ -554,45 +495,4 @@ export const completeDocumentWithToken = async ({
     userId: updatedDocument.userId,
     teamId: updatedDocument.teamId ?? undefined,
   });
-};
-
-const assertRecipientCanComplete = (
-  envelope: Pick<Envelope, 'id' | 'status'>,
-  recipient: Pick<Recipient, 'id' | 'signingStatus' | 'expiresAt'>,
-) => {
-  // A retried or duplicate completion request for an already signed
-  // recipient throws a code the router resolves idempotently. This must be
-  // checked before the envelope status guard since the envelope may have
-  // been completed and sealed by the recipient's original request.
-  if (recipient.signingStatus === SigningStatus.SIGNED) {
-    throw new AppError(AppErrorCode.RECIPIENT_ALREADY_SIGNED, {
-      message: `Recipient ${recipient.id} has already signed`,
-      statusCode: 400,
-    });
-  }
-
-  if (envelope.status !== DocumentStatus.PENDING) {
-    const envelopeStatusErrorCode: Record<DocumentStatus, AppErrorCode> = {
-      [DocumentStatus.DRAFT]: AppErrorCode.ENVELOPE_DRAFT,
-      [DocumentStatus.COMPLETED]: AppErrorCode.ENVELOPE_COMPLETED,
-      [DocumentStatus.REJECTED]: AppErrorCode.ENVELOPE_REJECTED,
-      [DocumentStatus.CANCELLED]: AppErrorCode.ENVELOPE_CANCELLED,
-      // Unreachable: guarded by the status check above.
-      [DocumentStatus.PENDING]: AppErrorCode.INVALID_REQUEST,
-    };
-
-    throw new AppError(envelopeStatusErrorCode[envelope.status], {
-      message: `Document ${envelope.id} must be pending to be completed, found ${envelope.status}`,
-      statusCode: 400,
-    });
-  }
-
-  assertRecipientNotExpired(recipient);
-
-  if (recipient.signingStatus === SigningStatus.REJECTED) {
-    throw new AppError(AppErrorCode.UNKNOWN_ERROR, {
-      message: 'Recipient has already rejected the document',
-      statusCode: 400,
-    });
-  }
 };

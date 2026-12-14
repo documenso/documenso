@@ -73,6 +73,7 @@ import {
   RENDER_CONTENTS_CONCURRENCY,
   renderContentsOntoPdf,
 } from '../envelope-content/insert-contents-into-envelope-item';
+import { External2FA } from '../external-2fa/external-2fa';
 import { assertOrganisationRatesAndLimits } from '../rate-limit/assert-organisation-rates-and-limits';
 import { assignOmittedRecipientSigningOrders } from '../recipient/assign-omitted-recipient-signing-orders';
 import { resolveSignatureLevel } from '../signature-level/resolve-signature-level';
@@ -260,10 +261,22 @@ export const createDocumentFromDirectTemplate = async ({
 
   let directRecipientName = user?.name || initialDirectRecipientName;
 
+  const { derivedRecipientAccessAuth: directRecipientAccessAuth } = extractDocumentAuthMethods({
+    documentAuth: directTemplateEnvelope.authOptions,
+    recipientAuth: directTemplateRecipient.authOptions,
+  });
+
+  // The direct recipient signs as they submit, with no step that could ask for a code.
+  if (directRecipientAccessAuth.includes(DocumentAccessAuth.EXTERNAL_TWO_FACTOR_AUTH)) {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'External 2FA is not supported for the direct recipient of a template',
+    });
+  }
+
   // Ensure typesafety when we add more options.
   const isAccessAuthValid = match(derivedRecipientAccessAuth.at(0))
     .with(DocumentAccessAuth.ACCOUNT, () => user && user?.email === directRecipientEmail)
-    .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => false) // Not supported for direct templates
+    .with(DocumentAccessAuth.TWO_FACTOR_AUTH, DocumentAccessAuth.EXTERNAL_TWO_FACTOR_AUTH, () => false) // Not supported for direct templates
     .with(undefined, () => true)
     .exhaustive();
 
@@ -276,6 +289,13 @@ export const createDocumentFromDirectTemplate = async ({
   const nonDirectTemplateRecipients = directTemplateEnvelope.recipients.filter(
     (recipient) => recipient.id !== directTemplateRecipient.id,
   );
+
+  // Mirrors the check in `sendDocument`, whose errors are swallowed once the document has been created.
+  await External2FA.assertDeliverable({
+    teamId: directTemplateEnvelope.teamId,
+    documentAuth: directTemplateEnvelope.authOptions,
+    recipients: nonDirectTemplateRecipients,
+  });
 
   // Number unordered recipients by template position since the copies get new ids.
   const signingOrderByTemplateRecipientId = new Map(
@@ -367,6 +387,7 @@ export const createDocumentFromDirectTemplate = async ({
       const derivedRecipientActionAuth = await validateFieldAuth({
         documentAuthOptions: directTemplateEnvelope.authOptions,
         recipient: {
+          id: directTemplateRecipient.id,
           authOptions: directTemplateRecipient.authOptions,
           email: directRecipientEmail,
           envelopeId: directTemplateEnvelope.id,

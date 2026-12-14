@@ -1,6 +1,7 @@
 import { prisma } from '@documenso/prisma';
 import { TEAM_MEMBER_ROLE_PERMISSIONS_MAP } from '../../constants/teams';
 import { AppError, AppErrorCode } from '../../errors/app-error';
+import { WEBHOOK_VERSION } from '../../types/webhook-v2';
 import { buildTeamWhereQuery } from '../../utils/teams';
 
 export const getWebhooksByTeamId = async (teamId: number, userId: number) => {
@@ -21,6 +22,7 @@ export const getWebhooksByTeamId = async (teamId: number, userId: number) => {
   return await prisma.webhook.findMany({
     where: {
       teamId,
+      version: WEBHOOK_VERSION.V1,
     },
     orderBy: {
       createdAt: 'desc',

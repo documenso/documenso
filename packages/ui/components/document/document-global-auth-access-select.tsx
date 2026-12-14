@@ -30,10 +30,18 @@ export const DocumentGlobalAuthAccessSelect = ({
       value: '-1',
       label: _(msg`No restrictions`),
     },
-    ...Object.values(DocumentAccessAuth).map((authType) => ({
-      value: authType,
-      label: _(DOCUMENT_AUTH_TYPES[authType].value),
-    })),
+    ...Object.values(DocumentAccessAuth)
+      // External 2FA is set through the API. Keep it visible when it is already set, so a save does not drop it.
+      .filter(
+        (authType) =>
+          authType !== DocumentAccessAuth.EXTERNAL_TWO_FACTOR_AUTH ||
+          value?.includes(authType) ||
+          defaultValue?.includes(authType),
+      )
+      .map((authType) => ({
+        value: authType,
+        label: _(DOCUMENT_AUTH_TYPES[authType].value),
+      })),
   ];
 
   // Convert string array to Option array for MultiSelect
