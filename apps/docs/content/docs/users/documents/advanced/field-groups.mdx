@@ -113,8 +113,8 @@ On a computer, when a recipient hovers the mouse over a grouped field, the whole
 
 Phones and tablets have no hover. On a touch device, the bar appears when **Next Field** takes the recipient to a group.
 
-<div className="flex flex-wrap gap-4">
-  <figure className="flex flex-col items-start justify-between">
+<div className="flex flex-wrap items-start gap-4">
+  <figure>
     <img
       src="/field-groups/signing-group-bar.webp"
       alt="Hovering the mouse over a grouped text field on a computer: the Grouped field 2 of 2 bar appears above it"
@@ -122,9 +122,9 @@ Phones and tablets have no hover. On a touch device, the bar appears when **Next
       height={91}
       className="rounded-lg"
     />
-    <figcaption>Mouse (hover)</figcaption>
+    <figcaption className="mt-2 text-center text-xs text-fd-muted-foreground">Mouse (hover)</figcaption>
   </figure>
-  <figure className="flex flex-col items-start justify-between">
+  <figure>
     <img
       src="/field-groups/signing-group-bar-touch.webp"
       alt="After tapping Next Field on a tablet: the Grouped field 1 of 2 bar appears above the first text field in the group, with a Click to insert field prompt below it"
@@ -132,7 +132,7 @@ Phones and tablets have no hover. On a touch device, the bar appears when **Next
       height={125}
       className="rounded-lg"
     />
-    <figcaption>Touch (Next Field)</figcaption>
+    <figcaption className="mt-2 text-center text-xs text-fd-muted-foreground">Touch (Next Field)</figcaption>
   </figure>
 </div>
 
