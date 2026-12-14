@@ -1,6 +1,6 @@
 ---
 title: Field Groups
-description: Link fields together so recipients fill in a value once, or choose from options spread across a document.
+description: Link fields so recipients fill in a value once or pick options across pages.
 ---
 
 import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
@@ -16,9 +16,7 @@ Groups are useful when:
 - **The same answer appears in several places.** A contract mentions the client's company name on three pages. The recipient types it once and all three fields fill in.
 - **One question is spread across the document.** A form lists services in two columns, and you want the recipient to pick at least two in total.
 
-Fields in a group can be on different pages, or in different files within the same document.
-
-This video shows how to create a group and what your recipient sees. The sections below cover each step and setting in writing.
+Fields in a group can be on different pages or in different files within the same document.
 
 <video
   controls
@@ -91,7 +89,7 @@ Duplicating a grouped field keeps the copy in the same group. To repeat a value 
 
 ## Set a Rule for a Checkbox Group
 
-Checkbox rules apply to the group as a whole. With **Select at least 2**, the recipient can tick two options in one field, or one option in each of two fields.
+Checkbox rules apply to the group as a whole. With **Select at least 2**, the recipient can tick two options in one field or one option in each of two fields.
 
 Select any checkbox field in the group, then choose a rule and a number under **Validation**. The other fields in the group update to match.
 
@@ -113,6 +111,8 @@ Appearance settings, such as font size and text alignment, stay separate. You ca
 
 When a recipient hovers over a grouped field, the whole group is highlighted. A bar above the field shows its position in the group, with arrows to move between the fields. Filling in one field fills in the rest of the group.
 
+![The Grouped field 2 of 2 bar above the second checkbox field in a group on the signing page, with both fields in the group highlighted](/field-groups/signing-group-bar.webp)
+
 For checkbox groups, recipients can tick options freely. If the selection doesn't meet your rule, they see a message explaining what is needed and cannot complete the document until they fix it.
 
 A few details to know:
@@ -133,7 +133,7 @@ Changing a field's type or recipient also removes it from its group.
 
 <Callout type="warn">
   If a checkbox group no longer has enough options to meet its rule, the rule is removed from the
-  group. This can happen when you delete a field, an option, or a file. The editor shows a **Group
+  group. This can happen when you delete a field, an option or a file. The editor shows a **Group
   validation removed** message, so check the group and set a new rule if you still need one.
 </Callout>
 
@@ -141,11 +141,11 @@ Changing a field's type or recipient also removes it from its group.
 
 <Accordions type="multiple">
   <Accordion title="There is no Group ID setting">
-    Check that the field is a type that can be grouped. If it is, the document may have been created with the legacy editor. Create a new document to use groups.
+    Check that the field is a type that can be grouped. If it is, the document may be an older V1 document. Field groups are only available on V2 documents and templates. V1 documents and templates open in the legacy editor and do not have this feature. Create a new document to use groups.
   </Accordion>
 
   <Accordion title="Group ID is used by fields of a different type or recipient">
-    Another group already uses that name. Choose a different **Group ID**, or check that the field has the right type and recipient.
+    Another group already uses that name. Choose a different **Group ID** or check that the field has the right type and recipient.
   </Accordion>
 
   <Accordion title="My group is missing from the list">
