@@ -52,14 +52,13 @@ Documenso expects the fragment to be **base64** of:
 | `css` | `string` | Inject custom CSS into the embed. |
 | `cssVars` | `object` | Override embed CSS variables (see the CSS Variables page). |
 
-<Callout title="allowDocumentRejection and the document's own setting">
-  Two settings control whether a recipient can reject a document in an embed, and both must allow it:
+<Callout type="info" title="Allow Document Rejection">
+  Both settings must be `true` for the **Reject** button to appear.
 
-  - `allowDocumentRejection` above, which you pass per embed. It only controls your embed's UI and defaults to `false`.
-  - The document's own "Allow Document Rejection" setting. Its default comes from the organisation or team document
-    preferences, and it can be changed per document in the editor or through the API (`meta.allowDocumentRejection`).
-    When it is disabled, the reject option stays hidden even if you pass `allowDocumentRejection: true`, and the server
-    refuses rejection requests for that document.
+  - `allowDocumentRejection` controls button visibility in the embed and defaults to `false`.
+  - `meta.allowDocumentRejection` controls whether recipients can reject the document and is enforced by the server.
+
+  The document setting defaults to your organisation or team preference. You can override it per document in the editor or through the API.
 </Callout>
 
 #### Example

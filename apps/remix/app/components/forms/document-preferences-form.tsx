@@ -535,10 +535,7 @@ export const DocumentPreferencesForm = ({ settings, onFormSubmit, canInherit }: 
                 </FormControl>
 
                 <FormDescription>
-                  <Trans>
-                    Controls whether recipients can reject newly created documents from the signing page. Existing
-                    documents keep their current setting. You can change it per document in the document settings.
-                  </Trans>
+                  <Trans>Controls whether recipients can reject documents from the signing page.</Trans>
                 </FormDescription>
               </InheritableField>
             )}

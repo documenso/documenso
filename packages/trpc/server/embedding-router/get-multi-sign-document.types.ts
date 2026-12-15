@@ -34,7 +34,7 @@ export const ZGetMultiSignDocumentResponseSchema = ZDocumentLiteSchema.extend({
     allowDocumentRejection: true,
     language: true,
     emailSettings: true,
-  }).nullable(),
+  }),
   fields: z.array(
     FieldSchema.extend({
       recipient: ZRecipientLiteSchema,

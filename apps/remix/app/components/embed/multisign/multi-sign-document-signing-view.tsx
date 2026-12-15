@@ -199,6 +199,8 @@ export const MultiSignDocumentSigningView = ({
   };
 
   const onRejected = (reason: string) => {
+    onBack();
+
     if (onDocumentRejected && document) {
       onDocumentRejected({
         token,
@@ -242,7 +244,7 @@ export const MultiSignDocumentSigningView = ({
                 </Button>
               </div>
 
-              {allowDocumentRejection && (document.documentMeta?.allowDocumentRejection ?? true) && (
+              {allowDocumentRejection && document.documentMeta.allowDocumentRejection && (
                 <div className="embed--Actions mt-8 mb-4 flex w-full flex-row-reverse items-baseline justify-between">
                   <DocumentSigningRejectDialog documentId={document.id} token={token} onRejected={onRejected} />
                 </div>
@@ -351,9 +353,9 @@ export const MultiSignDocumentSigningView = ({
                                     fullName={fullName}
                                     value={signature ?? ''}
                                     onChange={(v) => setSignature(v ?? '')}
-                                    typedSignatureEnabled={document.documentMeta?.typedSignatureEnabled}
-                                    uploadSignatureEnabled={document.documentMeta?.uploadSignatureEnabled}
-                                    drawSignatureEnabled={document.documentMeta?.drawSignatureEnabled}
+                                    typedSignatureEnabled={document.documentMeta.typedSignatureEnabled}
+                                    uploadSignatureEnabled={document.documentMeta.uploadSignatureEnabled}
+                                    drawSignatureEnabled={document.documentMeta.drawSignatureEnabled}
                                   />
                                 </div>
                               )}
@@ -399,7 +401,7 @@ export const MultiSignDocumentSigningView = ({
 
                 {/* Completed fields */}
                 {document.status !== DocumentStatus.COMPLETED && (
-                  <DocumentReadOnlyFields documentMeta={document.documentMeta ?? undefined} fields={completedFields} />
+                  <DocumentReadOnlyFields documentMeta={document.documentMeta} fields={completedFields} />
                 )}
               </div>
             </>

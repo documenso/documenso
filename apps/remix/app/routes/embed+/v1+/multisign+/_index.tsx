@@ -334,6 +334,7 @@ export default function MultisignPage() {
                 onDocumentError={onDocumentError}
                 onDocumentReady={onDocumentReady}
                 isNameLocked={isNameLocked}
+                allowDocumentRejection={allowDocumentRejection}
               />
             </DocumentSigningRecipientProvider>
           </DocumentSigningAuthProvider>
