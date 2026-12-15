@@ -1,5 +1,10 @@
-import { ZFieldSchema } from '@documenso/lib/types/field';
-import { ZEnvelopeFieldAndMetaSchema } from '@documenso/lib/types/field-meta';
+import {
+  refineFieldGroupIdAllowedForType,
+  ZFieldExternalIdSchema,
+  ZFieldGroupIdSchema,
+  ZFieldSchema,
+} from '@documenso/lib/types/field';
+import { ZFieldAndMetaSchema } from '@documenso/lib/types/field-meta';
 import { z } from 'zod';
 
 import type { TrpcRouteMeta } from '../../trpc';
@@ -15,7 +20,7 @@ export const updateEnvelopeFieldsMeta: TrpcRouteMeta = {
   },
 };
 
-const ZUpdateFieldBaseSchema = ZEnvelopeFieldAndMetaSchema.and(
+const ZUpdateFieldBaseSchema = ZFieldAndMetaSchema.and(
   z.object({
     id: z.number().describe('The ID of the field to update.'),
     envelopeItemId: z
@@ -24,6 +29,8 @@ const ZUpdateFieldBaseSchema = ZEnvelopeFieldAndMetaSchema.and(
       .describe(
         'The ID of the envelope item to put the field on. If not provided, field will be placed on the first item.',
       ),
+    groupId: ZFieldGroupIdSchema,
+    externalId: ZFieldExternalIdSchema,
   }),
 );
 
@@ -34,7 +41,9 @@ const ZUpdateFieldBaseSchema = ZEnvelopeFieldAndMetaSchema.and(
 //   ZUpdateFieldBaseSchema.and(ZPlaceholderPositionSchema),
 // ]);
 
-const ZUpdateFieldSchema = ZUpdateFieldBaseSchema.and(ZCoordinatePositionSchema.partial());
+const ZUpdateFieldSchema = ZUpdateFieldBaseSchema.and(ZCoordinatePositionSchema.partial()).superRefine(
+  refineFieldGroupIdAllowedForType,
+);
 
 export const ZUpdateEnvelopeFieldsRequestSchema = z.object({
   envelopeId: z.string(),

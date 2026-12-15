@@ -17,6 +17,8 @@ import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { assertRecipientNotExpired } from '../../utils/recipients';
+import { lockEnvelope } from '../envelope/lock-envelope';
+import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
 
 export type RejectDocumentWithTokenOptions = {
   token: string;
@@ -33,11 +35,7 @@ export async function rejectDocumentWithToken({ token, id, reason, requestMetada
       envelope: unsafeBuildEnvelopeIdQuery(id, EnvelopeType.DOCUMENT),
     },
     include: {
-      envelope: {
-        include: {
-          documentMeta: true,
-        },
-      },
+      envelope: true,
     },
   });
 
@@ -49,25 +47,61 @@ export async function rejectDocumentWithToken({ token, id, reason, requestMetada
     });
   }
 
+  await assertSenderNotDisabled({ userId: envelope.userId });
+
   if (envelope.status !== DocumentStatus.PENDING) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, {
       message: `Document ${envelope.id} must be pending to reject`,
     });
   }
 
-  // Hiding the reject button on the signing page is not enough because the
-  // recipient can call this endpoint directly, so enforce the setting here.
-  if (!envelope.documentMeta.allowDocumentRejection) {
+  if (recipient.signingStatus !== SigningStatus.NOT_SIGNED) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, {
-      message: `Document ${envelope.id} does not allow rejection`,
+      message: `Recipient ${recipient.id} has already actioned this document`,
     });
   }
 
   assertRecipientNotExpired(recipient);
 
   // Update the recipient status to rejected
-  const [updatedRecipient] = await prisma.$transaction([
-    prisma.recipient.update({
+  const updatedRecipient = await prisma.$transaction(async (tx) => {
+    const lockedEnvelope = await lockEnvelope(tx, envelope.id);
+
+    const lockedRecipient = await tx.recipient.findFirst({
+      where: {
+        id: recipient.id,
+        envelopeId: envelope.id,
+      },
+    });
+
+    if (lockedEnvelope.status !== DocumentStatus.PENDING) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: `Document ${envelope.id} must be pending to reject`,
+      });
+    }
+
+    if (lockedRecipient?.signingStatus !== SigningStatus.NOT_SIGNED) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: `Recipient ${recipient.id} has already actioned this document`,
+      });
+    }
+
+    const documentMeta = await tx.documentMeta.findUniqueOrThrow({
+      where: {
+        id: envelope.documentMetaId,
+      },
+      select: {
+        allowDocumentRejection: true,
+      },
+    });
+
+    if (!documentMeta.allowDocumentRejection) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: `Document ${envelope.id} does not allow rejection`,
+      });
+    }
+
+    const updatedRecipient = await tx.recipient.update({
       where: {
         id: recipient.id,
       },
@@ -76,8 +110,9 @@ export async function rejectDocumentWithToken({ token, id, reason, requestMetada
         signingStatus: SigningStatus.REJECTED,
         rejectionReason: reason,
       },
-    }),
-    prisma.documentAuditLog.create({
+    });
+
+    await tx.documentAuditLog.create({
       data: createDocumentAuditLogData({
         envelopeId: envelope.id,
         type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_REJECTED,
@@ -94,8 +129,10 @@ export async function rejectDocumentWithToken({ token, id, reason, requestMetada
         },
         requestMetadata,
       }),
-    }),
-  ]);
+    });
+
+    return updatedRecipient;
+  });
 
   const legacyDocumentId = mapSecondaryIdToDocumentId(envelope.secondaryId);
 

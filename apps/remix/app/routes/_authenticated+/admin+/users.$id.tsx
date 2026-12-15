@@ -1,3 +1,4 @@
+import { IS_DOCUMENSO_CLOUD } from '@documenso/lib/constants/app';
 import { trpc } from '@documenso/trpc/react';
 import type { TGetUserResponse } from '@documenso/trpc/server/admin-router/get-user.types';
 import { ZUpdateUserRequestSchema } from '@documenso/trpc/server/admin-router/update-user.types';
@@ -20,7 +21,9 @@ import { AdminUserDeleteDialog } from '~/components/dialogs/admin-user-delete-di
 import { AdminUserDisableDialog } from '~/components/dialogs/admin-user-disable-dialog';
 import { AdminUserEnableDialog } from '~/components/dialogs/admin-user-enable-dialog';
 import { AdminUserResetTwoFactorDialog } from '~/components/dialogs/admin-user-reset-two-factor-dialog';
+import { AdminTagsSection } from '~/components/general/admin-tags-section';
 import { GenericErrorLayout } from '~/components/general/generic-error-layout';
+import { SettingsHeader } from '~/components/general/settings-header';
 import { AdminOrganisationsTable } from '~/components/tables/admin-organisations-table';
 import { AdminUserTeamsTable } from '~/components/tables/admin-user-teams-table';
 
@@ -115,12 +118,15 @@ const AdminUserPage = ({ user }: { user: TGetUserResponse }) => {
 
   return (
     <div>
-      <h2 className="font-semibold text-4xl">
-        <Trans>Manage {user?.name}'s profile</Trans>
-      </h2>
+      <SettingsHeader
+        hideDivider
+        title={<Trans>Manage {user?.name}'s profile</Trans>}
+        subtitle={<Trans>Update the user's details and roles</Trans>}
+      />
+
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
-          <fieldset className="mt-6 flex w-full flex-col gap-y-4">
+          <fieldset className="mt-4 flex w-full flex-col gap-y-4">
             <FormField
               control={form.control}
               name="name"
@@ -180,6 +186,14 @@ const AdminUserPage = ({ user }: { user: TGetUserResponse }) => {
       </Form>
 
       <hr className="my-8" />
+
+      {IS_DOCUMENSO_CLOUD() && (
+        <>
+          <AdminTagsSection subject={{ type: 'user', userId: user.id }} />
+
+          <hr className="my-8" />
+        </>
+      )}
 
       <div>
         <div className="mb-4 flex items-center justify-between">

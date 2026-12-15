@@ -17,6 +17,7 @@ import { match } from 'ts-pattern';
 import { EnvelopeDownloadDialog } from '~/components/dialogs/envelope-download-dialog';
 import { useEmbedSigningContext } from '~/components/embed/embed-signing-context';
 import { BrandingLogo } from '~/components/general/branding-logo';
+import { PublicLegalLinksDropdownMenuItems } from '~/components/general/public-legal-links';
 
 import { BrandingLogoIcon } from '../branding-logo-icon';
 import { DocumentSigningRejectDialog } from '../document-signing/document-signing-reject-dialog';
@@ -87,9 +88,11 @@ export const EnvelopeSignerHeader = () => {
 const MobileDropdownMenu = () => {
   const { envelope, recipient } = useRequiredEnvelopeSigningContext();
 
-  const { allowDocumentRejection = true } = useEmbedSigningContext() || {};
+  const embedSigningContext = useEmbedSigningContext();
 
-  // Both the document settings and the embed host (if any) must allow rejection.
+  const isEmbedSigning = embedSigningContext !== null;
+  const { allowDocumentRejection = true, allowDownloadPDF } = embedSigningContext || {};
+
   const isDocumentRejectionAllowed =
     envelope.type === EnvelopeType.DOCUMENT && envelope.documentMeta.allowDocumentRejection && allowDocumentRejection;
 
@@ -102,20 +105,22 @@ const MobileDropdownMenu = () => {
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end">
-        <EnvelopeDownloadDialog
-          envelopeId={envelope.id}
-          envelopeStatus={envelope.status}
-          envelopeItems={envelope.envelopeItems}
-          token={recipient.token}
-          trigger={
-            <DropdownMenuItem asChild onSelect={(e) => e.preventDefault()}>
-              <div>
-                <DownloadCloudIcon className="mr-2 h-4 w-4" />
-                <Trans>Download PDF</Trans>
-              </div>
-            </DropdownMenuItem>
-          }
-        />
+        {allowDownloadPDF !== false && (
+          <EnvelopeDownloadDialog
+            envelopeId={envelope.id}
+            envelopeStatus={envelope.status}
+            envelopeItems={envelope.envelopeItems}
+            token={recipient.token}
+            trigger={
+              <DropdownMenuItem asChild onSelect={(e) => e.preventDefault()}>
+                <div>
+                  <DownloadCloudIcon className="mr-2 h-4 w-4" />
+                  <Trans>Download PDF</Trans>
+                </div>
+              </DropdownMenuItem>
+            }
+          />
+        )}
 
         {isDocumentRejectionAllowed && (
           <DocumentSigningRejectDialog
@@ -131,6 +136,8 @@ const MobileDropdownMenu = () => {
             }
           />
         )}
+
+        {!isEmbedSigning && <PublicLegalLinksDropdownMenuItems />}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -7,6 +7,7 @@ import { createUserRoute } from './create-user';
 import { deleteDocumentRoute } from './delete-document';
 import { deleteOrganisationRoute } from './delete-organisation';
 import { deleteAdminOrganisationMemberRoute } from './delete-organisation-member';
+import { deleteRecipientRoute } from './delete-recipient';
 import { deleteSubscriptionClaimRoute } from './delete-subscription-claim';
 import { deleteAdminTeamMemberRoute } from './delete-team-member';
 import { deleteUserRoute } from './delete-user';
@@ -27,6 +28,7 @@ import { findOrganisationStatsRoute } from './find-organisation-stats';
 import { findSubscriptionClaimsRoute } from './find-subscription-claims';
 import { findUnsealedDocumentsRoute } from './find-unsealed-documents';
 import { findUserTeamsRoute } from './find-user-teams';
+import { findUsersRoute } from './find-users';
 import { getAdminOrganisationRoute } from './get-admin-organisation';
 import { getAdminTeamRoute } from './get-admin-team';
 import { getEmailDomainRoute } from './get-email-domain';
@@ -37,8 +39,20 @@ import { resealDocumentRoute } from './reseal-document';
 import { resetOrganisationMonthlyStatRoute } from './reset-organisation-monthly-stat';
 import { resetTwoFactorRoute } from './reset-two-factor-authentication';
 import { resyncLicenseRoute } from './resync-license';
+import { createAdminRuleRoute } from './rules/create-admin-rule';
+import { deleteAdminRuleRoute } from './rules/delete-admin-rule';
+import { findAdminRuleMatchesRoute } from './rules/find-admin-rule-matches';
+import { getAdminRuleRoute } from './rules/get-admin-rule';
+import { getAdminRulesRoute } from './rules/get-admin-rules';
+import { reorderAdminRulesRoute } from './rules/reorder-admin-rules';
+import { updateAdminRuleRoute } from './rules/update-admin-rule';
 import { swapOrganisationSubscriptionRoute } from './swap-organisation-subscription';
 import { syncOrganisationSubscriptionRoute } from './sync-organisation-subscription';
+import { createAdminTagRoute } from './tags/create-admin-tag';
+import { deleteAdminTagRoute } from './tags/delete-admin-tag';
+import { findAdminTagsRoute } from './tags/find-admin-tags';
+import { getAdminTagsRoute } from './tags/get-admin-tags';
+import { updateAdminTagRoute } from './tags/update-admin-tag';
 import { updateAdminOrganisationRoute } from './update-admin-organisation';
 import { updateOrganisationMemberRoleRoute } from './update-organisation-member-role';
 import { updateRecipientRoute } from './update-recipient';
@@ -80,6 +94,7 @@ export const adminRouter = router({
     resync: resyncLicenseRoute,
   },
   user: {
+    find: findUsersRoute,
     get: getUserRoute,
     create: createUserRoute,
     update: updateUserRoute,
@@ -88,6 +103,24 @@ export const adminRouter = router({
     disable: disableUserRoute,
     resetTwoFactor: resetTwoFactorRoute,
     findTeams: findUserTeamsRoute,
+  },
+  rule: {
+    get: getAdminRuleRoute,
+    getMany: getAdminRulesRoute,
+    create: createAdminRuleRoute,
+    update: updateAdminRuleRoute,
+    delete: deleteAdminRuleRoute,
+    reorder: reorderAdminRulesRoute,
+    matches: {
+      find: findAdminRuleMatchesRoute,
+    },
+  },
+  tag: {
+    find: findAdminTagsRoute,
+    getMany: getAdminTagsRoute,
+    create: createAdminTagRoute,
+    update: updateAdminTagRoute,
+    delete: deleteAdminTagRoute,
   },
   document: {
     find: findDocumentsRoute,
@@ -100,6 +133,7 @@ export const adminRouter = router({
   },
   recipient: {
     update: updateRecipientRoute,
+    delete: deleteRecipientRoute,
   },
   emailDomain: {
     find: findEmailDomainsRoute,
