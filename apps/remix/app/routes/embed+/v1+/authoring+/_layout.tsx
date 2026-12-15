@@ -8,11 +8,11 @@ import { dynamicActivate } from '@documenso/lib/utils/i18n';
 import { prisma } from '@documenso/prisma';
 import { TrpcProvider } from '@documenso/trpc/react';
 import { Spinner } from '@documenso/ui/primitives/spinner';
-import { Trans } from '@lingui/react/macro';
 import { useLayoutEffect, useState } from 'react';
-import { Outlet, useLoaderData } from 'react-router';
+import { Outlet, redirect, useLoaderData } from 'react-router';
 
 import { injectCss } from '~/utils/css-vars';
+import { getEmbedAuthoringErrorPath } from '~/utils/embed-authoring-error';
 
 import type { Route } from './+types/_layout';
 
@@ -22,67 +22,63 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
   const token = url.searchParams.get('token');
 
   if (!token) {
-    return {
-      hasValidToken: false,
-      token,
-    };
+    throw redirect(getEmbedAuthoringErrorPath('v1', 'invalid-token'));
   }
 
   const result = await verifyEmbeddingPresignToken({ token }).catch(() => null);
 
-  let allowEmbedAuthoringWhiteLabel = false;
+  if (!result) {
+    throw redirect(getEmbedAuthoringErrorPath('v1', 'invalid-token'));
+  }
 
-  if (result) {
-    const organisationClaim = await getOrganisationClaimByTeamId({
-      teamId: result.teamId,
-    });
+  const organisationClaim = await getOrganisationClaimByTeamId({
+    teamId: result.teamId,
+  });
 
-    allowEmbedAuthoringWhiteLabel = organisationClaim.flags.embedAuthoringWhiteLabel ?? false;
+  const allowEmbedAuthoringWhiteLabel = organisationClaim.flags.embedAuthoringWhiteLabel ?? false;
 
-    // Derive the kind of authoring session from the child route path, e.g.
-    // /embed/v1/authoring/document/create -> resource 'document', mode 'create'.
-    // Completed and error pages are not new sessions and are skipped.
-    const [resource, mode] = url.pathname.split('/').filter(Boolean).slice(3);
+  // Derive the kind of authoring session from the child route path, e.g.
+  // /embed/v1/authoring/document/create -> resource 'document', mode 'create'.
+  // Completed and error pages are not new sessions and are skipped.
+  const [resource, mode] = url.pathname.split('/').filter(Boolean).slice(3);
 
-    const isAuthoringSession =
-      (resource === 'document' || resource === 'template') && (mode === 'create' || mode === 'edit');
+  const isAuthoringSession =
+    (resource === 'document' || resource === 'template') && (mode === 'create' || mode === 'edit');
 
-    if (isAuthoringSession) {
-      fireAndForget(async () => {
-        const team = await prisma.team.findFirst({
-          where: {
-            id: result.teamId,
-          },
-          select: {
-            organisationId: true,
-          },
-        });
-
-        captureServerEvent({
-          event: 'App: Embed Session Started',
-          userId: result.userId,
-          organisationId: team?.organisationId,
-          teamId: result.teamId,
-          properties: {
-            type: 'authoring',
-            version: 'v1',
-            resource,
-            mode,
-          },
-        });
+  if (isAuthoringSession) {
+    fireAndForget(async () => {
+      const team = await prisma.team.findFirst({
+        where: {
+          id: result.teamId,
+        },
+        select: {
+          organisationId: true,
+        },
       });
-    }
+
+      captureServerEvent({
+        event: 'App: Embed Session Started',
+        userId: result.userId,
+        organisationId: team?.organisationId,
+        teamId: result.teamId,
+        properties: {
+          type: 'authoring',
+          version: 'v1',
+          resource,
+          mode,
+        },
+      });
+    });
   }
 
   return {
     token,
-    hasValidToken: !!result,
     allowEmbedAuthoringWhiteLabel,
   };
 };
 
 export default function AuthoringLayout() {
-  const { token, hasValidToken, allowEmbedAuthoringWhiteLabel } = useLoaderData<typeof loader>();
+  const { token, allowEmbedAuthoringWhiteLabel } = useLoaderData<typeof loader>();
 
   const [hasFinishedInit, setHasFinishedInit] = useState(false);
 
@@ -127,14 +123,6 @@ export default function AuthoringLayout() {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <Spinner />
-      </div>
-    );
-  }
-
-  if (!hasValidToken) {
-    return (
-      <div>
-        <Trans>Invalid embedding presign token provided</Trans>
       </div>
     );
   }
