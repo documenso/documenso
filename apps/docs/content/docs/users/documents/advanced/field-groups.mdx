@@ -1,6 +1,6 @@
 ---
 title: Field Groups
-description: Link fields together so recipients fill in a value once or pick options spread across documents.
+description: Link fields together so recipients fill in a value once or pick options spread across an envelope.
 ---
 
 import { Accordion, Accordions } from 'fumadocs-ui/components/accordion';
@@ -16,7 +16,7 @@ A field group links several fields so they act as one when your recipient signs.
 - **The same answer appears in several places.** A contract mentions the client's company name on three pages. The recipient types it once and all three fields fill in.
 - **One question is spread across the document.** A form lists services in two columns, and you want the recipient to pick at least two in total.
 
-Fields in a group can be on different pages or in different files within the same document.
+Fields in a group can be on different pages or in different documents within the same envelope.
 
 <video
   controls
@@ -33,7 +33,7 @@ Fields in a group can be on different pages or in different files within the sam
 
 - All fields in a group must be the same type and belong to the same recipient. To collect the same detail from two recipients, create a group for each.
 - Signature, Initials, and Date fields cannot be grouped.
-- Groups are not available on documents and templates created with the legacy editor.
+- Groups are not available on legacy documents and templates.
 
 ---
 
@@ -64,7 +64,7 @@ In the document editor, go to **Add Fields** and place the fields you want to li
 
 Select the first field. In the settings panel on the right, open **Advanced** and find **Group ID**.
 
-Type a name you will recognise, such as `company_name`, and press **Enter**. If you don't need a specific name, click **Create Group** to generate one.
+Type a name you will recognize, such as `company_name`, and press **Enter**. If you don't need a specific name, click **Create Group** to generate one.
 
 </Step>
 <Step>
@@ -163,10 +163,10 @@ Changing a field's type or recipient also removes it from its group.
 
 <Accordions type="multiple">
   <Accordion title="There is no Group ID setting">
-    Check that the field type can be grouped. If it can, the document may be an older V1 document. Groups are only available on V2 documents and templates, so create a new document to use them.
+    Check that the field type can be grouped. If it can, the document may be a legacy document. Groups are not available on legacy documents and templates, so create a new document to use them.
   </Accordion>
 
-  <Accordion title="Group ID is used by fields of a different type or recipient">
+  <Accordion title="This group ID is used by fields of a different type or recipient">
     Another group already uses that name. Choose a different **Group ID** or check that the field has the right type and recipient.
   </Accordion>
 
