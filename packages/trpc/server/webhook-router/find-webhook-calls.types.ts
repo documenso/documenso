@@ -19,6 +19,7 @@ export const ZFindWebhookCallsResponseSchema = ZFindResultResponse.extend({
     webhookId: true,
     status: true,
     event: true,
+    eventType: true,
     id: true,
     url: true,
     responseCode: true,
