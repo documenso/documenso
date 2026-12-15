@@ -223,7 +223,7 @@ export default function EnvelopeEditorHeader() {
               <TemplateUseDialog
                 envelopeId={envelope.id}
                 templateSigningOrder={envelope.documentMeta?.signingOrder}
-                targetFolderId={envelope.internalVersion === 2 ? envelope.targetFolderId : null}
+                targetFolderId={envelope.internalVersion === 2 ? envelope.documentMeta.targetFolderId : null}
                 recipients={envelope.recipients}
                 documentRootPath={relativePath.documentRootPath}
                 trigger={

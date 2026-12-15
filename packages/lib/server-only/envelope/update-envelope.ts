@@ -28,7 +28,6 @@ export type UpdateEnvelopeOptions = {
   data?: {
     title?: string;
     folderId?: string | null;
-    targetFolderId?: string | null;
     externalId?: string | null;
     visibility?: DocumentVisibility;
     globalAccessAuth?: TDocumentAccessAuthTypes[];
@@ -98,14 +97,14 @@ export const updateEnvelope = async ({
 
   if (
     envelope.type !== EnvelopeType.TEMPLATE &&
-    (data.publicTitle || data.publicDescription || data.templateType || data.targetFolderId !== undefined)
+    (data.publicTitle || data.publicDescription || data.templateType || meta.targetFolderId !== undefined)
   ) {
     throw new AppError(AppErrorCode.INVALID_BODY, {
       message: 'You cannot update the template fields for document type envelopes',
     });
   }
 
-  if (envelope.internalVersion !== 2 && data.targetFolderId !== undefined) {
+  if (envelope.internalVersion !== 2 && meta.targetFolderId !== undefined) {
     throw new AppError(AppErrorCode.INVALID_BODY, {
       message: 'Target folder is only supported for v2 template envelopes',
     });
@@ -204,16 +203,15 @@ export const updateEnvelope = async ({
     };
   }
 
-  const isTargetFolderSame = data.targetFolderId === undefined || data.targetFolderId === envelope.targetFolderId;
-
-  let targetFolderUpdateQuery: Prisma.FolderUpdateOneWithoutTargetEnvelopesNestedInput | undefined;
+  const isTargetFolderSame =
+    meta.targetFolderId === undefined || meta.targetFolderId === envelope.documentMeta.targetFolderId;
 
   // Skip validation when unchanged so editors without visibility to the existing
   // target folder can still save other template settings.
-  if (!isTargetFolderSame && data.targetFolderId) {
+  if (!isTargetFolderSame && meta.targetFolderId) {
     const targetFolder = await prisma.folder.findFirst({
       where: {
-        id: data.targetFolderId,
+        id: meta.targetFolderId,
         team: buildTeamWhereQuery({
           teamId,
           userId,
@@ -230,18 +228,6 @@ export const updateEnvelope = async ({
         message: 'Target folder not found',
       });
     }
-
-    targetFolderUpdateQuery = {
-      connect: {
-        id: data.targetFolderId,
-      },
-    };
-  }
-
-  if (!isTargetFolderSame && data.targetFolderId === null) {
-    targetFolderUpdateQuery = {
-      disconnect: true,
-    };
   }
 
   const isTitleSame = data.title === undefined || data.title === envelope.title;
@@ -382,7 +368,6 @@ export const updateEnvelope = async ({
         useLegacyFieldInsertion: data.useLegacyFieldInsertion,
         authOptions,
         folder: folderUpdateQuery,
-        targetFolder: targetFolderUpdateQuery,
         documentMeta: {
           update: {
             ...meta,

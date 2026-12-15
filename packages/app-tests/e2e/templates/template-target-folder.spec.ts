@@ -173,12 +173,18 @@ test('[TEMPLATE_TARGET_FOLDER]: deleting the target folder falls back to the roo
     },
   });
 
-  await seedDirectTemplate({
+  const template = await seedDirectTemplate({
     title: 'Template with deleted target folder',
     userId: user.id,
     teamId: team.id,
     internalVersion: 2,
-    createTemplateOptions: {
+  });
+
+  await prisma.documentMeta.update({
+    where: {
+      id: template.documentMetaId,
+    },
+    data: {
       targetFolderId: targetFolder.id,
     },
   });
@@ -250,7 +256,7 @@ test('[TEMPLATE_TARGET_FOLDER]: rejects non-document folders, cross-team folders
       userId: user.id,
       teamId: team.id,
       id: { type: 'envelopeId', id: documentEnvelope.id },
-      data: { targetFolderId: otherTeamDocumentFolder.id },
+      meta: { targetFolderId: otherTeamDocumentFolder.id },
       requestMetadata,
     }),
   ).rejects.toMatchObject({
@@ -262,7 +268,7 @@ test('[TEMPLATE_TARGET_FOLDER]: rejects non-document folders, cross-team folders
       userId: user.id,
       teamId: team.id,
       id: { type: 'envelopeId', id: template.id },
-      data: { targetFolderId: templateTypeFolder.id },
+      meta: { targetFolderId: templateTypeFolder.id },
       requestMetadata,
     }),
   ).rejects.toMatchObject({
@@ -274,7 +280,7 @@ test('[TEMPLATE_TARGET_FOLDER]: rejects non-document folders, cross-team folders
       userId: user.id,
       teamId: team.id,
       id: { type: 'envelopeId', id: template.id },
-      data: { targetFolderId: otherTeamDocumentFolder.id },
+      meta: { targetFolderId: otherTeamDocumentFolder.id },
       requestMetadata,
     }),
   ).rejects.toMatchObject({
@@ -293,7 +299,7 @@ test('[TEMPLATE_TARGET_FOLDER]: rejects non-document folders, cross-team folders
       userId: user.id,
       teamId: team.id,
       id: { type: 'envelopeId', id: legacyTemplate.id },
-      data: { targetFolderId: validFolder.id },
+      meta: { targetFolderId: validFolder.id },
       requestMetadata,
     }),
   ).rejects.toMatchObject({
@@ -304,7 +310,7 @@ test('[TEMPLATE_TARGET_FOLDER]: rejects non-document folders, cross-team folders
     userId: user.id,
     teamId: team.id,
     id: { type: 'envelopeId', id: template.id },
-    data: { targetFolderId: validFolder.id },
+    meta: { targetFolderId: validFolder.id },
     requestMetadata,
   });
 
@@ -368,7 +374,7 @@ test('[TEMPLATE_TARGET_FOLDER]: members cannot target or use folders hidden from
       userId: member.id,
       teamId: team.id,
       id: { type: 'envelopeId', id: template.id },
-      data: { targetFolderId: adminOnlyFolder.id },
+      meta: { targetFolderId: adminOnlyFolder.id },
       requestMetadata,
     }),
   ).rejects.toMatchObject({
@@ -379,7 +385,7 @@ test('[TEMPLATE_TARGET_FOLDER]: members cannot target or use folders hidden from
     userId: admin.id,
     teamId: team.id,
     id: { type: 'envelopeId', id: template.id },
-    data: { targetFolderId: adminOnlyFolder.id },
+    meta: { targetFolderId: adminOnlyFolder.id },
     requestMetadata,
   });
 
@@ -460,7 +466,7 @@ test('[TEMPLATE_TARGET_FOLDER]: member sees a restricted target and only folders
       type: 'envelopeId',
       id: template.id,
     },
-    data: {
+    meta: {
       targetFolderId: adminOnlyFolder.id,
     },
     requestMetadata,
@@ -504,7 +510,10 @@ test('[TEMPLATE_TARGET_FOLDER]: member sees a restricted target and only folders
     where: {
       id: template.id,
     },
+    include: {
+      documentMeta: true,
+    },
   });
 
-  expect(unchangedTemplate.targetFolderId).toBe(adminOnlyFolder.id);
+  expect(unchangedTemplate.documentMeta.targetFolderId).toBe(adminOnlyFolder.id);
 });

@@ -114,7 +114,6 @@ export type CreateEnvelopeOptions = {
     recipients?: CreateEnvelopeRecipientOptions[];
     contents?: CreateEnvelopeContentOptions[];
     folderId?: string;
-    targetFolderId?: string;
     delegatedDocumentOwner?: string;
     signatureLevel?: TSignatureLevel;
   };
@@ -158,7 +157,6 @@ export const createEnvelope = async ({
     formValues,
     userTimezone,
     folderId,
-    targetFolderId,
     templateType,
     globalAccessAuth,
     globalActionAuth,
@@ -218,6 +216,8 @@ export const createEnvelope = async ({
       });
     }
   }
+
+  const targetFolderId = meta?.targetFolderId ?? undefined;
 
   if (targetFolderId) {
     if (data.type !== EnvelopeType.TEMPLATE) {
@@ -449,6 +449,7 @@ export const createEnvelope = async ({
         {
           ...meta,
           timezone: timezoneToUse,
+          targetFolderId: type === EnvelopeType.TEMPLATE && internalVersion === 2 ? targetFolderId : undefined,
         },
         signatureLevel,
       ),
@@ -503,7 +504,6 @@ export const createEnvelope = async ({
         templateType: type === EnvelopeType.TEMPLATE ? templateType : undefined,
         publicTitle: type === EnvelopeType.TEMPLATE ? publicTitle : undefined,
         publicDescription: type === EnvelopeType.TEMPLATE ? publicDescription : undefined,
-        targetFolderId: type === EnvelopeType.TEMPLATE && internalVersion === 2 ? targetFolderId : undefined,
       },
       include: {
         envelopeItems: true,

@@ -397,7 +397,7 @@ export const createDocumentFromTemplate = async ({
   } else if (
     folderId === undefined &&
     template.internalVersion === 2 &&
-    template.targetFolderId &&
+    template.documentMeta?.targetFolderId &&
     template.teamId === teamId
   ) {
     // Only fall back to the template's target folder when `folderId` is omitted;
@@ -406,7 +406,7 @@ export const createDocumentFromTemplate = async ({
     // so members can still use templates an admin pointed at an admin-only folder.
     const targetFolder = await prisma.folder.findFirst({
       where: {
-        id: template.targetFolderId,
+        id: template.documentMeta?.targetFolderId,
         type: FolderType.DOCUMENT,
         team: buildTeamWhereQuery({ teamId, userId }),
         visibility: {

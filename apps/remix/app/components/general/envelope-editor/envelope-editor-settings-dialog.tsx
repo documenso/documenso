@@ -194,7 +194,7 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
   const createDefaultValues = () => {
     return {
       templateType: envelope.templateType || TemplateType.PRIVATE,
-      targetFolderId: envelope.targetFolderId ?? null,
+      targetFolderId: envelope.documentMeta.targetFolderId ?? null,
       externalId: envelope.externalId || '',
       visibility: envelope.visibility || '',
       globalAccessAuth: documentAuthOption?.globalAccessAuth || [],
@@ -286,10 +286,6 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
       await updateEnvelopeAsync({
         data: {
           templateType: envelope.type === EnvelopeType.TEMPLATE ? data.templateType : undefined,
-          targetFolderId:
-            envelope.type === EnvelopeType.TEMPLATE && envelope.internalVersion === 2
-              ? (data.targetFolderId ?? null)
-              : undefined,
           externalId: data.externalId || null,
           visibility: data.visibility,
           globalAccessAuth: parsedGlobalAccessAuth.success ? parsedGlobalAccessAuth.data : [],
@@ -311,6 +307,10 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
           uploadSignatureEnabled: signatureTypes.includes(DocumentSignatureType.UPLOAD),
           envelopeExpirationPeriod,
           reminderSettings,
+          targetFolderId:
+            envelope.type === EnvelopeType.TEMPLATE && envelope.internalVersion === 2
+              ? (data.targetFolderId ?? null)
+              : undefined,
         },
       });
 

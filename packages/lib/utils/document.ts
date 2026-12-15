@@ -70,6 +70,9 @@ export const extractDerivedDocumentMeta = (
 
     // Reminder settings.
     reminderSettings: meta.reminderSettings ?? settings.reminderSettings ?? null,
+
+    // Template target folder. Only meaningful on template meta, callers creating documents must not carry it over.
+    targetFolderId: meta.targetFolderId ?? null,
   } satisfies Omit<DocumentMeta, 'id'>;
 };
 

@@ -317,7 +317,13 @@ export const createDocumentFromDirectTemplate = async ({
     strict: false,
   });
 
-  const derivedDocumentMeta = extractDerivedDocumentMeta(settings, directTemplateEnvelope.documentMeta, signatureLevel);
+  const templateTargetFolderId = directTemplateEnvelope.documentMeta?.targetFolderId ?? null;
+
+  const derivedDocumentMeta = extractDerivedDocumentMeta(
+    settings,
+    { ...directTemplateEnvelope.documentMeta, targetFolderId: null },
+    signatureLevel,
+  );
 
   // The resulting document contains every non-direct template recipient plus the
   // direct recipient that is signing now. A recipientCount of 0 means unlimited.
@@ -670,10 +676,10 @@ export const createDocumentFromDirectTemplate = async ({
 
   let resolvedTargetFolderId: string | null = null;
 
-  if (directTemplateEnvelope.internalVersion === 2 && directTemplateEnvelope.targetFolderId) {
+  if (directTemplateEnvelope.internalVersion === 2 && templateTargetFolderId) {
     const targetFolder = await prisma.folder.findFirst({
       where: {
-        id: directTemplateEnvelope.targetFolderId,
+        id: templateTargetFolderId,
         teamId: directTemplateEnvelope.teamId,
         type: FolderType.DOCUMENT,
       },

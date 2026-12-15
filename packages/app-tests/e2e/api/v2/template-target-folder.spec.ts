@@ -88,7 +88,7 @@ test('[TEMPLATE_TARGET_FOLDER_API]: envelope API sets, reads, uses and clears th
     headers,
     data: {
       envelopeId: template.id,
-      data: {
+      meta: {
         targetFolderId: targetFolder.id,
       },
     },
@@ -101,7 +101,7 @@ test('[TEMPLATE_TARGET_FOLDER_API]: envelope API sets, reads, uses and clears th
   });
 
   expect(getRes.ok()).toBeTruthy();
-  expect((await getRes.json()).targetFolderId).toBe(targetFolder.id);
+  expect((await getRes.json()).documentMeta.targetFolderId).toBe(targetFolder.id);
 
   const documentInTarget = await useEnvelope(request, headers, {
     envelopeId: template.id,
@@ -122,7 +122,7 @@ test('[TEMPLATE_TARGET_FOLDER_API]: envelope API sets, reads, uses and clears th
     headers,
     data: {
       envelopeId: template.id,
-      data: {
+      meta: {
         targetFolderId: null,
       },
     },
@@ -134,17 +134,20 @@ test('[TEMPLATE_TARGET_FOLDER_API]: envelope API sets, reads, uses and clears th
     where: {
       id: template.id,
     },
+    include: {
+      documentMeta: true,
+    },
   });
 
-  expect(clearedTemplate.targetFolderId).toBeNull();
+  expect(clearedTemplate.documentMeta.targetFolderId).toBeNull();
 });
 
 test('[TEMPLATE_TARGET_FOLDER_API]: deprecated template API ignores the target folder', async ({ request }) => {
   const { headers, targetFolder, template, recipients } = await seedTemplateWithTargetFolder();
 
-  await prisma.envelope.update({
+  await prisma.documentMeta.update({
     where: {
-      id: template.id,
+      id: template.documentMetaId,
     },
     data: {
       targetFolderId: targetFolder.id,
@@ -158,7 +161,10 @@ test('[TEMPLATE_TARGET_FOLDER_API]: deprecated template API ignores the target f
   });
 
   expect(getRes.ok()).toBeTruthy();
-  expect(await getRes.json()).not.toHaveProperty('targetFolderId');
+  const legacyTemplate = await getRes.json();
+
+  expect(legacyTemplate).not.toHaveProperty('targetFolderId');
+  expect(legacyTemplate.templateMeta).not.toHaveProperty('targetFolderId');
 
   const useRes = await request.post(`${baseUrl}/template/use`, {
     headers,
@@ -194,7 +200,7 @@ test('[TEMPLATE_TARGET_FOLDER_API]: envelope API rejects a target folder on v1 t
     headers,
     data: {
       envelopeId: legacyTemplate.id,
-      data: {
+      meta: {
         targetFolderId: folder.id,
       },
     },
@@ -206,7 +212,10 @@ test('[TEMPLATE_TARGET_FOLDER_API]: envelope API rejects a target folder on v1 t
     where: {
       id: legacyTemplate.id,
     },
+    include: {
+      documentMeta: true,
+    },
   });
 
-  expect(unchanged.targetFolderId).toBeNull();
+  expect(unchanged.documentMeta.targetFolderId).toBeNull();
 });

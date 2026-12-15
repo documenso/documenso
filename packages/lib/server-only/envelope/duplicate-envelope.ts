@@ -65,7 +65,6 @@ export const duplicateEnvelope = async ({
       templateType: true,
       publicTitle: true,
       publicDescription: true,
-      targetFolderId: true,
       envelopeItems: {
         include: {
           documentData: {
@@ -129,8 +128,12 @@ export const duplicateEnvelope = async ({
         })),
     prisma.documentMeta.create({
       data: {
-        ...omit(envelope.documentMeta, ['id']),
+        ...omit(envelope.documentMeta, ['id', 'targetFolderId']),
         emailSettings: envelope.documentMeta.emailSettings || undefined,
+        targetFolderId:
+          envelope.internalVersion === 2 && targetType === EnvelopeType.TEMPLATE && envelope.teamId === teamId
+            ? envelope.documentMeta.targetFolderId
+            : null,
       },
     }),
   ]);
@@ -164,10 +167,6 @@ export const duplicateEnvelope = async ({
       templateType: duplicatedTemplateType,
       publicTitle: envelope.publicTitle ?? undefined,
       publicDescription: envelope.publicDescription ?? undefined,
-      targetFolderId:
-        envelope.internalVersion === 2 && targetType === EnvelopeType.TEMPLATE && envelope.teamId === teamId
-          ? (envelope.targetFolderId ?? undefined)
-          : undefined,
       source: targetType === EnvelopeType.DOCUMENT ? DocumentSource.DOCUMENT : DocumentSource.TEMPLATE,
     },
     include: {
