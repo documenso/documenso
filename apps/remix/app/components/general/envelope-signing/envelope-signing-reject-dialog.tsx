@@ -22,16 +22,19 @@ export const EnvelopeSignerRejectDialog = ({ trigger }: EnvelopeSignerRejectDial
 
   const documentId = mapSecondaryIdToDocumentId(envelope.secondaryId);
 
-  const onRejected = embed
-    ? (reason: string) =>
-        embed.onDocumentRejected({
-          token: recipient.token,
-          documentId,
-          envelopeId: envelope.id,
-          recipientId: recipient.id,
-          reason,
-        })
-    : undefined;
+  if (!embed) {
+    return <DocumentSigningRejectDialog documentId={documentId} token={recipient.token} trigger={trigger} />;
+  }
+
+  const onRejected = (reason: string) => {
+    embed.onDocumentRejected({
+      token: recipient.token,
+      documentId,
+      envelopeId: envelope.id,
+      recipientId: recipient.id,
+      reason,
+    });
+  };
 
   return (
     <DocumentSigningRejectDialog

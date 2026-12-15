@@ -328,6 +328,7 @@ export default function MultisignPage() {
               <MultiSignDocumentSigningView
                 token={selectedRecipient.token}
                 recipientId={selectedRecipient.id}
+                recipientSigningStatus={selectedRecipient.signingStatus}
                 onBack={onBackToDocumentList}
                 onDocumentCompleted={onDocumentCompleted}
                 onDocumentRejected={onDocumentRejected}

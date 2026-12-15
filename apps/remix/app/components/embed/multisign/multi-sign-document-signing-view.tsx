@@ -37,6 +37,7 @@ import { EmbedDocumentFields } from '../embed-document-fields';
 interface MultiSignDocumentSigningViewProps {
   token: string;
   recipientId: number;
+  recipientSigningStatus: SigningStatus;
   onBack: () => void;
   onDocumentCompleted?: (data: { token: string; documentId: number; recipientId: number }) => void;
   onDocumentRejected?: (data: { token: string; documentId: number; recipientId: number; reason: string }) => void;
@@ -49,6 +50,7 @@ interface MultiSignDocumentSigningViewProps {
 export const MultiSignDocumentSigningView = ({
   token,
   recipientId,
+  recipientSigningStatus,
   onBack,
   onDocumentCompleted,
   onDocumentRejected,
@@ -211,6 +213,12 @@ export const MultiSignDocumentSigningView = ({
     }
   };
 
+  const isDocumentRejectionAllowed =
+    allowDocumentRejection &&
+    recipientSigningStatus === SigningStatus.NOT_SIGNED &&
+    document?.status === DocumentStatus.PENDING &&
+    document.documentMeta.allowDocumentRejection;
+
   return (
     <div className="min-h-screen bg-background">
       <div className="relative h-full w-full p-8">
@@ -244,7 +252,7 @@ export const MultiSignDocumentSigningView = ({
                 </Button>
               </div>
 
-              {allowDocumentRejection && document.documentMeta.allowDocumentRejection && (
+              {isDocumentRejectionAllowed && (
                 <div className="embed--Actions mt-8 mb-4 flex w-full flex-row-reverse items-baseline justify-between">
                   <DocumentSigningRejectDialog documentId={document.id} token={token} onRejected={onRejected} />
                 </div>

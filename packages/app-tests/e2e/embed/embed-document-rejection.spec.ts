@@ -1,5 +1,6 @@
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
-import { seedPendingDocumentWithFullFields } from '@documenso/prisma/seed/documents';
+import { prisma } from '@documenso/prisma';
+import { seedCompletedDocument, seedPendingDocumentWithFullFields } from '@documenso/prisma/seed/documents';
 import { seedUser } from '@documenso/prisma/seed/users';
 import { expect, test } from '@playwright/test';
 import { FieldType } from '@prisma/client';
@@ -20,16 +21,56 @@ const seedDocument = async (internalVersion: 1 | 2) => {
   });
 };
 
-test('multi-sign returns to the list and shows the rejected document', async ({ page }) => {
-  const { recipients } = await seedDocument(1);
+test('multi-sign hides reject on completed and rejected documents and returns to the list after rejecting', async ({
+  page,
+}) => {
+  const { user, team } = await seedUser();
+  const completedDoc = await seedCompletedDocument(user, team.id, ['embed-signer@test.documenso.com'], {
+    key: 'completed',
+    internalVersion: 1,
+  });
+  const completedRecipient = await prisma.recipient.findFirstOrThrow({
+    where: {
+      envelopeId: completedDoc.id,
+    },
+  });
+  const { document: pendingDoc, recipients: pendingRecipients } = await seedPendingDocumentWithFullFields({
+    owner: user,
+    teamId: team.id,
+    recipients: ['embed-signer@test.documenso.com'],
+    fields: [FieldType.SIGNATURE],
+    updateDocumentOptions: {
+      internalVersion: 1,
+    },
+  });
 
-  await page.goto(`/embed/v1/multisign?token=${recipients[0].token}#${embedHash}`);
+  await page.goto(
+    `/embed/v1/multisign?token=${completedRecipient.token}&token=${pendingRecipients[0].token}#${embedHash}`,
+  );
+
+  await expect(async () => {
+    await page
+      .locator('div.rounded-lg.border', { hasText: completedDoc.title })
+      .getByRole('button', { name: 'View' })
+      .click();
+    await expect(page.getByRole('heading', { name: completedDoc.title })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Reject Document' })).toBeHidden();
+  await page.locator('button:has(svg.lucide-x)').first().click();
+
   await page.getByRole('button', { name: 'View next document' }).click();
   await page.getByRole('button', { name: 'Reject Document' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Reject Document' }).click();
 
   await expect(page.getByRole('heading', { name: 'Sign Documents' })).toBeVisible();
   await expect(page.getByText('Rejected', { exact: true })).toBeVisible();
+
+  await page
+    .locator('div.rounded-lg.border', { hasText: pendingDoc.title })
+    .getByRole('button', { name: 'View' })
+    .click();
+  await expect(page.getByRole('heading', { name: pendingDoc.title })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reject Document' })).toBeHidden();
 });
 
 for (const layout of ['mobile', 'desktop']) {
