@@ -56,7 +56,7 @@ const WEBHOOK_SSRF_BYPASS_HOSTS = webhookSSRFBypassHosts();
  * list. Matches against URL.hostname which covers both DNS names and raw IP
  * addresses uniformly.
  */
-const isBypassedHost = (url: string): boolean => {
+export const isSSRFBypassedHost = (url: string): boolean => {
   if (WEBHOOK_SSRF_BYPASS_HOSTS.size === 0) {
     return false;
   }
@@ -89,7 +89,7 @@ export const assertNotPrivateUrl = async (
     lookup?: TLookupFn;
   },
 ) => {
-  if (isBypassedHost(url)) {
+  if (isSSRFBypassedHost(url)) {
     return;
   }
 

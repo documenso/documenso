@@ -52,12 +52,18 @@ The initials field captures abbreviated signatures, typically used to acknowledg
 
 ### Configuration Options
 
-| Option         | Description                            |
-| -------------- | -------------------------------------- |
-| Required       | Whether the field must be completed    |
-| Read-only      | Lock the field with a pre-filled value |
-| Label          | Display text shown above the field     |
-| Text alignment | Left, center, or right alignment       |
+| Option         | Description                                                      |
+| -------------- | ---------------------------------------------------------------- |
+| Required       | Whether the field must be completed                              |
+| Read-only      | Lock the field with a pre-filled value                           |
+| Label          | Display text shown above the field                               |
+| Font family    | Sans-serif (default) or handwriting (cursive, 18px default size) |
+| Text alignment | Left, center, or right alignment                                 |
+
+<Callout type="info">
+  Font family is only available on envelopes. Legacy documents ignore the setting and always render
+  initials in sans-serif, even if the value is configured.
+</Callout>
 
 ### Common Use Cases
 
@@ -310,5 +316,6 @@ If validation fails, the recipient sees an error message and must correct the in
 ## Related
 
 - [Add Fields to Documents](/docs/users/documents/add-fields) - Learn how to place fields on your documents
+- [Field Groups](/docs/users/documents/advanced/field-groups) - Link fields so they act as one
 - [Recipient Roles](/docs/concepts/recipient-roles) - Understand who can be assigned fields
 - [Fields API](/docs/developers/api/fields) - Programmatically add fields via the API
