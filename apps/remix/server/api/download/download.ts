@@ -87,8 +87,6 @@ export const downloadRoute = new Hono<HonoEnv>()
           return c.json({ error: 'Envelope item not found' }, 404);
         }
 
-        // Apply the same owner / team-role visibility / team-email rules as every
-        // other envelope read path, rather than bare team membership.
         const { envelopeWhereInput } = await getEnvelopeWhereInput({
           id: {
             type: 'envelopeId',
@@ -102,7 +100,11 @@ export const downloadRoute = new Hono<HonoEnv>()
         const envelopeItem = await prisma.envelopeItem.findFirst({
           where: {
             id: envelopeItemId,
-            envelope: envelopeWhereInput,
+            envelope: {
+              ...envelopeWhereInput,
+              // The owner and team email checks can match across teams. API tokens are scoped to one team.
+              teamId: apiToken.teamId,
+            },
           },
           include: {
             envelope: {
