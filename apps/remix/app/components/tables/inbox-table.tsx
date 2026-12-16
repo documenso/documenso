@@ -1,6 +1,7 @@
 import { useUpdateSearchParams } from '@documenso/lib/client-only/hooks/use-update-search-params';
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
+import { isRecipientExpired } from '@documenso/lib/utils/recipients';
 import { trpc } from '@documenso/trpc/react';
 import type { TFindInboxResponse } from '@documenso/trpc/server/document-router/find-inbox.types';
 import { Button } from '@documenso/ui/primitives/button';
@@ -14,7 +15,7 @@ import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
 import { DocumentStatus as DocumentStatusEnum, RecipientRole, SigningStatus } from '@prisma/client';
-import { CheckCircleIcon, DownloadIcon, EyeIcon, Loader, PencilIcon } from 'lucide-react';
+import { CheckCircleIcon, DownloadIcon, EyeIcon, Loader, PencilIcon, TimerOffIcon } from 'lucide-react';
 import { DateTime } from 'luxon';
 import { useQueryStates } from 'nuqs';
 import { useMemo, useTransition } from 'react';
@@ -201,6 +202,7 @@ export const InboxTableActionButton = ({ row }: InboxTableActionButtonProps) => 
   const isPending = row.status === DocumentStatusEnum.PENDING;
   const isComplete = isDocumentCompleted(row.status);
   const isSigned = recipient?.signingStatus === SigningStatus.SIGNED;
+  const isExpired = recipient ? isRecipientExpired(recipient) : false;
   const role = recipient?.role;
 
   if (!recipient) {
@@ -216,8 +218,15 @@ export const InboxTableActionButton = ({ row }: InboxTableActionButtonProps) => 
     isPending,
     isComplete,
     isSigned,
+    isExpired,
     internalVersion: row.internalVersion,
   })
+    .with({ isPending: true, isSigned: false, isExpired: true }, () => (
+      <Button className="w-32" disabled={true}>
+        <TimerOffIcon className="mr-2 -ml-1 h-4 w-4" />
+        <Trans>Expired</Trans>
+      </Button>
+    ))
     .with({ isPending: true, isSigned: false }, () => (
       <Button className="w-32" asChild>
         <a href={`/sign/${recipient?.token}`}>

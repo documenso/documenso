@@ -1331,4 +1331,37 @@ test.describe('Find Documents UI - Rejected and Expired Tabs', () => {
     await checkDocumentTabCount(page, 'Rejected', 0);
     await checkDocumentTabCount(page, 'Expired', 0);
   });
+
+  test('expired recipients are not offered a sign action in the documents and inbox tables', async ({ page }) => {
+    const { user: owner, team } = await seedUser();
+
+    const expiredDoc = await seedPendingDocument(owner, team.id, [owner], {
+      createDocumentOptions: { title: 'Self Expired Doc' },
+    });
+    await prisma.recipient.updateMany({
+      where: { envelopeId: expiredDoc.id },
+      data: { expiresAt: PAST },
+    });
+
+    await seedPendingDocument(owner, team.id, [owner], {
+      createDocumentOptions: { title: 'Self Active Doc' },
+    });
+
+    await apiSignin({
+      page,
+      email: owner.email,
+      redirectPath: `/t/${team.url}/documents`,
+    });
+
+    for (const path of [`/t/${team.url}/documents`, '/inbox']) {
+      await page.goto(path);
+
+      const expiredRow = page.getByRole('row').filter({ hasText: 'Self Expired Doc' });
+      const activeRow = page.getByRole('row').filter({ hasText: 'Self Active Doc' });
+
+      await expect(expiredRow.getByRole('button', { name: 'Expired' })).toBeDisabled();
+      await expect(expiredRow.getByRole('link', { name: 'Sign', exact: true })).toHaveCount(0);
+      await expect(activeRow.getByRole('link', { name: 'Sign', exact: true })).toBeVisible();
+    }
+  });
 });
