@@ -35,9 +35,11 @@ import {
 } from '@prisma/client';
 import { CheckCircle2Icon } from 'lucide-react';
 import { useLayoutEffect, useMemo, useState } from 'react';
+import { redirect } from 'react-router';
 
 import { EnvelopeEditor } from '~/components/general/envelope-editor/envelope-editor';
 import { EnvelopeEditorRenderProviderWrapper } from '~/components/general/envelope-editor/envelope-editor-renderer-provider-wrapper';
+import { getEmbedAuthoringErrorPath } from '~/utils/embed-authoring-error';
 import { superLoaderJson, useSuperLoaderData } from '~/utils/super-json-loader';
 
 import type { Route } from './+types/envelope.create._index';
@@ -51,14 +53,14 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
   const token = url.searchParams.get('token') || '';
 
   if (!token) {
-    throw new Response('Invalid token', { status: 404 });
+    throw redirect(getEmbedAuthoringErrorPath('v2', 'invalid-token'));
   }
 
   // We also know that the token is valid, but we need the userId + teamId
   const result = await verifyEmbeddingPresignToken({ token }).catch(() => null);
 
   if (!result) {
-    throw new Response('Invalid token', { status: 404 });
+    throw redirect(getEmbedAuthoringErrorPath('v2', 'invalid-token'));
   }
 
   const teamSettings = await getTeamSettings({
@@ -218,6 +220,8 @@ const EnvelopeCreatePage = ({ embedAuthoringOptions }: EnvelopeCreatePageProps) 
           positionY: Number(field.positionY),
           width: Number(field.width),
           height: Number(field.height),
+          groupId: field.groupId,
+          externalId: field.externalId,
           ...({
             type: field.type,
             fieldMeta: field.fieldMeta ?? undefined,

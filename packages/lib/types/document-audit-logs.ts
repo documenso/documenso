@@ -90,7 +90,7 @@ export const ZDocumentMetaDiffTypeSchema = z.enum([
 ]);
 
 export const ZContentDiffTypeSchema = z.enum(['PROPERTY']);
-export const ZFieldDiffTypeSchema = z.enum(['DIMENSION', 'POSITION']);
+export const ZFieldDiffTypeSchema = z.enum(['DIMENSION', 'POSITION', 'GROUP_ID', 'EXTERNAL_ID']);
 export const ZRecipientDiffTypeSchema = z.enum(['NAME', 'ROLE', 'EMAIL', 'ACCESS_AUTH', 'ACTION_AUTH']);
 
 export const DOCUMENT_AUDIT_LOG_TYPE = ZDocumentAuditLogTypeSchema.Enum;
@@ -124,6 +124,18 @@ export const ZFieldDiffPositionSchema = z.object({
     positionX: z.number(),
     positionY: z.number(),
   }),
+});
+
+export const ZFieldDiffGroupIdSchema = z.object({
+  type: z.literal(FIELD_DIFF_TYPE.GROUP_ID),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+});
+
+export const ZFieldDiffExternalIdSchema = z.object({
+  type: z.literal(FIELD_DIFF_TYPE.EXTERNAL_ID),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
 });
 
 export const ZDocumentAuditLogDocumentMetaSchema = z.union([
@@ -160,7 +172,12 @@ export const ZContentDiffPropertySchema = z.object({
 
 export const ZDocumentAuditLogContentDiffSchema = ZContentDiffPropertySchema;
 
-export const ZDocumentAuditLogFieldDiffSchema = z.union([ZFieldDiffDimensionSchema, ZFieldDiffPositionSchema]);
+export const ZDocumentAuditLogFieldDiffSchema = z.union([
+  ZFieldDiffDimensionSchema,
+  ZFieldDiffPositionSchema,
+  ZFieldDiffGroupIdSchema,
+  ZFieldDiffExternalIdSchema,
+]);
 
 export const ZGenericFromToSchema = z.object({
   from: z.union([z.string(), z.array(z.string())]).nullable(),
@@ -606,16 +623,25 @@ export const ZDocumentAuditLogEventDocumentRecipientRejectedSchema = z.object({
   }),
 });
 
+const ZAccessAuth2FADataSchema = z.object({
+  recipientEmail: z.string(),
+  recipientName: z.string(),
+  recipientId: z.number(),
+  /**
+   * How the recipient got the token. With `external`, the sender delivered a
+   * token from Documenso through their own channel, such as SMS.
+   *
+   * Absent on logs written before the method was recorded.
+   */
+  method: z.enum(['email', 'authenticator', 'external']).optional(),
+});
+
 /**
  * Event: Document recipient requested a 2FA token.
  */
 export const ZDocumentAuditLogEventDocumentRecipientRequested2FAEmailSchema = z.object({
   type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_ACCESS_AUTH_2FA_REQUESTED),
-  data: z.object({
-    recipientEmail: z.string(),
-    recipientName: z.string(),
-    recipientId: z.number(),
-  }),
+  data: ZAccessAuth2FADataSchema,
 });
 
 /**
@@ -623,11 +649,7 @@ export const ZDocumentAuditLogEventDocumentRecipientRequested2FAEmailSchema = z.
  */
 export const ZDocumentAuditLogEventDocumentRecipientValidated2FAEmailSchema = z.object({
   type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_ACCESS_AUTH_2FA_VALIDATED),
-  data: z.object({
-    recipientEmail: z.string(),
-    recipientName: z.string(),
-    recipientId: z.number(),
-  }),
+  data: ZAccessAuth2FADataSchema,
 });
 
 /**
@@ -635,11 +657,7 @@ export const ZDocumentAuditLogEventDocumentRecipientValidated2FAEmailSchema = z.
  */
 export const ZDocumentAuditLogEventDocumentRecipientFailed2FAEmailSchema = z.object({
   type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_ACCESS_AUTH_2FA_FAILED),
-  data: z.object({
-    recipientEmail: z.string(),
-    recipientName: z.string(),
-    recipientId: z.number(),
-  }),
+  data: ZAccessAuth2FADataSchema,
 });
 
 /**

@@ -39,7 +39,7 @@ export const WebhookLogsSheet = createCallable<WebhookLogsSheetProps, string | n
       },
       {
         header: t`Event`,
-        value: toFriendlyWebhookEventName(webhookCall.event),
+        value: webhookCall.event ? toFriendlyWebhookEventName(webhookCall.event) : webhookCall.eventType,
       },
       {
         header: t`Sent`,
@@ -74,21 +74,24 @@ export const WebhookLogsSheet = createCallable<WebhookLogsSheetProps, string | n
                 <Trans>Details</Trans>
               </h4>
 
-              <Button
-                onClick={() =>
-                  void resendWebhookCall({
-                    webhookId: webhookCall.webhookId,
-                    webhookCallId: webhookCall.id,
-                  })
-                }
-                tabIndex={-1}
-                loading={isResending}
-                size="sm"
-                className="mb-2"
-              >
-                {!isResending && <RotateCwIcon className="mr-2 h-3.5 w-3.5" />}
-                <Trans>Resend</Trans>
-              </Button>
+              {/* Version 2 calls are stored with their credentials redacted, so they cannot be sent again. */}
+              {webhookCall.event && (
+                <Button
+                  onClick={() =>
+                    void resendWebhookCall({
+                      webhookId: webhookCall.webhookId,
+                      webhookCallId: webhookCall.id,
+                    })
+                  }
+                  tabIndex={-1}
+                  loading={isResending}
+                  size="sm"
+                  className="mb-2"
+                >
+                  {!isResending && <RotateCwIcon className="mr-2 h-3.5 w-3.5" />}
+                  <Trans>Resend</Trans>
+                </Button>
+              )}
             </div>
             <div className="overflow-hidden rounded-lg border border-border">
               <table className="w-full text-left text-sm">

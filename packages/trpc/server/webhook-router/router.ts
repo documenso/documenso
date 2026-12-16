@@ -9,7 +9,10 @@ import { fireAndForget } from '@documenso/lib/universal/fire-and-forget';
 import { prisma } from '@documenso/prisma';
 
 import { authenticatedProcedure, router } from '../trpc';
+import { createExternal2FAEndpointRoute } from './create-external-2fa-endpoint';
+import { deleteExternal2FAEndpointRoute } from './delete-external-2fa-endpoint';
 import { findWebhookCallsRoute } from './find-webhook-calls';
+import { getExternal2FAEndpointRoute } from './get-external-2fa-endpoint';
 import { resendWebhookCallRoute } from './resend-webhook-call';
 import {
   ZCreateWebhookRequestSchema,
@@ -18,11 +21,21 @@ import {
   ZGetWebhookByIdRequestSchema,
   ZTriggerTestWebhookRequestSchema,
 } from './schema';
+import { testExternal2FAEndpointRoute } from './test-external-2fa-endpoint';
+import { updateExternal2FAEndpointRoute } from './update-external-2fa-endpoint';
 
 export const webhookRouter = router({
   calls: {
     find: findWebhookCallsRoute,
     resend: resendWebhookCallRoute,
+  },
+
+  external2FAEndpoint: {
+    get: getExternal2FAEndpointRoute,
+    create: createExternal2FAEndpointRoute,
+    update: updateExternal2FAEndpointRoute,
+    delete: deleteExternal2FAEndpointRoute,
+    test: testExternal2FAEndpointRoute,
   },
 
   getTeamWebhooks: authenticatedProcedure.query(async ({ ctx }) => {

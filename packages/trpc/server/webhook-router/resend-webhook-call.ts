@@ -37,6 +37,13 @@ export const resendWebhookCallRoute = authenticatedProcedure
       throw new AppError(AppErrorCode.NOT_FOUND);
     }
 
+    // Version 2 calls are stored with their credentials redacted, so they cannot be sent again.
+    if (!webhookCall.event) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: 'Version 2 webhook calls cannot be resent',
+      });
+    }
+
     // `requestBody` stores the full delivery envelope; unwrap to the inner
     // document so the handler doesn't wrap it a second time.
     const { payload: data } = ZWebhookPayloadSchema.parse(webhookCall.requestBody);

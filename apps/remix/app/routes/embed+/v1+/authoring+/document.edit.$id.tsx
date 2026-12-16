@@ -24,6 +24,7 @@ import { ConfigureDocumentView } from '~/components/embed/authoring/configure-do
 import type { TConfigureEmbedFormSchema } from '~/components/embed/authoring/configure-document-view.types';
 import { ConfigureFieldsView } from '~/components/embed/authoring/configure-fields-view';
 import type { TConfigureFieldsFormSchema } from '~/components/embed/authoring/configure-fields-view.types';
+import { getEmbedAuthoringErrorPath } from '~/utils/embed-authoring-error';
 
 import type { Route } from './+types/document.edit.$id';
 
@@ -39,13 +40,13 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
   const result = await verifyEmbeddingPresignToken({ token, scope: `documentId:${id}` }).catch(() => null);
 
   if (!result) {
-    throw new Error('Invalid token');
+    throw redirect(getEmbedAuthoringErrorPath('v1', 'invalid-token'));
   }
 
   const documentId = Number(id);
 
   if (!documentId || Number.isNaN(documentId)) {
-    redirect(`/embed/v1/authoring/error/not-found?documentId=${documentId}`);
+    throw redirect(getEmbedAuthoringErrorPath('v1', 'invalid-id'));
   }
 
   const document = await getDocumentWithDetailsById({
@@ -58,7 +59,12 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
   }).catch(() => null);
 
   if (!document) {
-    throw redirect(`/embed/v1/authoring/error/not-found?documentId=${documentId}`);
+    throw redirect(getEmbedAuthoringErrorPath('v1', 'not-found'));
+  }
+
+  // V2 envelopes can hold several files, and the V1 editor saves every field onto the first one.
+  if (document.internalVersion !== 1) {
+    throw redirect(getEmbedAuthoringErrorPath('v1', 'version-mismatch'));
   }
 
   const fields = document.fields.map((field) => ({

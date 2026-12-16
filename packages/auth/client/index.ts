@@ -2,6 +2,7 @@ import { formatPath, NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app
 import { AppError } from '@documenso/lib/errors/app-error';
 import type { ClientResponse, InferRequestType } from 'hono/client';
 import { hc } from 'hono/client';
+import type { SuperJSONResult } from 'superjson';
 import superjson from 'superjson';
 
 import type { AuthAppType } from '../server';
@@ -82,7 +83,7 @@ export class AuthClient {
       throw AppError.parseError(error);
     }
 
-    const result = await response.json();
+    const result = (await response.json()) as SuperJSONResult;
 
     return superjson.deserialize<SessionValidationResult>(result);
   }
@@ -96,7 +97,7 @@ export class AuthClient {
       throw AppError.parseError(error);
     }
 
-    const result = await response.json();
+    const result = (await response.json()) as SuperJSONResult;
 
     return superjson.deserialize<{ sessions: ActiveSession[] }>(result);
   }
@@ -121,7 +122,7 @@ export class AuthClient {
         throw AppError.parseError(error);
       }
 
-      const result = await response.json();
+      const result = (await response.json()) as SuperJSONResult;
 
       return superjson.deserialize<{ accounts: PartialAccount[] }>(result);
     },
@@ -338,7 +339,7 @@ export class AuthClient {
         throw AppError.parseError(error);
       }
 
-      const result = await response.json();
+      const result = (await response.json()) as SuperJSONResult;
 
       return superjson.deserialize<SessionValidationResult>(result);
     },
