@@ -431,7 +431,6 @@ test.describe('pending envelope title editing', () => {
     await envelopeTitleInput.fill('Updated Pending Title');
     await envelopeTitleInput.blur();
 
-    // Keep the item name when asked whether to rename it to match.
     const matchTitlePrompt = page.getByRole('dialog', { name: 'Rename the file too?' });
     await expect(matchTitlePrompt).toBeVisible();
     await matchTitlePrompt.getByRole('button', { name: 'Keep file name' }).click();
@@ -600,10 +599,13 @@ test.describe('pending envelope title editing', () => {
     await matchTitlePrompt.getByRole('button', { name: 'Rename file' }).click();
     await expect(matchTitlePrompt).toBeHidden();
 
-    const updatedEnvelope = await getEnvelopeWithItems(pendingDocument.id);
+    await expect
+      .poll(async () => {
+        const updatedEnvelope = await getEnvelopeWithItems(pendingDocument.id);
 
-    expect(updatedEnvelope.title).toBe('Title Before Step Change');
-    expect(updatedEnvelope.envelopeItems[0].title).toBe('Title Before Step Change');
+        return [updatedEnvelope.title, updatedEnvelope.envelopeItems[0].title];
+      })
+      .toEqual(['Title Before Step Change', 'Title Before Step Change']);
   });
 
   test('a slow rename is saved before the upload step is shown again', async ({ page }) => {
@@ -673,28 +675,22 @@ test.describe('pending envelope title editing', () => {
     expect(updatedEnvelope.envelopeItems[0].title).toBe('Typed Later');
   });
 
-  test('a failed rename keeps the prompt open and can be retried', async ({ page }) => {
+  test('a failed rename is reported', async ({ page }) => {
     const pendingDocument = await openPendingDocumentEditor(page);
 
     await failNextRenameRequest(page);
 
     const envelopeTitleInput = page.locator('[data-testid="envelope-title-input"]');
-    await envelopeTitleInput.fill('Retried Title');
+    await envelopeTitleInput.fill('Failed Title');
     await envelopeTitleInput.press('Enter');
 
     const matchTitlePrompt = page.getByRole('dialog', { name: 'Rename the file too?' });
     await matchTitlePrompt.getByRole('button', { name: 'Rename file' }).click();
 
-    await expectToastTextToBeVisible(page, 'Failed to rename file');
-    await expect(matchTitlePrompt).toBeVisible();
-    await expect(getEnvelopeItemTitleInputs(page).first()).toHaveValue(pendingDocument.title);
-
-    await matchTitlePrompt.getByRole('button', { name: 'Rename file' }).click();
-    await expect(matchTitlePrompt).toBeHidden();
-    await expect(getEnvelopeItemTitleInputs(page).first()).toHaveValue('Retried Title');
+    await expectToastTextToBeVisible(page, 'Save failed');
 
     const updatedEnvelope = await getEnvelopeWithItems(pendingDocument.id);
 
-    expect(updatedEnvelope.envelopeItems[0].title).toBe('Retried Title');
+    expect(updatedEnvelope.envelopeItems[0].title).toBe(pendingDocument.title);
   });
 });

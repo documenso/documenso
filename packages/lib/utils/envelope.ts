@@ -300,9 +300,6 @@ export const getEnvelopeItemPermissions = (
     .exhaustive();
 };
 
-/**
- * Removes a trailing `.pdf` extension regardless of case, e.g. `Contract.PDF` becomes `Contract`.
- */
 export const removePdfExtension = (fileName: string) => {
   return fileName.replace(/\.pdf$/i, '');
 };
@@ -314,11 +311,9 @@ type CopiedEnvelopeItemTitleOptions = {
 };
 
 /**
- * Picks the title of an envelope item copied from a template.
- *
- * A custom title is used as given. Template and envelope titles may still carry a `.pdf`
- * extension, which is removed so the file isn't named `title.pdf.pdf` later. The envelope
- * title is the last resort, so it is returned as-is rather than leaving an item without a title.
+ * Template and envelope titles may carry `.pdf`, which is stripped so files aren't named
+ * `title.pdf.pdf`. A custom title is used as given. If everything strips to empty, the envelope
+ * title is kept as-is rather than leaving the item untitled.
  */
 export const getCopiedEnvelopeItemTitle = ({
   customTitle,

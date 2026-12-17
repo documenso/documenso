@@ -85,10 +85,7 @@ export default function EnvelopeEditorHeader() {
     }
   }, [envelope.envelopeItems, matchTitlePrompt]);
 
-  /**
-   * Downloads and emails are named after the envelope item, so offer to rename a single item
-   * whenever the envelope title changes.
-   */
+  // Downloads and emails are named after the envelope item, not the envelope.
   const onEnvelopeTitleCommit = (title: string) => {
     if (envelope.envelopeItems.length !== 1 || !editorConfig.envelopeItems?.allowConfigureTitle) {
       setMatchTitlePrompt(null);

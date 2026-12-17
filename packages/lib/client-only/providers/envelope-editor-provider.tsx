@@ -38,12 +38,11 @@ export type EnvelopeEditorTab = 'fields' | 'contents';
 
 type UpdateEnvelopePayload = Pick<TUpdateEnvelopeRequest, 'data' | 'meta'>;
 
-export type EnvelopeItemTitleUpdate = {
+export type EnvelopeItemUpdate = {
   envelopeItemId: string;
-  title: string;
+  title?: string;
+  order?: number;
 };
-
-type EnvelopeItemTitleHandler = (update: EnvelopeItemTitleUpdate) => Promise<void>;
 
 type SetRecipientsPayload = (TSetEnvelopeRecipientsRequest['recipients'][number] & {
   /**
@@ -73,6 +72,12 @@ type EnvelopeEditorProviderValue = {
   updateEnvelopeAsync: (envelopeUpdates: UpdateEnvelopePayload) => Promise<void>;
   setRecipientsDebounced: (recipients: SetRecipientsPayload) => void;
   setRecipientsAsync: (recipients: SetRecipientsPayload) => Promise<void>;
+
+  /**
+   * Every item edit must go through here so they share one save queue.
+   */
+  updateEnvelopeItems: (updates: EnvelopeItemUpdate[]) => void;
+  updateEnvelopeItemsAsync: (updates: EnvelopeItemUpdate[]) => Promise<void>;
 
   getRecipientColorKey: (recipientId: number) => TRecipientColor;
 
@@ -107,16 +112,7 @@ type EnvelopeEditorProviderValue = {
   navigateToStep: (step: EnvelopeEditorStep) => void;
   syncEnvelope: () => Promise<void>;
 
-  registerExternalFlush: (key: string, flush: () => Promise<void>) => () => void;
   registerPendingMutation: (promise: Promise<unknown>) => void;
-
-  /**
-   * Renames an envelope item and resolves once the rename is saved. While the upload step is
-   * mounted it owns item saves, so the rename joins its queue and a newer edit there still wins.
-   * Otherwise the rename is saved directly and tracked so step changes wait for it.
-   */
-  updateEnvelopeItemTitle: (update: EnvelopeItemTitleUpdate) => Promise<void>;
-  registerEnvelopeItemTitleHandler: (handler: EnvelopeItemTitleHandler) => () => void;
 
   organisationEmails?: { id: string; email: string }[];
 };
@@ -216,7 +212,6 @@ export const EnvelopeEditorProvider = ({
 
   const [selectedEditorTab, setSelectedEditorTab] = useState<EnvelopeEditorTab>('fields');
 
-  const externalFlushCallbacksRef = useRef<Map<string, () => Promise<void>>>(new Map());
   const pendingMutationsRef = useRef<Set<Promise<unknown>>>(new Set());
 
   /**
@@ -254,32 +249,12 @@ export const EnvelopeEditorProvider = ({
     }
   };
 
-  const registerExternalFlush = useCallback((key: string, flush: () => Promise<void>) => {
-    externalFlushCallbacksRef.current.set(key, flush);
-
-    return () => {
-      externalFlushCallbacksRef.current.delete(key);
-    };
-  }, []);
-
   const registerPendingMutation = useCallback((promise: Promise<unknown>) => {
     pendingMutationsRef.current.add(promise);
 
     void promise.finally(() => {
       pendingMutationsRef.current.delete(promise);
     });
-  }, []);
-
-  const envelopeItemTitleHandlerRef = useRef<EnvelopeItemTitleHandler | null>(null);
-
-  const registerEnvelopeItemTitleHandler = useCallback((handler: EnvelopeItemTitleHandler) => {
-    envelopeItemTitleHandlerRef.current = handler;
-
-    return () => {
-      if (envelopeItemTitleHandlerRef.current === handler) {
-        envelopeItemTitleHandlerRef.current = null;
-      }
-    };
   }, []);
 
   const isEmbedded = editorConfig.embedded !== undefined;
@@ -560,6 +535,74 @@ export const EnvelopeEditorProvider = ({
     }
   }, 1000);
 
+  // The payload is read when the save is sent, so it carries the latest edits. The response isn't
+  // written back: it would undo edits made while it was in flight. Embedded envelopes save on submit.
+  const {
+    triggerSave: updateEnvelopeItemsDebounced,
+    flush: flushUpdateEnvelopeItems,
+    isPending: isEnvelopeItemsMutationPending,
+  } = useEnvelopeAutosave(async (envelopeItems: TEditorEnvelope['envelopeItems']) => {
+    if (isEmbedded || envelopeItems.length === 0) {
+      return;
+    }
+
+    try {
+      await updateEnvelopeItemsMutation.mutateAsync({
+        envelopeId: getEnvelope().id,
+        data: envelopeItems.map((item) => ({
+          envelopeItemId: item.id,
+          order: item.order,
+          title: item.title,
+        })),
+      });
+
+      setAutosaveError(false);
+    } catch (err) {
+      console.error(err);
+
+      analytics.captureException(err, {
+        source: 'editor',
+        location: 'autosave_envelope_items',
+        envelopeId: envelope.id,
+      });
+
+      setAutosaveError(true);
+
+      toast({
+        title: t`Save failed`,
+        description: t`We encountered an error while attempting to save your changes. Your changes cannot be saved at this time.`,
+        variant: 'destructive',
+        duration: 7500,
+      });
+    }
+  }, 1000);
+
+  const updateEnvelopeItems = (updates: EnvelopeItemUpdate[]) => {
+    setEnvelope((prev) => ({
+      ...prev,
+      envelopeItems: prev.envelopeItems.map((item) => {
+        const update = updates.find(({ envelopeItemId }) => envelopeItemId === item.id);
+
+        if (!update) {
+          return item;
+        }
+
+        return {
+          ...item,
+          title: update.title ?? item.title,
+          order: update.order ?? item.order,
+        };
+      }),
+    }));
+
+    updateEnvelopeItemsDebounced(() => getEnvelope().envelopeItems);
+  };
+
+  const updateEnvelopeItemsAsync = async (updates: EnvelopeItemUpdate[]) => {
+    updateEnvelopeItems(updates);
+    await flushUpdateEnvelopeItems();
+  };
+
   const updateEnvelopeAsync = async (envelopeUpdates: UpdateEnvelopePayload) => {
     updateEnvelopeDebounced(envelopeUpdates);
     await flushUpdateEnvelope();
@@ -634,9 +677,19 @@ export const EnvelopeEditorProvider = ({
 
   const isAutosaving = useMemo(() => {
     return (
-      isFieldsMutationPending || isContentsMutationPending || isRecipientsMutationPending || isEnvelopeMutationPending
+      isFieldsMutationPending ||
+      isContentsMutationPending ||
+      isRecipientsMutationPending ||
+      isEnvelopeMutationPending ||
+      isEnvelopeItemsMutationPending
     );
-  }, [isFieldsMutationPending, isContentsMutationPending, isRecipientsMutationPending, isEnvelopeMutationPending]);
+  }, [
+    isFieldsMutationPending,
+    isContentsMutationPending,
+    isRecipientsMutationPending,
+    isEnvelopeMutationPending,
+    isEnvelopeItemsMutationPending,
+  ]);
 
   const relativePath = useMemo(() => {
     let documentRootPath = formatDocumentsPath(envelope.team.url);
@@ -695,16 +748,14 @@ export const EnvelopeEditorProvider = ({
     editorContents.resetForm(currentEnvelope.contents);
   };
 
-  const flushPendingSaves = async () => {
-    await Promise.all([flushSetFields(), flushSetContents(), flushSetRecipients(), flushUpdateEnvelope()]);
-
-    // Flush all registered external flushes (e.g., upload page's debounced item updates).
-    const externalFlushes = Array.from(externalFlushCallbacksRef.current.values());
-    await Promise.all(externalFlushes.map(async (flush) => flush()));
-  };
-
   const flushAutosave = async (): Promise<TEditorEnvelope> => {
-    await flushPendingSaves();
+    await Promise.all([
+      flushSetFields(),
+      flushSetContents(),
+      flushSetRecipients(),
+      flushUpdateEnvelope(),
+      flushUpdateEnvelopeItems(),
+    ]);
 
     // Await all registered pending mutations (e.g., in-flight creates/deletes).
     // Use allSettled so a single failed mutation doesn't prevent awaiting the rest.
@@ -713,38 +764,6 @@ export const EnvelopeEditorProvider = ({
     }
 
     return getEnvelope();
-  };
-
-  const updateEnvelopeItemTitle = async ({ envelopeItemId, title }: EnvelopeItemTitleUpdate) => {
-    const handler = envelopeItemTitleHandlerRef.current;
-
-    if (handler) {
-      await handler({ envelopeItemId, title });
-      return;
-    }
-
-    const rename = (async () => {
-      // Pending edits are saved first so a queued save can't overwrite the rename. Other pending
-      // mutations aren't awaited, since this promise is registered as one of them below.
-      await flushPendingSaves();
-
-      if (!isEmbedded) {
-        await updateEnvelopeItemsMutation.mutateAsync({
-          envelopeId: getEnvelope().id,
-          data: [{ envelopeItemId, title }],
-        });
-      }
-
-      setEnvelope((prev) => ({
-        ...prev,
-        envelopeItems: prev.envelopeItems.map((item) => (item.id === envelopeItemId ? { ...item, title } : item)),
-      }));
-    })();
-
-    // Step changes flush before switching pages, so the upload step mounts with the renamed item.
-    registerPendingMutation(rename);
-
-    await rename;
   };
 
   return (
@@ -762,6 +781,8 @@ export const EnvelopeEditorProvider = ({
         updateEnvelopeAsync,
         setRecipientsDebounced,
         setRecipientsAsync,
+        updateEnvelopeItems,
+        updateEnvelopeItemsAsync,
         editorFields,
         editorContents,
         editorRecipients,
@@ -776,10 +797,7 @@ export const EnvelopeEditorProvider = ({
         syncEnvelope,
         navigateToStep,
         resetForms,
-        registerExternalFlush,
         registerPendingMutation,
-        updateEnvelopeItemTitle,
-        registerEnvelopeItemTitleHandler,
         organisationEmails,
       }}
     >

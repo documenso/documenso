@@ -92,8 +92,6 @@ export type CreateDocumentFromTemplateOptions = {
 
   customDocumentData?: {
     /**
-     * The document data to copy instead of the template envelope item's PDF.
-     *
      * If undefined, the template envelope item's current PDF is copied.
      */
     documentDataId?: string;
@@ -106,9 +104,7 @@ export type CreateDocumentFromTemplateOptions = {
     envelopeItemId?: string;
 
     /**
-     * The title to use for the created envelope item, stored as given.
-     *
-     * If undefined, the template envelope item title is used.
+     * Stored as given. If undefined, the template envelope item title is used.
      */
     title?: string;
   }[];

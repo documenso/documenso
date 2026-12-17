@@ -1,14 +1,8 @@
 import { useLimits } from '@documenso/ee/server-only/limits/provider/client';
 import { useAnalytics } from '@documenso/lib/client-only/hooks/use-analytics';
-import { useEnvelopeAutosave } from '@documenso/lib/client-only/hooks/use-envelope-autosave';
-import { useLatestRef } from '@documenso/lib/client-only/hooks/use-latest-ref';
-import {
-  type EnvelopeItemTitleUpdate,
-  useCurrentEnvelopeEditor,
-} from '@documenso/lib/client-only/providers/envelope-editor-provider';
+import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { APP_DOCUMENT_UPLOAD_SIZE_LIMIT } from '@documenso/lib/constants/app';
-import type { TEditorEnvelope } from '@documenso/lib/types/envelope-editor';
 import { nanoid } from '@documenso/lib/universal/id';
 import { megabytesToBytes } from '@documenso/lib/universal/unit-convertions';
 import { PRESIGNED_ENVELOPE_ITEM_ID_PREFIX } from '@documenso/lib/utils/embed-config';
@@ -26,7 +20,7 @@ import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { msg, plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { FileWarningIcon, GripVerticalIcon, Loader2Icon, PencilIcon, XIcon } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ErrorCode as DropzoneErrorCode, type FileRejection, useDropzone } from 'react-dropzone';
 
 import { EnvelopeItemDeleteDialog } from '~/components/dialogs/envelope-item-delete-dialog';
@@ -42,6 +36,13 @@ type LocalFile = {
   envelopeItemId: string | null;
   isUploading: boolean;
   isReplacing: boolean;
+  isError: boolean;
+};
+
+// Not yet an envelope item: still uploading, or the upload failed.
+type PendingUpload = {
+  id: string;
+  title: string;
   isError: boolean;
 };
 
@@ -62,24 +63,41 @@ export const EnvelopeEditorUploadPage = () => {
     editorConfig,
     isEmbedded,
     navigateToStep,
-    registerExternalFlush,
     registerPendingMutation,
-    registerEnvelopeItemTitleHandler,
+    updateEnvelopeItems,
   } = useCurrentEnvelopeEditor();
 
   const { envelopeItems: uploadConfig } = editorConfig;
 
-  const [localFiles, setLocalFiles] = useState<LocalFile[]>(
-    envelope.envelopeItems
-      .sort((a, b) => a.order - b.order)
-      .map((item) => ({
+  const [pendingUploads, setPendingUploads] = useState<PendingUpload[]>([]);
+  const [replacingItemIds, setReplacingItemIds] = useState<string[]>([]);
+
+  const sortedEnvelopeItems = useMemo(
+    () => [...envelope.envelopeItems].sort((a, b) => a.order - b.order),
+    [envelope.envelopeItems],
+  );
+
+  // Derived rather than copied so renames from the header show up and aren't saved over.
+  const localFiles = useMemo<LocalFile[]>(
+    () => [
+      ...sortedEnvelopeItems.map((item) => ({
         id: item.id,
         title: item.title,
         envelopeItemId: item.id,
         isUploading: false,
-        isReplacing: false,
+        isReplacing: replacingItemIds.includes(item.id),
         isError: false,
       })),
+      ...pendingUploads.map((upload) => ({
+        id: upload.id,
+        title: upload.title,
+        envelopeItemId: null,
+        isUploading: !upload.isError,
+        isReplacing: false,
+        isError: upload.isError,
+      })),
+    ],
+    [sortedEnvelopeItems, pendingUploads, replacingItemIds],
   );
 
   const replacingItemIdRef = useRef<string | null>(null);
@@ -120,25 +138,6 @@ export const EnvelopeEditorUploadPage = () => {
       },
     });
 
-  const { mutateAsync: updateEnvelopeItems } = trpc.envelope.item.updateMany.useMutation({
-    onSuccess: ({ data }) => {
-      setLocalEnvelope({
-        envelopeItems: envelope.envelopeItems.map((originalItem) => {
-          const updatedItem = data.find((item) => item.id === originalItem.id);
-
-          if (updatedItem) {
-            return {
-              ...originalItem,
-              ...updatedItem,
-            };
-          }
-
-          return originalItem;
-        }),
-      });
-    },
-  });
-
   const envelopeItemPermissions = useMemo(
     () => getEnvelopeItemPermissions(envelope, envelope.recipients),
     [envelope, envelope.recipients],
@@ -169,30 +168,14 @@ export const EnvelopeEditorUploadPage = () => {
   });
 
   const onFileDrop = async (files: File[]) => {
-    const newUploadingFiles: (LocalFile & {
-      file: File;
-      data: TEditorEnvelope['envelopeItems'][number]['data'] | null;
-    })[] = await Promise.all(
-      files.map(async (file) => {
-        return {
-          id: nanoid(),
-          envelopeItemId: isEmbedded ? `${PRESIGNED_ENVELOPE_ITEM_ID_PREFIX}${nanoid()}` : null,
-          title: file.name,
-          file,
-          isUploading: isEmbedded ? false : true,
-          isReplacing: false,
-          // Clone the buffer so it can be read multiple times (File.arrayBuffer() consumes the stream once)
-          data: isEmbedded ? new Uint8Array((await file.arrayBuffer()).slice(0)) : null,
-          isError: false,
-        };
-      }),
-    );
-
-    setLocalFiles((prev) => [...prev, ...newUploadingFiles]);
-
     // Directly commit the files for embedded documents since those are not uploaded
     // until the end of the embedded flow.
     if (isEmbedded) {
+      // Clone the buffer so it can be read multiple times (File.arrayBuffer() consumes the stream once)
+      const fileData = await Promise.all(
+        files.map(async (file) => new Uint8Array((await file.arrayBuffer()).slice(0))),
+      );
+
       // Deleting an item does not renumber the rest, so continue from the
       // highest order rather than the item count.
       const highestOrder = envelope.envelopeItems.reduce((highest, item) => Math.max(highest, item.order), 0);
@@ -200,12 +183,12 @@ export const EnvelopeEditorUploadPage = () => {
       setLocalEnvelope({
         envelopeItems: [
           ...envelope.envelopeItems,
-          ...newUploadingFiles.map((file, index) => ({
-            id: file.envelopeItemId!,
-            title: file.title,
+          ...files.map((file, index) => ({
+            id: `${PRESIGNED_ENVELOPE_ITEM_ID_PREFIX}${nanoid()}`,
+            title: file.name,
             order: highestOrder + index + 1,
             envelopeId: envelope.id,
-            data: file.data!,
+            data: fileData[index],
             documentDataId: '',
           })),
         ],
@@ -213,6 +196,16 @@ export const EnvelopeEditorUploadPage = () => {
 
       return;
     }
+
+    const newUploads: PendingUpload[] = files.map((file) => ({
+      id: nanoid(),
+      title: file.name,
+      isError: false,
+    }));
+
+    const isNewUpload = (upload: PendingUpload) => newUploads.some(({ id }) => id === upload.id);
+
+    setPendingUploads((prev) => [...prev, ...newUploads]);
 
     const payload = {
       envelopeId: envelope.id,
@@ -230,7 +223,7 @@ export const EnvelopeEditorUploadPage = () => {
 
     registerPendingMutation(createPromise);
 
-    const { data } = await createPromise.catch((error) => {
+    await createPromise.catch((error) => {
       console.error(error);
 
       analytics.captureException(error, {
@@ -239,38 +232,17 @@ export const EnvelopeEditorUploadPage = () => {
         envelopeId: envelope.id,
       });
 
-      // Set error state on files in batch upload.
-      setLocalFiles((prev) =>
-        prev.map((uploadingFile) =>
-          uploadingFile.id === newUploadingFiles.find((file) => file.id === uploadingFile.id)?.id
-            ? { ...uploadingFile, isError: true, isUploading: false }
-            : uploadingFile,
-        ),
-      );
+      setPendingUploads((prev) => prev.map((upload) => (isNewUpload(upload) ? { ...upload, isError: true } : upload)));
 
       throw error;
     });
 
-    setLocalFiles((prev) => {
-      const filteredFiles = prev.filter(
-        (uploadingFile) => uploadingFile.id !== newUploadingFiles.find((file) => file.id === uploadingFile.id)?.id,
-      );
-
-      return filteredFiles.concat(
-        data.map((item) => ({
-          id: item.id,
-          envelopeItemId: item.id,
-          title: item.title,
-          isUploading: false,
-          isReplacing: false,
-          isError: false,
-        })),
-      );
-    });
+    // The mutation's onSuccess already added the created items to the envelope.
+    setPendingUploads((prev) => prev.filter((upload) => !isNewUpload(upload)));
   };
 
   const onReplacePdf = async (envelopeItemId: string, file: File) => {
-    setLocalFiles((prev) => prev.map((f) => (f.envelopeItemId === envelopeItemId ? { ...f, isReplacing: true } : f)));
+    setReplacingItemIds((prev) => [...prev, envelopeItemId]);
 
     try {
       if (isEmbedded) {
@@ -335,9 +307,7 @@ export const EnvelopeEditorUploadPage = () => {
         variant: 'destructive',
       });
     } finally {
-      setLocalFiles((prev) =>
-        prev.map((f) => (f.envelopeItemId === envelopeItemId ? { ...f, isReplacing: false } : f)),
-      );
+      setReplacingItemIds((prev) => prev.filter((id) => id !== envelopeItemId));
     }
   };
 
@@ -345,8 +315,6 @@ export const EnvelopeEditorUploadPage = () => {
    * Hide the envelope item from the list on deletion.
    */
   const onFileDelete = (envelopeItemId: string) => {
-    setLocalFiles((prev) => prev.filter((uploadingFile) => uploadingFile.envelopeItemId !== envelopeItemId));
-
     const fieldsWithoutDeletedItem = editorFields.resetForm(
       envelope.fields.filter((field) => field.envelopeItemId !== envelopeItemId),
     );
@@ -369,106 +337,15 @@ export const EnvelopeEditorUploadPage = () => {
       return;
     }
 
-    const items = Array.from(localFiles);
+    // Pending uploads are listed last, so a drop among them lands after the saved items.
+    const destinationIndex = Math.min(result.destination.index, sortedEnvelopeItems.length - 1);
+
+    const items = [...sortedEnvelopeItems];
     const [reorderedItem] = items.splice(result.source.index, 1);
-    items.splice(result.destination.index, 0, reorderedItem);
+    items.splice(destinationIndex, 0, reorderedItem);
 
-    setLocalFiles(items);
-    debouncedUpdateEnvelopeItems(items);
+    updateEnvelopeItems(items.map((item, index) => ({ envelopeItemId: item.id, order: index + 1 })));
   };
-
-  const { triggerSave: debouncedUpdateEnvelopeItems, flush: flushUpdateEnvelopeItems } = useEnvelopeAutosave(
-    async (files: LocalFile[]) => {
-      if (isEmbedded) {
-        const nextEnvelopeItems = files
-          .filter((item) => item.envelopeItemId)
-          .map((item, index) => {
-            const originalEnvelopeItem = envelope.envelopeItems.find(
-              (envelopeItem) => envelopeItem.id === item.envelopeItemId,
-            );
-
-            return {
-              id: item.envelopeItemId || '',
-              title: item.title,
-              order: index + 1,
-              envelopeId: envelope.id,
-              data: originalEnvelopeItem?.data,
-              documentDataId: originalEnvelopeItem?.documentDataId || '',
-            };
-          });
-
-        setLocalEnvelope({
-          envelopeItems: nextEnvelopeItems,
-        });
-
-        return;
-      }
-
-      await updateEnvelopeItems({
-        envelopeId: envelope.id,
-        data: files
-          .filter((item) => item.envelopeItemId)
-          .map((item, index) => ({
-            envelopeItemId: item.envelopeItemId || '',
-            order: index + 1,
-            title: item.title,
-          })),
-      });
-    },
-    isEmbedded ? 0 : 1000,
-  );
-
-  const flushUpdateEnvelopeItemsRef = useRef(flushUpdateEnvelopeItems);
-  flushUpdateEnvelopeItemsRef.current = flushUpdateEnvelopeItems;
-
-  // Register the flush callback with the provider so flushAutosave can await
-  // pending envelope item mutations. We intentionally do NOT unregister on unmount
-  // because the upload page is unmounted (replaced with a spinner) before
-  // flushAutosave runs during step transitions. The hook's internal refs survive
-  // unmounting, so the flush callback remains valid.
-  useEffect(() => {
-    registerExternalFlush('envelopeItems', async () => flushUpdateEnvelopeItemsRef.current());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const onEnvelopeItemTitleChange = (envelopeItemId: string, title: string) => {
-    const newLocalFilesValue = localFiles.map((uploadingFile) =>
-      uploadingFile.envelopeItemId === envelopeItemId ? { ...uploadingFile, title } : uploadingFile,
-    );
-
-    setLocalFiles(newLocalFilesValue);
-    debouncedUpdateEnvelopeItems(newLocalFilesValue);
-  };
-
-  const onEnvelopeItemTitleChangeRef = useLatestRef(onEnvelopeItemTitleChange);
-
-  /**
-   * Header renames join this page's save queue, so a newer edit here can't be overwritten by a
-   * slower rename. A failed rename is undone as another edit, which also replaces it in the queue.
-   */
-  const onEnvelopeItemRename = async ({ envelopeItemId, title }: EnvelopeItemTitleUpdate) => {
-    const savedTitle = envelope.envelopeItems.find((item) => item.id === envelopeItemId)?.title;
-
-    onEnvelopeItemTitleChange(envelopeItemId, title);
-
-    try {
-      await flushUpdateEnvelopeItems();
-    } catch (error) {
-      // The list may have changed while saving, so the revert goes through the latest handler.
-      if (savedTitle !== undefined) {
-        onEnvelopeItemTitleChangeRef.current(envelopeItemId, savedTitle);
-      }
-
-      throw error;
-    }
-  };
-
-  const onEnvelopeItemRenameRef = useLatestRef(onEnvelopeItemRename);
-
-  useEffect(
-    () => registerEnvelopeItemTitleHandler(async (update) => onEnvelopeItemRenameRef.current(update)),
-    [registerEnvelopeItemTitleHandler],
-  );
 
   const dropzoneDisabledMessage = useMemo(() => {
     if (!envelopeItemPermissions.canFileBeChanged) {
@@ -566,6 +443,7 @@ export const EnvelopeEditorUploadPage = () => {
                         isDragDisabled={
                           isCreatingEnvelopeItems ||
                           !envelopeItemPermissions.canOrderBeChanged ||
+                          localFile.envelopeItemId === null ||
                           localFile.isReplacing ||
                           !uploadConfig?.allowConfigureOrder
                         }
@@ -605,7 +483,7 @@ export const EnvelopeEditorUploadPage = () => {
                                     dataTestId={`envelope-item-title-input-${localFile.id}`}
                                     placeholder={t`Document Title`}
                                     onChange={(title) => {
-                                      onEnvelopeItemTitleChange(localFile.envelopeItemId!, title);
+                                      updateEnvelopeItems([{ envelopeItemId: localFile.envelopeItemId!, title }]);
                                     }}
                                   />
                                 ) : (

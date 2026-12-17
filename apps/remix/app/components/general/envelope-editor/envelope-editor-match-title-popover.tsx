@@ -1,11 +1,9 @@
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
-import { AppError } from '@documenso/lib/errors/app-error';
 import { Button } from '@documenso/ui/primitives/button';
 import { Popover, PopoverAnchor, PopoverContent } from '@documenso/ui/primitives/popover';
-import { useToast } from '@documenso/ui/primitives/use-toast';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { Trans } from '@lingui/react/macro';
 import { ArrowRightIcon } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef } from 'react';
 
 export type EnvelopeItemMatchTitlePrompt = {
   envelopeItemId: string;
@@ -20,54 +18,32 @@ export type EnvelopeItemMatchTitlePopoverProps = {
 };
 
 /**
- * Asks below the envelope title whether to rename the envelope item to match it.
- *
- * Stays open while the user works elsewhere until it's answered, dismissed with Escape,
- * or the title is edited again.
+ * Stays open while the user works elsewhere, until answered, dismissed with Escape or the
+ * title is edited again.
  */
 export const EnvelopeItemMatchTitlePopover = ({ prompt, onClose, children }: EnvelopeItemMatchTitlePopoverProps) => {
-  const { t } = useLingui();
-  const { toast } = useToast();
-
-  const { updateEnvelopeItemTitle } = useCurrentEnvelopeEditor();
+  const { updateEnvelopeItemsAsync } = useCurrentEnvelopeEditor();
 
   const titleId = useId();
   const anchorRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
-  const [isRenaming, setIsRenaming] = useState(false);
-
-  const onRename = async () => {
+  const onRename = () => {
     if (!prompt) {
       return;
     }
 
-    setIsRenaming(true);
+    // Failures surface through the autosave's toast.
+    void updateEnvelopeItemsAsync([{ envelopeItemId: prompt.envelopeItemId, title: prompt.newTitle }]);
 
-    try {
-      await updateEnvelopeItemTitle({ envelopeItemId: prompt.envelopeItemId, title: prompt.newTitle });
-
-      onClose();
-    } catch (err) {
-      const error = AppError.parseError(err);
-
-      console.error(error);
-
-      toast({
-        title: t`Failed to rename file`,
-        description: t`Something went wrong while renaming the file.`,
-        variant: 'destructive',
-      });
-    } finally {
-      setIsRenaming(false);
-    }
+    onClose();
   };
 
   return (
     <Popover
       open={prompt !== null}
       onOpenChange={(open) => {
-        if (!open && !isRenaming) {
+        if (!open) {
           onClose();
         }
       }}
@@ -117,11 +93,11 @@ export const EnvelopeItemMatchTitlePopover = ({ prompt, onClose, children }: Env
           </div>
 
           <div className="mt-3 flex justify-end gap-2">
-            <Button type="button" size="sm" variant="secondary" disabled={isRenaming} onClick={onClose}>
+            <Button type="button" size="sm" variant="secondary" onClick={onClose}>
               <Trans>Keep file name</Trans>
             </Button>
 
-            <Button type="button" size="sm" loading={isRenaming} onClick={() => void onRename()}>
+            <Button type="button" size="sm" onClick={onRename}>
               <Trans>Rename file</Trans>
             </Button>
           </div>

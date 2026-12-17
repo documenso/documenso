@@ -210,9 +210,7 @@ export function TemplateUseDialog({
     return undefined;
   };
 
-  /**
-   * With a single file, a custom document name names the file too. File names never carry `.pdf`.
-   */
+  // A custom document name only renames the file when there's a single one.
   const getCustomFileTitle = (data: TAddRecipientsForNewDocumentSchema) => {
     if (data.documentNameSource !== DOCUMENT_NAME_SOURCE.CUSTOM || envelopeItems.length !== 1) {
       return undefined;
@@ -242,7 +240,7 @@ export function TemplateUseDialog({
         ...(customFileTitle ? { title: customFileTitle } : {}),
       }));
 
-      // Without a replacement PDF only the title is sent, and the server copies the template's current PDF.
+      // Sent without a PDF, so the server copies the template's current one.
       const renamedDocumentData =
         customFileTitle && replacedDocumentData.length === 0
           ? [{ envelopeItemId: envelopeItems[0].id, title: customFileTitle }]
