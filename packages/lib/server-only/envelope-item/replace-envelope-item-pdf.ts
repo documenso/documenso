@@ -9,8 +9,11 @@ import { type Envelope, type EnvelopeContent, EnvelopeType, type Field, type Rec
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { assertContentCanBeChanged } from '../envelope-content/assert-content-can-be-changed';
 import { reconcileEnvelopeFieldGroups } from '../field/reconcile-envelope-field-groups';
-import { convertPlaceholdersToFieldInputs, extractPdfPlaceholders } from '../pdf/auto-place-fields';
-import { findRecipientByPlaceholder } from '../pdf/helpers';
+import {
+  convertPlaceholdersToFieldInputs,
+  extractPdfPlaceholders,
+  getPlaceholderRecipientIds,
+} from '../pdf/auto-place-fields';
 import { insertFormValuesInPdf } from '../pdf/insert-form-values-in-pdf';
 
 type UnsafeReplaceEnvelopeItemPdfOptions = {
@@ -184,44 +187,11 @@ export const UNSAFE_replaceEnvelopeItemPdf = async ({
     }
 
     if (recipients.length > 0 && placeholders.length > 0) {
-      const orderedRecipients = [...recipients].sort((a, b) => {
-        const aOrder = a.signingOrder ?? Number.MAX_SAFE_INTEGER;
-        const bOrder = b.signingOrder ?? Number.MAX_SAFE_INTEGER;
-
-        if (aOrder !== bOrder) {
-          return aOrder - bOrder;
-        }
-
-        return a.id - b.id;
+      await tx.field.createMany({
+        data: convertPlaceholdersToFieldInputs(placeholders, updatedItem, getPlaceholderRecipientIds(recipients)),
       });
 
-      const fieldsToCreate = convertPlaceholdersToFieldInputs(
-        placeholders,
-        (recipientPlaceholder, placeholder) =>
-          findRecipientByPlaceholder(recipientPlaceholder, placeholder, orderedRecipients, orderedRecipients),
-        updatedItem.id,
-      );
-
-      if (fieldsToCreate.length > 0) {
-        await tx.field.createMany({
-          data: fieldsToCreate.map((field) => ({
-            envelopeId: envelope.id,
-            envelopeItemId: updatedItem.id,
-            recipientId: field.recipientId,
-            type: field.type,
-            page: field.page,
-            positionX: field.positionX,
-            positionY: field.positionY,
-            width: field.width,
-            height: field.height,
-            customText: '',
-            inserted: false,
-            fieldMeta: field.fieldMeta || undefined,
-          })),
-        });
-
-        didFieldsChange = true;
-      }
+      didFieldsChange = true;
     }
 
     await tx.documentAuditLog.create({

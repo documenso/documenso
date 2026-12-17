@@ -1,235 +1,237 @@
-import { FieldType } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 
-import { AppError, AppErrorCode } from '../../errors/app-error';
-import {
-  parseFieldMetaFromPlaceholder,
-  parseFieldTypeFromPlaceholder,
-  parsePlaceholderData,
-  parseRawFieldMetaFromPlaceholder,
-} from './helpers';
+import { AppError } from '../../errors/app-error';
+import { convertPlaceholdersToFieldInputs } from './auto-place-fields';
+import { parseFieldPlaceholder } from './helpers';
 
-const expectInvalidBody = (fn: () => unknown) => {
-  try {
-    fn();
-    expect.unreachable('Expected an AppError to be thrown');
-  } catch (error) {
-    expect(error).toBeInstanceOf(AppError);
-    expect((error as AppError).code).toBe(AppErrorCode.INVALID_BODY);
-  }
-};
+describe('PDF field placeholders', () => {
+  it('preserves escaped delimiters and option order in preselected checkboxes', () => {
+    const field = parseFieldPlaceholder(
+      String.raw`CHECKBOX, R2, options= Sales\|Ops || Legal\,   Compliance | A\=B | C\\|D, checked=Sales\|Ops|A=B, validationRule=atLeast, validationLength=2, readOnly=true`,
+    );
 
-describe('parseFieldTypeFromPlaceholder function', () => {
-  it('maps known field type strings to the FieldType enum', () => {
-    expect(parseFieldTypeFromPlaceholder('signature')).toBe(FieldType.SIGNATURE);
-    expect(parseFieldTypeFromPlaceholder('radio')).toBe(FieldType.RADIO);
-    expect(parseFieldTypeFromPlaceholder('checkbox')).toBe(FieldType.CHECKBOX);
-    expect(parseFieldTypeFromPlaceholder('dropdown')).toBe(FieldType.DROPDOWN);
-  });
-
-  it('is case-insensitive and trims surrounding whitespace', () => {
-    expect(parseFieldTypeFromPlaceholder('  SiGnAtUrE  ')).toBe(FieldType.SIGNATURE);
-    expect(parseFieldTypeFromPlaceholder('RADIO')).toBe(FieldType.RADIO);
-  });
-
-  it('throws INVALID_BODY for an unknown field type', () => {
-    expectInvalidBody(() => parseFieldTypeFromPlaceholder('FILE'));
-  });
-});
-
-describe('parsePlaceholderData function', () => {
-  it('splits top-level parts on commas and trims each token', () => {
-    expect(parsePlaceholderData('SIGNATURE, r1, required=true')).toEqual(['SIGNATURE', 'r1', 'required=true']);
-  });
-
-  it('does not split on escaped commas', () => {
-    expect(parsePlaceholderData('dropdown, r1, options=Legal\\, Compliance|Sales')).toEqual([
-      'dropdown',
-      'r1',
-      'options=Legal\\, Compliance|Sales',
-    ]);
-  });
-});
-
-describe('parseRawFieldMetaFromPlaceholder function', () => {
-  it('splits each token into a key/value entry', () => {
-    expect(parseRawFieldMetaFromPlaceholder(['required=true', 'fontSize=12'])).toEqual({
-      required: 'true',
-      fontSize: '12',
-    });
-  });
-
-  it('only splits on the first unescaped equals sign', () => {
-    expect(parseRawFieldMetaFromPlaceholder(['label=a=b'])).toEqual({ label: 'a=b' });
-  });
-
-  it('drops tokens without a value and overwrites duplicate keys with the last', () => {
-    expect(parseRawFieldMetaFromPlaceholder(['required', 'fontSize=12', 'fontSize=14'])).toEqual({
-      fontSize: '14',
-    });
-  });
-});
-
-describe('parseFieldMetaFromPlaceholder function', () => {
-  describe('non-field-meta cases', () => {
-    it('returns undefined for signature and free signature fields', () => {
-      expect(parseFieldMetaFromPlaceholder({ required: 'true' }, FieldType.SIGNATURE)).toBeUndefined();
-      expect(parseFieldMetaFromPlaceholder({}, FieldType.FREE_SIGNATURE)).toBeUndefined();
-    });
-
-    it('returns undefined when there is no metadata', () => {
-      expect(parseFieldMetaFromPlaceholder({}, FieldType.TEXT)).toBeUndefined();
-    });
-  });
-
-  describe('generic metadata', () => {
-    it('coerces required/readOnly to booleans (case-insensitive)', () => {
-      expect(parseFieldMetaFromPlaceholder({ required: 'TRUE', readOnly: 'false' }, FieldType.TEXT)).toEqual({
-        type: 'text',
-        required: true,
-        readOnly: false,
-      });
-    });
-
-    it('coerces numeric properties to numbers', () => {
-      expect(parseFieldMetaFromPlaceholder({ fontSize: '14' }, FieldType.TEXT)).toEqual({
-        type: 'text',
-        fontSize: 14,
-      });
-    });
-
-    it('drops numeric properties that are not a number', () => {
-      const parsed = parseFieldMetaFromPlaceholder({ fontSize: 'abc' }, FieldType.TEXT);
-
-      expect(parsed).toEqual({ type: 'text' });
-      expect(parsed).not.toHaveProperty('fontSize');
-    });
-
-    it('keeps label/placeholder for non-selection fields', () => {
-      expect(parseFieldMetaFromPlaceholder({ label: 'Company Name', placeholder: 'Acme' }, FieldType.TEXT)).toEqual({
-        type: 'text',
-        label: 'Company Name',
-        placeholder: 'Acme',
-      });
-    });
-  });
-
-  describe('radio fields', () => {
-    it('builds stable values from options', () => {
-      expect(parseFieldMetaFromPlaceholder({ options: 'Yes|No|Maybe' }, FieldType.RADIO)).toEqual({
-        type: 'radio',
-        values: [
-          { id: 1, checked: false, value: 'Yes' },
-          { id: 2, checked: false, value: 'No' },
-          { id: 3, checked: false, value: 'Maybe' },
-        ],
-      });
-    });
-
-    it('marks only the selected option as checked', () => {
-      const parsed = parseFieldMetaFromPlaceholder({ options: 'Yes|No|Maybe', selected: 'No' }, FieldType.RADIO);
-
-      expect(parsed).toEqual({
-        type: 'radio',
-        values: [
-          { id: 1, checked: false, value: 'Yes' },
-          { id: 2, checked: true, value: 'No' },
-          { id: 3, checked: false, value: 'Maybe' },
-        ],
-      });
-    });
-
-    it('throws when a default value is provided without options', () => {
-      expectInvalidBody(() => parseFieldMetaFromPlaceholder({ selected: 'No' }, FieldType.RADIO));
-    });
-
-    it('throws when the default value does not match an option', () => {
-      expectInvalidBody(() => parseFieldMetaFromPlaceholder({ options: 'Yes|No', selected: 'Maybe' }, FieldType.RADIO));
-    });
-
-    it('throws when options is empty', () => {
-      expectInvalidBody(() => parseFieldMetaFromPlaceholder({ options: '' }, FieldType.RADIO));
-    });
-  });
-
-  describe('checkbox fields', () => {
-    it('builds values with checked state, validation rule alias and length', () => {
-      const parsed = parseFieldMetaFromPlaceholder(
-        {
-          options: 'Email|SMS|Phone',
-          checked: 'Email|Phone',
-          validationRule: 'atLeast',
-          validationLength: '1',
+    expect(field).toMatchObject({
+      recipientIndex: 2,
+      fieldAndMeta: {
+        type: 'CHECKBOX',
+        fieldMeta: {
+          type: 'checkbox',
+          validationRule: 'Select at least',
+          validationLength: 2,
+          readOnly: true,
+          values: [
+            { id: 1, value: 'Sales|Ops', checked: true },
+            { id: 2, value: 'Legal, Compliance', checked: false },
+            { id: 3, value: 'A=B', checked: true },
+            { id: 4, value: 'C\\', checked: false },
+            { id: 5, value: 'D', checked: false },
+          ],
         },
-        FieldType.CHECKBOX,
-      );
-
-      expect(parsed).toEqual({
-        type: 'checkbox',
-        validationRule: 'Select at least',
-        validationLength: 1,
-        values: [
-          { id: 1, checked: true, value: 'Email' },
-          { id: 2, checked: false, value: 'SMS' },
-          { id: 3, checked: true, value: 'Phone' },
-        ],
-      });
-    });
-
-    it('throws for an unknown validation rule', () => {
-      expectInvalidBody(() =>
-        parseFieldMetaFromPlaceholder({ options: 'A|B', validationRule: 'nope' }, FieldType.CHECKBOX),
-      );
-    });
-
-    it('throws when checked values are provided without options', () => {
-      expectInvalidBody(() => parseFieldMetaFromPlaceholder({ checked: 'A' }, FieldType.CHECKBOX));
-    });
-
-    it('throws when a checked value does not match an option', () => {
-      expectInvalidBody(() => parseFieldMetaFromPlaceholder({ options: 'A|B', checked: 'C' }, FieldType.CHECKBOX));
+      },
     });
   });
 
-  describe('dropdown fields', () => {
-    it('builds values and sets a matching default value', () => {
-      expect(
-        parseFieldMetaFromPlaceholder(
-          { options: 'United States|Canada|United Kingdom', defaultValue: 'Canada' },
-          FieldType.DROPDOWN,
-        ),
-      ).toEqual({
-        type: 'dropdown',
-        values: [{ value: 'United States' }, { value: 'Canada' }, { value: 'United Kingdom' }],
-        defaultValue: 'Canada',
-      });
-    });
+  it('allows an editable checkbox to start empty even when required', () => {
+    const field = parseFieldPlaceholder(
+      'checkbox, r1, options=A|B, validationRule=atMost, validationLength=1, required=true',
+    );
 
-    it('throws when the default value does not match an option', () => {
-      expectInvalidBody(() => parseFieldMetaFromPlaceholder({ options: 'A|B', defaultValue: 'C' }, FieldType.DROPDOWN));
+    expect(field?.fieldAndMeta.fieldMeta).toMatchObject({
+      required: true,
+      validationRule: 'Select at most',
+      validationLength: 1,
+      values: [
+        { value: 'A', checked: false },
+        { value: 'B', checked: false },
+      ],
     });
   });
 
-  describe('selection field options parsing', () => {
-    it('trims option values and drops empty entries', () => {
-      expect(parseFieldMetaFromPlaceholder({ options: ' A ||  B  ' }, FieldType.DROPDOWN)).toEqual({
-        type: 'dropdown',
-        values: [{ value: 'A' }, { value: 'B' }],
-      });
+  it('rejects invalid counts, incomplete constraints and incompatible checkbox defaults', () => {
+    for (const constraint of [
+      'validationRule=exactly, validationLength=3',
+      'validationRule=atLeast, validationLength=3',
+      'validationRule=atMost, validationLength=3',
+      'validationRule=exactly, validationLength=1.5',
+      'validationRule=exactly, validationLength=-1',
+      'validationRule=exactly, validationLength=0',
+      'validationRule=exactly, validationLength=abc',
+      'validationRule=atMost, validationLength=Infinity',
+      'validationRule=exactly, validationLength=',
+      'validationRule=exactly',
+      'validationLength=abc',
+      'validationRule=, validationLength=1',
+      'validationLength=1',
+      'validationRule=unknown, validationLength=1',
+      'checked=A, validationRule=exactly, validationLength=2',
+      'checked=A|B, validationRule=atMost, validationLength=1, readOnly=true',
+      'readOnly=true, validationRule=atLeast, validationLength=1',
+      'readOnly=true, required=true, checked=A',
+    ]) {
+      expect(() => parseFieldPlaceholder(`checkbox, r1, options=A|B, ${constraint}`), constraint).toThrow(AppError);
+    }
+  });
+
+  it('maps radio and dropdown defaults to their respective editor metadata', () => {
+    const radio = parseFieldPlaceholder('radio, r1, options=Yes|No, default=No, direction=horizontal');
+    const dropdown = parseFieldPlaceholder(String.raw`dropdown, r1, options=A\|B|C, selected=A\|B, fontSize=14`);
+
+    expect(radio?.fieldAndMeta.fieldMeta).toMatchObject({
+      type: 'radio',
+      direction: 'horizontal',
+      values: [
+        { id: 1, value: 'Yes', checked: false },
+        { id: 2, value: 'No', checked: true },
+      ],
+    });
+    expect(dropdown?.fieldAndMeta.fieldMeta).toMatchObject({
+      type: 'dropdown',
+      values: [{ value: 'A|B' }, { value: 'C' }],
+      defaultValue: 'A|B',
+      fontSize: 14,
+    });
+  });
+
+  it('rejects missing options, unknown defaults, malformed syntax, duplicate dropdown choices and unusable locked fields', () => {
+    for (const placeholder of [
+      'checkbox, r1, validationRule=atLeast, validationLength=1',
+      'radio, r1, options=A|B, validationRule=exactly, validationLength=1',
+      'checkbox, r1, checked=A',
+      'checkbox, r1, options=A|B, checked=C',
+      'checkbox, r1, options=A|B, checked=',
+      'checkbox, r1, options=A|B, checked=||',
+      'checkbox, r1, options=A|B, selected=A',
+      'checkbox, r1, options=A|B, default=A',
+      'checkbox, r1, options=A|B, required=maybe',
+      'checkbox, r1, options=A|B, required',
+      'checkbox, r1, options=A|B, fontSize=',
+      'checkbox, r1, options=A|B, fontSize=abc',
+      'checkbox, r1, options=A|B, fontSize=Infinity',
+      'checkbox, r1, options=A|B, fontSize=5',
+      'checkbox, r1, options=A|B, fontSize=97',
+      'radio, r1, options=||',
+      'radio, r1, selected=A',
+      'radio, r1, options=A|B, checked=A',
+      'radio, r1, options=A|B, selected=',
+      'radio, r1, options=A|B, selected=C',
+      'radio, r1, options=A|B, default=A, selected=B',
+      'radio, r1, options=A|B, direction=diagonal',
+      'radio, r1, options=A|B, selected=A, readOnly=true, required=true',
+      'dropdown, r1, options=A|A',
+      'dropdown, r1, options=Legal, Compliance|Sales',
+      'dropdown, r1, options=A|B, checked=A',
+      'dropdown, r1, options=A|B, defaultValue=',
+      'dropdown, r1, options=A|B, defaultValue=A, selected=B',
+      'dropdown, r1, options=A|B, defaultValue=, selected=B',
+      'dropdown, r1, options=A|B, defaultValue=C',
+      'dropdown, r1, options=A|B, readOnly=true',
+    ]) {
+      expect(() => parseFieldPlaceholder(placeholder), placeholder).toThrow(AppError);
+    }
+
+    for (const ignored of [
+      'unknown, r1',
+      'signature',
+      'checkbox, r0, options=A|B',
+      'checkbox, r2147483648, options=A|B',
+    ]) {
+      expect(parseFieldPlaceholder(ignored), ignored).toBeUndefined();
+    }
+  });
+
+  it('keeps existing field defaults, numeric limits and literal text intact', () => {
+    expect(parseFieldPlaceholder('  SiGnAtUrE , r1, fontSize=36')?.fieldAndMeta).toMatchObject({
+      type: 'SIGNATURE',
+      fieldMeta: { type: 'signature', fontSize: 18 },
+    });
+    expect(parseFieldPlaceholder('checkbox, r1')?.fieldAndMeta.fieldMeta).toMatchObject({
+      values: [{ id: 1, value: '', checked: false }],
+    });
+    expect(
+      parseFieldPlaceholder('number, r1, minValue=0, maxValue=100, value=50')?.fieldAndMeta.fieldMeta,
+    ).toMatchObject({
+      minValue: 0,
+      maxValue: 100,
+      value: '50',
+    });
+    expect(
+      parseFieldPlaceholder(String.raw`text, r1, required=TRUE, label=Company, text=A=B\, C\D`)?.fieldAndMeta.fieldMeta,
+    ).toMatchObject({
+      required: true,
+      label: 'Company',
+      text: 'A=B, C\\D',
     });
 
-    it('parses escaped delimiters through the full placeholder pipeline', () => {
-      const [, , ...fieldMetaData] = parsePlaceholderData(
-        'dropdown, r1, options=Sales\\|Ops|Legal\\, Compliance|A\\=B',
-      );
+    const numberMeta = parseFieldPlaceholder('number, r1, minValue=, maxValue=Infinity, fontSize, value=50')
+      ?.fieldAndMeta.fieldMeta;
 
-      const rawFieldMeta = parseRawFieldMetaFromPlaceholder(fieldMetaData);
-      const parsed = parseFieldMetaFromPlaceholder(rawFieldMeta, FieldType.DROPDOWN);
-
-      expect(parsed).toEqual({
-        type: 'dropdown',
-        values: [{ value: 'Sales|Ops' }, { value: 'Legal, Compliance' }, { value: 'A=B' }],
-      });
+    expect(numberMeta).toMatchObject({
+      type: 'number',
+      value: '50',
     });
+    expect(numberMeta).not.toHaveProperty('minValue');
+    expect(numberMeta).not.toHaveProperty('maxValue');
+    expect(numberMeta).not.toHaveProperty('fontSize');
+
+    const emptyLimitTextMeta = parseFieldPlaceholder('text, r1, characterLimit=, required')?.fieldAndMeta.fieldMeta;
+
+    expect(emptyLimitTextMeta).not.toHaveProperty('characterLimit');
+    expect(emptyLimitTextMeta).not.toHaveProperty('required');
+
+    const infiniteLimitTextMeta = parseFieldPlaceholder('text, r1, characterLimit=Infinity')?.fieldAndMeta.fieldMeta;
+
+    expect(infiniteLimitTextMeta).not.toHaveProperty('characterLimit');
+
+    const ignoredLabelCheckbox = parseFieldPlaceholder('checkbox, r1, options=A|B, label=Contact, placeholder=Pick')
+      ?.fieldAndMeta.fieldMeta;
+
+    expect(ignoredLabelCheckbox).not.toHaveProperty('label');
+    expect(ignoredLabelCheckbox).not.toHaveProperty('placeholder');
+  });
+
+  it('expands selection fields and clamps coordinates within page bounds', () => {
+    const vertical = parseFieldPlaceholder('checkbox, r1, options=A|B|C, fontSize=24');
+    const horizontal = parseFieldPlaceholder('checkbox, r1, options=A|B|C, fontSize=24, direction=horizontal');
+
+    if (!vertical || !horizontal) {
+      expect.unreachable('Expected parsed placeholders');
+    }
+
+    const [topField, bottomField, wideHorizontalField] = convertPlaceholdersToFieldInputs(
+      [
+        {
+          ...vertical,
+          pageIndex: 0,
+          bbox: { x: 40, y: 788, width: 120, height: 10 },
+          pageWidth: 612,
+          pageHeight: 792,
+        },
+        {
+          ...vertical,
+          pageIndex: 0,
+          bbox: { x: 40, y: 4, width: 120, height: 10 },
+          pageWidth: 612,
+          pageHeight: 792,
+        },
+        {
+          ...horizontal,
+          pageIndex: 0,
+          bbox: { x: 72, y: 500, width: 580, height: 10 },
+          pageWidth: 612,
+          pageHeight: 792,
+        },
+      ],
+      { id: 'item_1', envelopeId: 'env_1' },
+      new Map([[1, 42]]),
+    );
+
+    const expectedVerticalHeight = ((3 * (24 + 2) + 16) / 792) * 100;
+    const expectedSingleRowHeight = ((1 * (24 + 2) + 16) / 792) * 100;
+
+    expect(Number(topField.positionY)).toBe(0);
+    expect(Number(topField.height)).toBeCloseTo(expectedVerticalHeight, 5);
+    expect(Number(bottomField.positionY)).toBeCloseTo(100 - expectedVerticalHeight, 5);
+    expect(Number(wideHorizontalField.height)).toBeCloseTo(expectedSingleRowHeight, 5);
+    expect(Number(wideHorizontalField.positionX) + Number(wideHorizontalField.width)).toBeCloseTo(100, 5);
   });
 });
