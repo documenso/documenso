@@ -1,12 +1,12 @@
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import type { TDocumentMany as TDocumentRow } from '@documenso/lib/types/document';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
-import { findRecipientByEmail } from '@documenso/lib/utils/recipients';
+import { findRecipientByEmail, isRecipientExpired } from '@documenso/lib/utils/recipients';
 import { formatDocumentsPath } from '@documenso/lib/utils/teams';
 import { Button } from '@documenso/ui/primitives/button';
 import { Trans } from '@lingui/react/macro';
 import { DocumentStatus, RecipientRole, SigningStatus } from '@prisma/client';
-import { CheckCircle, Download, Edit, EyeIcon, Pencil } from 'lucide-react';
+import { CheckCircle, Download, Edit, EyeIcon, Pencil, TimerOffIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { match } from 'ts-pattern';
 
@@ -35,6 +35,7 @@ export const DocumentsTableActionButton = ({ row }: DocumentsTableActionButtonPr
   const isPending = row.status === DocumentStatus.PENDING;
   const isComplete = isDocumentCompleted(row.status);
   const isSigned = recipient?.signingStatus === SigningStatus.SIGNED;
+  const isExpired = recipient ? isRecipientExpired(recipient) : false;
   const role = recipient?.role;
   const isCurrentTeamDocument = team && row.team?.url === team.url;
 
@@ -53,6 +54,7 @@ export const DocumentsTableActionButton = ({ row }: DocumentsTableActionButtonPr
     isPending,
     isComplete,
     isSigned,
+    isExpired,
     isCurrentTeamDocument,
     internalVersion: row.internalVersion,
   })
@@ -62,6 +64,12 @@ export const DocumentsTableActionButton = ({ row }: DocumentsTableActionButtonPr
           <Edit className="mr-2 -ml-1 h-4 w-4" />
           <Trans>Edit</Trans>
         </Link>
+      </Button>
+    ))
+    .with({ isRecipient: true, isPending: true, isSigned: false, isExpired: true }, () => (
+      <Button className="w-32" disabled={true}>
+        <TimerOffIcon className="mr-2 -ml-1 h-4 w-4" />
+        <Trans>Expired</Trans>
       </Button>
     ))
     .with({ isRecipient: true, isPending: true, isSigned: false }, () => (
