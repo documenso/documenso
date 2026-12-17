@@ -87,7 +87,8 @@ test.describe('PDF Viewer Rendering', () => {
 
       await page.goto(`/t/${team.url}/documents/${documentV2.id}/edit?step=addFields`);
       await expect(page.locator(PDF_PAGE_SELECTOR).first()).toBeVisible({ timeout: 30_000 });
-      await page.getByRole('button', { name: /Page 2/ }).click();
+      // The editor also has an "Edit <title>" button per item, so the item card is found by its title.
+      await page.getByTitle(/Page 2/).click();
       await expect(page.locator(PDF_PAGE_SELECTOR).first()).toBeVisible({ timeout: 30_000 });
 
       await page.goto(`/t/${team.url}/templates/${templateV1.id}/edit`);
@@ -95,7 +96,7 @@ test.describe('PDF Viewer Rendering', () => {
 
       await page.goto(`/t/${team.url}/templates/${templateV2.id}/edit?step=addFields`);
       await expect(page.locator(PDF_PAGE_SELECTOR).first()).toBeVisible({ timeout: 30_000 });
-      await page.getByRole('button', { name: /Page 2/ }).click();
+      await page.getByTitle(/Page 2/).click();
       await expect(page.locator(PDF_PAGE_SELECTOR).first()).toBeVisible({ timeout: 30_000 });
 
       await page.goto(`/t/${team.url}/documents/${documentV1.id}`);

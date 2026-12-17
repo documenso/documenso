@@ -19,7 +19,7 @@ import { useLingui } from '@lingui/react/macro';
 import { EnvelopeType, Prisma, ReadStatus, SendStatus, SigningStatus } from '@prisma/client';
 import type React from 'react';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import type { TDocumentEmailSettings } from '../../types/document-email';
 import { PRESIGNED_ENVELOPE_CONTENT_ID_PREFIX } from '../../utils/embed-config';
@@ -135,7 +135,8 @@ export const EnvelopeEditorProvider = ({
   const { toast } = useToast();
   const analytics = useAnalytics();
 
-  const [_searchParams, setSearchParams] = useSearchParams();
+  const { search, hash } = useLocation();
+  const navigate = useNavigate();
 
   /**
    * The envelope is kept in a ref-backed external store instead of useState so
@@ -642,17 +643,16 @@ export const EnvelopeEditorProvider = ({
   }, [envelope.type, envelope.id]);
 
   const navigateToStep = (step: EnvelopeEditorStep) => {
-    setSearchParams((prev) => {
-      const newParams = new URLSearchParams(prev);
+    const searchParams = new URLSearchParams(search);
 
-      if (step === 'upload') {
-        newParams.delete('step');
-      } else {
-        newParams.set('step', step);
-      }
+    if (step === 'upload') {
+      searchParams.delete('step');
+    } else {
+      searchParams.set('step', step);
+    }
 
-      return newParams;
-    });
+    // Embedded editors read their configuration from the fragment on reload.
+    void navigate({ search: searchParams.toString(), hash });
   };
 
   const resetForms = () => {

@@ -1,15 +1,20 @@
 import { useCurrentEnvelopeRender } from '@documenso/lib/client-only/providers/envelope-render-provider';
+import { revealElementHorizontally } from '@documenso/ui/lib/reveal-element-horizontally';
 import { cn } from '@documenso/ui/lib/utils';
 import { ScrollArea, ScrollBar } from '@documenso/ui/primitives/scroll-area';
 import { Plural } from '@lingui/react/macro';
+import type { EnvelopeItem, Field } from '@prisma/client';
+import { type ButtonHTMLAttributes, type ReactNode, type Ref, useLayoutEffect, useRef } from 'react';
 
 type EnvelopeItemSelectorProps = {
   number: number;
-  primaryText: React.ReactNode;
-  secondaryText: React.ReactNode;
+  primaryText: ReactNode;
+  secondaryText: ReactNode;
   isSelected: boolean;
-  buttonProps: React.ButtonHTMLAttributes<HTMLButtonElement>;
-  actionSlot?: React.ReactNode;
+  buttonProps: ButtonHTMLAttributes<HTMLButtonElement>;
+  actionSlot?: ReactNode;
+  compact?: boolean;
+  cardRef?: Ref<HTMLDivElement>;
 };
 
 export const EnvelopeItemSelector = ({
@@ -19,78 +24,121 @@ export const EnvelopeItemSelector = ({
   isSelected,
   buttonProps,
   actionSlot,
+  compact,
+  cardRef,
 }: EnvelopeItemSelectorProps) => {
   return (
-    <button
-      title={typeof primaryText === 'string' ? primaryText : undefined}
-      className={`group flex h-fit max-w-72 flex-shrink-0 cursor-pointer items-center space-x-3 rounded-lg border px-4 py-3 transition-colors ${
+    <div
+      ref={cardRef}
+      className={cn(
+        'group flex h-fit max-w-72 shrink-0 rounded-lg border transition-colors',
+        compact && 'max-w-[calc(100cqw-1.5rem)] only:w-[100cqw] only:max-w-[100cqw]',
         isSelected
           ? 'border-green-200 bg-green-50 text-green-900 dark:border-green-400/30 dark:bg-green-400/10 dark:text-green-400'
-          : 'border-border bg-muted/50 hover:bg-muted/70'
-      }`}
-      {...buttonProps}
-    >
-      <div
-        className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full font-medium text-xs ${
-          isSelected ? 'bg-green-100 text-green-600' : 'bg-gray-200 text-gray-600'
-        }`}
-      >
-        {number}
-      </div>
-      <div className="min-w-0 text-left">
-        <div className="truncate font-medium text-sm">{primaryText}</div>
-        <div className="text-gray-500 text-xs">{secondaryText}</div>
-      </div>
-      {actionSlot ?? (
-        <div
-          className={cn('h-2 w-2 flex-shrink-0 rounded-full', {
-            'bg-green-500': isSelected,
-          })}
-        />
+          : 'border-border bg-muted/50 hover:bg-muted/70',
       )}
-    </button>
+    >
+      <button
+        type="button"
+        title={typeof primaryText === 'string' ? primaryText : undefined}
+        aria-pressed={isSelected}
+        className={cn(
+          'flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[inherit] px-4 py-3 text-left',
+          compact && 'gap-2 px-2.5 py-2',
+          Boolean(actionSlot) && 'pr-0',
+        )}
+        {...buttonProps}
+      >
+        <span
+          className={cn(
+            'grid size-6 shrink-0 place-items-center rounded-full font-medium text-xs',
+            isSelected ? 'bg-green-100 text-green-600' : 'bg-gray-200 text-gray-600',
+          )}
+        >
+          {number}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium text-sm">{primaryText}</span>
+          <span className="block text-gray-500 text-xs">{secondaryText}</span>
+        </span>
+        {!actionSlot && <span className={cn('size-2 shrink-0 rounded-full', isSelected && 'bg-green-500')} />}
+      </button>
+      {actionSlot}
+    </div>
   );
 };
 
 type EnvelopeRendererFileSelectorProps = {
-  fields: { envelopeItemId: string }[];
+  fields: Pick<Field, 'envelopeItemId'>[];
   className?: string;
-  secondaryOverride?: React.ReactNode;
-  renderItemAction?: (item: { id: string; title: string }) => React.ReactNode;
+  compact?: boolean;
+  secondaryOverride?: ReactNode;
+  renderItemAction?: (item: Pick<EnvelopeItem, 'id' | 'title'>) => ReactNode;
 };
 
 export const EnvelopeRendererFileSelector = ({
   fields,
   className,
+  compact = false,
   secondaryOverride,
   renderItemAction,
 }: EnvelopeRendererFileSelectorProps) => {
   const { envelopeItems, currentEnvelopeItem, setCurrentEnvelopeItem } = useCurrentEnvelopeRender();
 
+  const $viewportRef = useRef<HTMLDivElement>(null);
+  const $selectedCardRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const $viewport = $viewportRef.current;
+    const $card = $selectedCardRef.current;
+
+    if (!$viewport || !$card) {
+      return;
+    }
+
+    const revealCard = () => revealElementHorizontally($viewport, $card);
+
+    revealCard();
+
+    const observer = new ResizeObserver(revealCard);
+    observer.observe($viewport);
+
+    return () => observer.disconnect();
+  }, [currentEnvelopeItem?.id, compact]);
+
   return (
-    <ScrollArea className={cn('h-fit w-full flex-shrink-0 px-4 pt-4 pb-1.5', className)}>
-      <div className="flex w-max space-x-2 pb-2.5">
-        {envelopeItems.map((doc, i) => (
-          <EnvelopeItemSelector
-            key={doc.id}
-            number={i + 1}
-            primaryText={doc.title}
-            secondaryText={
-              secondaryOverride ?? (
-                <Plural
-                  one="1 Field"
-                  other="# Fields"
-                  value={fields.filter((field) => field.envelopeItemId === doc.id).length}
-                />
-              )
-            }
-            isSelected={currentEnvelopeItem?.id === doc.id}
-            buttonProps={{
-              onClick: () => setCurrentEnvelopeItem(doc.id),
-            }}
-            actionSlot={renderItemAction?.(doc)}
-          />
-        ))}
+    <ScrollArea
+      viewportRef={$viewportRef}
+      className={cn('h-fit w-full shrink-0 px-4 pt-4 pb-1.5', compact && '@container p-0', className)}
+    >
+      <div className={cn('flex w-max gap-2 pb-2.5', compact && 'pt-1')}>
+        {envelopeItems.map((doc, i) => {
+          const isSelected = currentEnvelopeItem?.id === doc.id;
+
+          return (
+            <EnvelopeItemSelector
+              key={doc.id}
+              number={i + 1}
+              compact={compact}
+              cardRef={isSelected ? $selectedCardRef : undefined}
+              primaryText={doc.title}
+              secondaryText={
+                secondaryOverride ?? (
+                  <Plural
+                    one="1 Field"
+                    other="# Fields"
+                    value={fields.filter((field) => field.envelopeItemId === doc.id).length}
+                  />
+                )
+              }
+              isSelected={isSelected}
+              buttonProps={{
+                onClick: () => setCurrentEnvelopeItem(doc.id),
+              }}
+              actionSlot={renderItemAction?.(doc)}
+            />
+          );
+        })}
       </div>
       <ScrollBar
         orientation="horizontal"

@@ -63,7 +63,7 @@ export const EnvelopeRecipientSelector = ({
         </Button>
       </PopoverTrigger>
 
-      <PopoverContent className="p-0" align={align}>
+      <PopoverContent className="p-0" align={align} data-placement-picker="">
         <EnvelopeRecipientSelectorCommand
           fields={fields}
           selectedRecipient={selectedRecipient}

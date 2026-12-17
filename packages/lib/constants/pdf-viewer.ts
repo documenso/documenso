@@ -4,6 +4,8 @@ export const PDF_VIEWER_PAGE_CLASSNAME = 'react-pdf__Page z-0';
 
 export const PDF_VIEWER_CONTENT_SELECTOR = '[data-pdf-content]';
 
+export const PDF_VIEWER_TOOLBAR_SELECTOR = '[data-pdf-toolbar]';
+
 export const getPdfPagesCount = () => {
   const pageCountAttr = document.querySelector(PDF_VIEWER_CONTENT_SELECTOR)?.getAttribute('data-page-count');
 

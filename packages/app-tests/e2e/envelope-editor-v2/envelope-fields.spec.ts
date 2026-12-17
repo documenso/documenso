@@ -4,6 +4,13 @@ import { expect, type Page, test } from '@playwright/test';
 import { FieldType } from '@prisma/client';
 
 import {
+  getCanvasBox,
+  getContentCountForPage,
+  getFieldCountForPage,
+  getPageCanvas,
+  selectEditorTab,
+} from '../fixtures/contents';
+import {
   addEnvelopeItemPdf,
   clickAddMyselfButton,
   clickAddSignerButton,
@@ -20,7 +27,11 @@ import {
   type TEnvelopeEditorSurface,
 } from '../fixtures/envelope-editor';
 import { expectToastTextToBeVisible } from '../fixtures/generic';
-import { getKonvaElementCountForPage, getKonvaTransformerNodeCountForPage } from '../fixtures/konva';
+import {
+  getKonvaElementCountForPage,
+  getKonvaNodeClientRectForPage,
+  getKonvaTransformerNodeCountForPage,
+} from '../fixtures/konva';
 
 type TFieldFlowResult = {
   externalId: string;
@@ -866,6 +877,102 @@ const assertShiftClickMultiSelectPersistedInDatabase = async ({
 // --- Test describe blocks ---
 
 test.describe('document editor', () => {
+  test('only primary clicks select and place fields and contents', async ({ page }) => {
+    await openDocumentEnvelopeEditor(page);
+    await clickAddMyselfButton(page);
+    await clickEnvelopeEditorStep(page, 'addFields');
+
+    const canvas = getPageCanvas(page);
+    const position = { x: 120, y: 120 };
+    const cases = [
+      { tab: 'Fields', item: 'Signature', getCount: getFieldCountForPage },
+      { tab: 'Contents', item: 'Rectangle', getCount: getContentCountForPage },
+    ] as const;
+
+    for (const { tab, item, getCount } of cases) {
+      await selectEditorTab(page, tab);
+      const option = page.getByRole('button', { name: item, exact: true });
+
+      await option.click({ button: 'right' });
+      await expect(option).not.toHaveAttribute('data-selected', 'true');
+
+      await option.click();
+      await canvas.click({ position, button: 'right' });
+      await expect(option).toHaveAttribute('data-selected', 'true');
+      expect(await getCount(page)).toBe(0);
+
+      await canvas.click({ position });
+      await expect.poll(() => getCount(page)).toBe(1);
+    }
+  });
+
+  test('Escape cancels placement and near-edge clicks clamp inside the page', async ({ page }) => {
+    await openDocumentEnvelopeEditor(page);
+    await clickAddMyselfButton(page);
+    await clickEnvelopeEditorStep(page, 'addFields');
+
+    const canvas = getPageCanvas(page);
+    await expect(canvas).toBeVisible();
+
+    const signature = page.getByRole('button', { name: 'Signature', exact: true });
+    await signature.click();
+    await expect(signature).toHaveAttribute('data-selected', 'true');
+    await page.keyboard.press('Escape');
+    await expect(signature).not.toHaveAttribute('data-selected', 'true');
+
+    await canvas.click({ position: { x: 160, y: 160 } });
+
+    // Place near the top-left corner; if Escape failed above, the count becomes 2.
+    await page.getByRole('button', { name: 'Date', exact: true }).click();
+    await canvas.click({ position: { x: 2, y: 2 } });
+    await expect.poll(() => getFieldCountForPage(page)).toBe(1);
+
+    const canvasBox = await getCanvasBox(page);
+    const topLeftRect = await getKonvaNodeClientRectForPage(page, 1, '.field-group');
+    expect(topLeftRect.x).toBeGreaterThanOrEqual(0);
+    expect(topLeftRect.y).toBeGreaterThanOrEqual(0);
+    expect(topLeftRect.x + topLeftRect.width).toBeLessThanOrEqual(canvasBox.width + 1);
+    expect(topLeftRect.y + topLeftRect.height).toBeLessThanOrEqual(canvasBox.height + 1);
+
+    // Place near the bottom-right corner to verify the upper edge clamp.
+    await page.getByRole('button', { name: 'Email', exact: true }).click();
+    await canvas.click({ position: { x: canvasBox.width - 2, y: canvasBox.height - 2 } });
+    await expect.poll(() => getFieldCountForPage(page)).toBe(2);
+
+    const allFieldRects = await page.evaluate(() => {
+      const konva = (
+        window as unknown as {
+          Konva: {
+            stages: {
+              attrs: { id: string };
+              find: (selector: string) => {
+                getClientRect: (opts: { skipStroke: boolean }) => {
+                  x: number;
+                  y: number;
+                  width: number;
+                  height: number;
+                };
+              }[];
+            }[];
+          };
+        }
+      ).Konva;
+
+      const stage = konva.stages.find((candidate) => candidate.attrs.id === 'page-1');
+
+      return stage?.find('.field-group').map((node) => node.getClientRect({ skipStroke: true })) ?? [];
+    });
+
+    expect(allFieldRects).toHaveLength(2);
+
+    for (const rect of allFieldRects) {
+      expect(rect.x).toBeGreaterThanOrEqual(0);
+      expect(rect.y).toBeGreaterThanOrEqual(0);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(canvasBox.width + 1);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(canvasBox.height + 1);
+    }
+  });
+
   test('shift+click adds and removes fields from the selection', async ({ page }) => {
     const surface = await openDocumentEnvelopeEditor(page);
     const result = await runShiftClickMultiSelectFlow(surface);

@@ -165,6 +165,38 @@ const createPendingEnvelopeViaApi = async () => {
 };
 
 test.describe('document editor', () => {
+  test('mobile quick actions return keyboard focus and close at desktop width', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDocumentEnvelopeEditor(page);
+
+    const more = page.getByRole('button', { name: 'More', exact: true });
+    const menu = page.getByRole('dialog', { name: 'Quick Actions' });
+
+    await more.press('Enter');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+
+    await more.press('Enter');
+    await expect(menu).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await expect(menu).toBeHidden();
+    await expect(page.getByTestId('envelope-editor-step-upload')).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await more.press('Enter');
+    await menu.getByRole('button', { name: 'Document Settings' }).click();
+    const settings = page.getByRole('dialog', { name: 'Document Settings' });
+    const externalId = settings.locator('input[name="externalId"]');
+    await externalId.fill('unsaved-settings');
+
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await expect(externalId).toHaveValue('unsaved-settings');
+    await settings.getByRole('button', { name: 'Cancel' }).click();
+    await expect(settings).toBeHidden();
+    await expect(menu).toBeHidden();
+  });
+
   test('send document via email', async ({ page }) => {
     const surface = await openDocumentEnvelopeEditor(page);
 
