@@ -60,6 +60,7 @@ route.get(
             teamId: true,
             type: true,
             templateType: true,
+            visibility: true,
           },
         },
       },
@@ -73,9 +74,11 @@ route.get(
 
     const hasAccess = await checkEnvelopeFileAccess({
       userId,
+      envelopeId,
       teamId: envelope.teamId,
       envelopeType: envelope.type,
       templateType: envelope.templateType,
+      visibility: envelope.visibility,
     });
 
     if (!hasAccess) {
