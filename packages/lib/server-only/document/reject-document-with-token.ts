@@ -67,22 +67,41 @@ export async function rejectDocumentWithToken({ token, id, reason, requestMetada
   const updatedRecipient = await prisma.$transaction(async (tx) => {
     const lockedEnvelope = await lockEnvelope(tx, envelope.id);
 
-    const lockedRecipient = await tx.recipient.findFirst({
-      where: {
-        id: recipient.id,
-        envelopeId: envelope.id,
-      },
-    });
-
     if (lockedEnvelope.status !== DocumentStatus.PENDING) {
       throw new AppError(AppErrorCode.INVALID_REQUEST, {
         message: `Document ${envelope.id} must be pending to reject`,
       });
     }
 
+    const [lockedRecipient, documentMeta] = await Promise.all([
+      tx.recipient.findFirst({
+        where: {
+          id: recipient.id,
+          envelopeId: envelope.id,
+        },
+        select: {
+          signingStatus: true,
+        },
+      }),
+      tx.documentMeta.findUniqueOrThrow({
+        where: {
+          id: envelope.documentMetaId,
+        },
+        select: {
+          allowDocumentRejection: true,
+        },
+      }),
+    ]);
+
     if (lockedRecipient?.signingStatus !== SigningStatus.NOT_SIGNED) {
       throw new AppError(AppErrorCode.INVALID_REQUEST, {
         message: `Recipient ${recipient.id} has already actioned this document`,
+      });
+    }
+
+    if (!documentMeta.allowDocumentRejection) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: `Document ${envelope.id} does not allow rejection`,
       });
     }
 
