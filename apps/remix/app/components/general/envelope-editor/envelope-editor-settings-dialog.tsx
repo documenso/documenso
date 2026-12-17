@@ -477,51 +477,56 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
                         />
                       )}
 
-                      <FormField
-                        control={form.control}
-                        name="meta.allowDocumentRejection"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className="flex flex-row items-center">
-                              <Trans>Allow Document Rejection</Trans>
-                              <Tooltip>
-                                <TooltipTrigger>
-                                  <InfoIcon className="mx-2 h-4 w-4" />
-                                </TooltipTrigger>
+                      {settings.allowConfigureDocumentRejection && (
+                        <FormField
+                          control={form.control}
+                          name="meta.allowDocumentRejection"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel className="flex flex-row items-center">
+                                <Trans>Allow Document Rejection</Trans>
+                                <Tooltip>
+                                  <TooltipTrigger>
+                                    <InfoIcon className="mx-2 h-4 w-4" />
+                                  </TooltipTrigger>
 
-                                <TooltipContent className="max-w-xs text-muted-foreground">
-                                  <Trans>
-                                    Controls whether recipients can reject the document from the signing page.
-                                  </Trans>
-                                </TooltipContent>
-                              </Tooltip>
-                            </FormLabel>
+                                  <TooltipContent className="max-w-xs text-muted-foreground">
+                                    <Trans>
+                                      Controls whether recipients can reject the document from the signing page.
+                                    </Trans>
+                                  </TooltipContent>
+                                </Tooltip>
+                              </FormLabel>
 
-                            <FormControl>
-                              <Select
-                                value={field.value ? 'true' : 'false'}
-                                onValueChange={(value) => field.onChange(value === 'true')}
-                              >
-                                <SelectTrigger className="bg-background" data-testid="allow-document-rejection-trigger">
-                                  <SelectValue />
-                                </SelectTrigger>
+                              <FormControl>
+                                <Select
+                                  value={field.value ? 'true' : 'false'}
+                                  onValueChange={(value) => field.onChange(value === 'true')}
+                                >
+                                  <SelectTrigger
+                                    className="bg-background"
+                                    data-testid="allow-document-rejection-trigger"
+                                  >
+                                    <SelectValue />
+                                  </SelectTrigger>
 
-                                <SelectContent>
-                                  <SelectItem value="true">
-                                    <Trans>Yes</Trans>
-                                  </SelectItem>
+                                  <SelectContent>
+                                    <SelectItem value="true">
+                                      <Trans>Yes</Trans>
+                                    </SelectItem>
 
-                                  <SelectItem value="false">
-                                    <Trans>No</Trans>
-                                  </SelectItem>
-                                </SelectContent>
-                              </Select>
-                            </FormControl>
+                                    <SelectItem value="false">
+                                      <Trans>No</Trans>
+                                    </SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </FormControl>
 
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      )}
 
                       {settings.allowConfigureDateFormat && (
                         <FormField

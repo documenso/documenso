@@ -1,3 +1,4 @@
+import { DEFAULT_EMBEDDED_EDITOR_CONFIG } from '@documenso/lib/types/envelope-editor';
 import { nanoid } from '@documenso/lib/universal/id';
 import { prisma } from '@documenso/prisma';
 import { expect, type Page, test } from '@playwright/test';
@@ -508,5 +509,25 @@ test.describe('embedded edit', () => {
       hasActionAuthSelect,
       shouldAssertVisibility: false,
     });
+  });
+
+  test('hides document rejection when the embed disallows configuring it', async ({ page }) => {
+    const surface = await openEmbeddedEnvelopeEditor(page, {
+      envelopeType: 'DOCUMENT',
+      mode: 'edit',
+      tokenNamePrefix: 'e2e-embed-settings',
+      features: {
+        ...DEFAULT_EMBEDDED_EDITOR_CONFIG,
+        settings: {
+          ...DEFAULT_EMBEDDED_EDITOR_CONFIG.settings,
+          allowConfigureDocumentRejection: false,
+        },
+      },
+    });
+
+    await openSettingsDialog(surface.root);
+
+    await expect(getComboboxByLabel(surface.root, 'Language')).toBeVisible();
+    await expect(surface.root.getByText('Allow Document Rejection')).toBeHidden();
   });
 });
