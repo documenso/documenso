@@ -128,8 +128,12 @@ export const duplicateEnvelope = async ({
         })),
     prisma.documentMeta.create({
       data: {
-        ...omit(envelope.documentMeta, ['id']),
+        ...omit(envelope.documentMeta, ['id', 'targetFolderId']),
         emailSettings: envelope.documentMeta.emailSettings || undefined,
+        targetFolderId:
+          envelope.internalVersion === 2 && targetType === EnvelopeType.TEMPLATE && envelope.teamId === teamId
+            ? envelope.documentMeta.targetFolderId
+            : null,
       },
     }),
   ]);

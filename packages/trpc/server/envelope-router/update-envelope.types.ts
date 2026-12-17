@@ -37,7 +37,14 @@ export const ZUpdateEnvelopeRequestSchema = z.object({
     })
     .describe('The envelope properties to update.')
     .optional(),
-  meta: ZDocumentMetaUpdateSchema.describe('The email and signing settings to update.').optional(),
+  meta: ZDocumentMetaUpdateSchema.extend({
+    targetFolderId: z
+      .string()
+      .describe('The ID of the folder where documents created from this template will be placed by default.')
+      .nullish(),
+  })
+    .describe('The email and signing settings to update.')
+    .optional(),
 });
 
 export const ZUpdateEnvelopeResponseSchema = ZEnvelopeLiteSchema;

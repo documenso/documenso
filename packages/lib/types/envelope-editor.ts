@@ -290,6 +290,7 @@ export const ZEditorEnvelopeSchema = EnvelopeSchema.pick({
     emailReplyTo: true,
     envelopeExpirationPeriod: true,
     reminderSettings: true,
+    targetFolderId: true,
   }),
   recipients: ZEnvelopeRecipientLiteSchema.array(),
   fields: ZEnvelopeFieldSchema.array(),

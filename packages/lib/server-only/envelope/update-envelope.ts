@@ -95,9 +95,18 @@ export const updateEnvelope = async ({
     });
   }
 
-  if (envelope.type !== EnvelopeType.TEMPLATE && (data.publicTitle || data.publicDescription || data.templateType)) {
+  if (
+    envelope.type !== EnvelopeType.TEMPLATE &&
+    (data.publicTitle || data.publicDescription || data.templateType || meta.targetFolderId !== undefined)
+  ) {
     throw new AppError(AppErrorCode.INVALID_BODY, {
       message: 'You cannot update the template fields for document type envelopes',
+    });
+  }
+
+  if (envelope.internalVersion !== 2 && meta.targetFolderId !== undefined) {
+    throw new AppError(AppErrorCode.INVALID_BODY, {
+      message: 'Target folder is only supported for v2 template envelopes',
     });
   }
 
@@ -192,6 +201,33 @@ export const updateEnvelope = async ({
     folderUpdateQuery = {
       disconnect: true,
     };
+  }
+
+  const isTargetFolderSame =
+    meta.targetFolderId === undefined || meta.targetFolderId === envelope.documentMeta.targetFolderId;
+
+  // Skip validation when unchanged so editors without visibility to the existing
+  // target folder can still save other template settings.
+  if (!isTargetFolderSame && meta.targetFolderId) {
+    const targetFolder = await prisma.folder.findFirst({
+      where: {
+        id: meta.targetFolderId,
+        team: buildTeamWhereQuery({
+          teamId,
+          userId,
+        }),
+        type: FolderType.DOCUMENT,
+        visibility: {
+          in: TEAM_DOCUMENT_VISIBILITY_MAP[team.currentTeamRole],
+        },
+      },
+    });
+
+    if (!targetFolder) {
+      throw new AppError(AppErrorCode.NOT_FOUND, {
+        message: 'Target folder not found',
+      });
+    }
   }
 
   const isTitleSame = data.title === undefined || data.title === envelope.title;
