@@ -1,5 +1,7 @@
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
+import type { TEditorEnvelope } from '@documenso/lib/types/envelope-editor';
 import { getEnvelopeItemPermissions, removePdfExtension } from '@documenso/lib/utils/envelope';
+import { getRecipientsWithMissingFields } from '@documenso/lib/utils/recipients';
 import { Badge } from '@documenso/ui/primitives/badge';
 import { Button } from '@documenso/ui/primitives/button';
 import { Separator } from '@documenso/ui/primitives/separator';
@@ -19,6 +21,10 @@ import { Link } from 'react-router';
 import { match } from 'ts-pattern';
 
 import { EnvelopeDistributeDialog } from '~/components/dialogs/envelope-distribute-dialog';
+import {
+  EnvelopeMissingSignatureFieldDialog,
+  type EnvelopeMissingSignatureFieldDialogProps,
+} from '~/components/dialogs/envelope-missing-signature-field-dialog';
 import { EnvelopeRedistributeDialog } from '~/components/dialogs/envelope-redistribute-dialog';
 import { TemplateUseDialog } from '~/components/dialogs/template-use-dialog';
 import { BrandingLogo } from '~/components/general/branding-logo';
@@ -106,16 +112,47 @@ export default function EnvelopeEditorHeader() {
     setMatchTitlePrompt({ envelopeItemId: envelopeItem.id, currentTitle, newTitle });
   };
 
+  const [pendingEmbeddedSave, setPendingEmbeddedSave] = useState<{
+    signers: EnvelopeMissingSignatureFieldDialogProps['signers'];
+    save: () => void;
+  } | null>(null);
+
+  // Embedded templates are saved without the server send-time check, and a template
+  // whose signer has no signature field fails later with a bare 404 when used.
+  // Warn instead of blocking so hosts that add fields later can still save.
+  const saveEmbeddedEnvelope = (latestEnvelope: TEditorEnvelope, save: () => void) => {
+    const signersMissingSignatureFields =
+      latestEnvelope.type === EnvelopeType.TEMPLATE
+        ? getRecipientsWithMissingFields(
+            latestEnvelope.recipients.map((recipient, index) => ({
+              ...recipient,
+              index,
+            })),
+            latestEnvelope.fields,
+          )
+        : [];
+
+    if (signersMissingSignatureFields.length > 0) {
+      setPendingEmbeddedSave({
+        signers: signersMissingSignatureFields,
+        save,
+      });
+      return;
+    }
+
+    save();
+  };
+
   const handleCreateEmbeddedEnvelope = async () => {
     const latestEnvelope = await flushAutosave();
 
-    embedded?.onCreate?.(latestEnvelope);
+    saveEmbeddedEnvelope(latestEnvelope, () => embedded?.onCreate?.(latestEnvelope));
   };
 
   const handleUpdateEmbeddedEnvelope = async () => {
     const latestEnvelope = await flushAutosave();
 
-    embedded?.onUpdate?.(latestEnvelope);
+    saveEmbeddedEnvelope(latestEnvelope, () => embedded?.onUpdate?.(latestEnvelope));
   };
 
   return (
@@ -300,6 +337,19 @@ export default function EnvelopeEditorHeader() {
               {isDocument ? <Trans>Update Document</Trans> : <Trans>Update Template</Trans>}
             </Button>
           )}
+
+          <EnvelopeMissingSignatureFieldDialog
+            signers={pendingEmbeddedSave?.signers ?? []}
+            onOpenChange={(open) => {
+              if (!open) {
+                setPendingEmbeddedSave(null);
+              }
+            }}
+            onProceed={() => {
+              pendingEmbeddedSave?.save();
+              setPendingEmbeddedSave(null);
+            }}
+          />
         </div>
       </div>
     </nav>
