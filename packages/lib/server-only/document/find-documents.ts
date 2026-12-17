@@ -318,13 +318,15 @@ export const findDocuments = async ({
           ),
       )
       .with(ExtendedDocumentStatus.EXPIRED, () =>
-        qb.where((eb) =>
-          eb.and([
-            personalDeletedFilter(eb),
-            hasExpiredRecipient(eb),
-            eb.or([eb('Envelope.userId', '=', user.id), recipientExists(eb, user.email)]),
-          ]),
-        ),
+        qb
+          .where('Envelope.status', '=', sql.lit(ExtendedDocumentStatus.PENDING))
+          .where((eb) =>
+            eb.and([
+              personalDeletedFilter(eb),
+              hasExpiredRecipient(eb),
+              eb.or([eb('Envelope.userId', '=', user.id), recipientExists(eb, user.email)]),
+            ]),
+          ),
       )
       .with(ExtendedDocumentStatus.PARTIALLY_APPROVED, () => null) // Only the inbox offers this status.
       .exhaustive();
@@ -478,7 +480,7 @@ export const findDocuments = async ({
         }),
       )
       .with(ExtendedDocumentStatus.EXPIRED, () =>
-        qb.where((eb) => {
+        qb.where('Envelope.status', '=', sql.lit(ExtendedDocumentStatus.PENDING)).where((eb) => {
           const accessBranches = [eb('Envelope.teamId', '=', teamData.id)];
 
           if (teamEmail) {
