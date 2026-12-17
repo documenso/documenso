@@ -3,7 +3,7 @@ import { Button } from '@documenso/ui/primitives/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from '@documenso/ui/primitives/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@documenso/ui/primitives/popover';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { CheckIcon, ChevronDownIcon, Loader } from 'lucide-react';
+import { CheckIcon, ChevronDownIcon, LoaderIcon } from 'lucide-react';
 import { useState } from 'react';
 
 export type FolderSelectComboboxProps = {
@@ -62,7 +62,7 @@ export const FolderSelectCombobox = ({
           data-testid={testId}
         >
           {isLoading ? (
-            <Loader className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
+            <LoaderIcon className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />
           ) : (
             <>
               <span className={cn('truncate', isRestrictedFolder && 'text-muted-foreground')}>{triggerLabel}</span>
