@@ -842,7 +842,19 @@ export const persistEmbeddedEnvelope = async (surface: TEnvelopeEditorSurface) =
       ? 'Document Created'
       : 'Template Created';
 
-  await expect(surface.root.getByRole('heading', { name: completionHeading })).toBeVisible();
+  const completion = surface.root.getByRole('heading', { name: completionHeading });
+
+  // The embedded editor starts templates with a signer that has no signature field,
+  // so saving them asks for confirmation first.
+  const saveAnywayButton = surface.root.getByRole('button', { name: 'Save anyway' });
+
+  await expect(completion.or(saveAnywayButton)).toBeVisible();
+
+  if (await saveAnywayButton.isVisible()) {
+    await saveAnywayButton.click();
+  }
+
+  await expect(completion).toBeVisible();
 };
 
 const resolveEmbeddingToken = async (page: Page, inputToken: string, scope?: string): Promise<string> => {

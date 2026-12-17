@@ -1,0 +1,37 @@
+import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { External2FA } from '@documenso/lib/server-only/external-2fa/external-2fa';
+import { assertTeamManager } from '@documenso/lib/server-only/team/assert-team-manager';
+import { Webhook } from '@documenso/lib/server-only/webhooks/v2/webhook';
+
+import { authenticatedProcedure } from '../trpc';
+import { ZDeleteExternal2FAEndpointResponseSchema } from './delete-external-2fa-endpoint.types';
+
+export const deleteExternal2FAEndpointRoute = authenticatedProcedure
+  .output(ZDeleteExternal2FAEndpointResponseSchema)
+  .mutation(async ({ ctx }) => {
+    ctx.logger.info({
+      input: {
+        teamId: ctx.teamId,
+      },
+    });
+
+    await assertTeamManager({
+      teamId: ctx.teamId,
+      userId: ctx.user.id,
+    });
+
+    const webhook = await External2FA.findWebhook({
+      teamId: ctx.teamId,
+      includeDisabled: true,
+    });
+
+    if (!webhook) {
+      throw new AppError(AppErrorCode.NOT_FOUND, {
+        message: 'External 2FA endpoint not found',
+      });
+    }
+
+    await Webhook.delete({
+      id: webhook.id,
+    });
+  });
