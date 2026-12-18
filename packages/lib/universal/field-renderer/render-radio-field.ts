@@ -27,10 +27,8 @@ export const renderRadioFieldElement = (field: FieldToRender, options: RenderFie
   const radioMeta: TRadioFieldMeta | null = (field.fieldMeta as TRadioFieldMeta) || null;
   const radioValues = radioMeta?.values || [];
 
-  const isFirstRender = !pageLayer.findOne(`#${field.renderId}`);
-
   // Clear previous children and listeners to re-render fresh
-  const fieldGroup = upsertFieldGroup(field, options);
+  const { fieldGroup, isFirstRender } = upsertFieldGroup(field, options);
   fieldGroup.removeChildren();
   fieldGroup.off('transform');
 

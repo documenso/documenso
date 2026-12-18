@@ -27,13 +27,29 @@ const FIELD_GROUP_HIGHLIGHT_OPACITY: Record<FieldGroupHighlightLevel, number> = 
   secondary: 0.06,
 };
 
-export const upsertFieldGroup = (field: FieldToRender, options: RenderFieldElementOptions): Konva.Group => {
-  const { pageWidth, pageHeight, pageLayer, editable, scale } = options;
+const findDirectFieldGroup = (pageLayer: Konva.Layer, renderId: string): Konva.Group | undefined => {
+  for (const child of pageLayer.getChildren()) {
+    if (child instanceof Konva.Group && child.id() === renderId) {
+      return child;
+    }
+  }
+
+  return undefined;
+};
+
+export const upsertFieldGroup = (
+  field: FieldToRender,
+  options: RenderFieldElementOptions,
+): { fieldGroup: Konva.Group; isFirstRender: boolean } => {
+  const { pageWidth, pageHeight, pageLayer, editable, scale, existingFieldGroup } = options;
 
   const { fieldX, fieldY, fieldWidth, fieldHeight } = calculateFieldPosition(field, pageWidth, pageHeight);
 
-  const fieldGroup: Konva.Group =
-    pageLayer.findOne(`#${field.renderId}`) ||
+  const existing = existingFieldGroup ?? findDirectFieldGroup(pageLayer, field.renderId);
+  const isFirstRender = !existing;
+
+  const fieldGroup =
+    existing ??
     new Konva.Group({
       id: field.renderId,
       name: 'field-group',
@@ -57,23 +73,20 @@ export const upsertFieldGroup = (field: FieldToRender, options: RenderFieldEleme
     },
   } satisfies Partial<Konva.GroupConfig>);
 
-  return fieldGroup;
+  return {
+    fieldGroup,
+    isFirstRender,
+  };
 };
 
 export const upsertFieldRect = (field: FieldToRender, options: RenderFieldElementOptions): Konva.Rect => {
-  const { pageWidth, pageHeight, mode, pageLayer, color } = options;
-  const { fieldCanvasStyle } = options;
+  const { pageWidth, pageHeight, mode, color, fieldCanvasStyle } = options;
 
   const { fieldWidth, fieldHeight } = calculateFieldPosition(field, pageWidth, pageHeight);
 
-  const fieldRect: Konva.Rect =
-    pageLayer.findOne(`#${field.renderId}-rect`) ||
-    new Konva.Rect({
-      id: `${field.renderId}-rect`,
-      name: 'field-rect',
-    });
-
-  fieldRect.setAttrs({
+  const fieldRect = new Konva.Rect({
+    id: `${field.renderId}-rect`,
+    name: 'field-rect',
     width: fieldWidth,
     height: fieldHeight,
     fill: fieldCanvasStyle?.backgroundColor ?? DEFAULT_RECT_BACKGROUND,
@@ -82,7 +95,7 @@ export const upsertFieldRect = (field: FieldToRender, options: RenderFieldElemen
     cornerRadius: fieldCanvasStyle?.borderRadius ?? 2,
     strokeScaleEnabled: false,
     visible: mode !== 'export',
-  } satisfies Partial<Konva.RectConfig>);
+  });
 
   return fieldRect;
 };

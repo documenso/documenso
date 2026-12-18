@@ -1,6 +1,6 @@
 import { getBoundingClientRect } from '@documenso/lib/client-only/get-bounding-client-rect';
 import { useAutoSave } from '@documenso/lib/client-only/hooks/use-autosave';
-import { useDocumentElement } from '@documenso/lib/client-only/hooks/use-document-element';
+import { useDocumentElement, usePlacementPreview } from '@documenso/lib/client-only/hooks/use-document-element';
 import { getPdfPagesCount, PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
 import { type TFieldMetaSchema as FieldMeta, ZFieldMetaSchema } from '@documenso/lib/types/field-meta';
 import type { TRecipientLite } from '@documenso/lib/types/recipient';
@@ -193,6 +193,16 @@ export const AddFieldsFormPartial = ({
     [localFields],
   );
 
+  const emptyFieldFormIds = useMemo(
+    () =>
+      new Set([
+        ...emptyCheckboxFields.map((f) => f.formId),
+        ...emptyRadioFields.map((f) => f.formId),
+        ...emptySelectFields.map((f) => f.formId),
+      ]),
+    [emptyCheckboxFields, emptyRadioFields, emptySelectFields],
+  );
+
   const hasErrors = emptyCheckboxFields.length > 0 || emptyRadioFields.length > 0 || emptySelectFields.length > 0;
 
   const fieldsWithError = useMemo(() => {
@@ -225,6 +235,11 @@ export const AddFieldsFormPartial = ({
     return mappedFields;
   }, [localFields]);
 
+  const isSelectedSignerModifiable = useMemo(
+    () => (selectedSigner ? canRecipientBeModified(selectedSigner, fields) : false),
+    [selectedSigner, fields],
+  );
+
   const isFieldsDisabled = useMemo(() => {
     if (!selectedSigner) {
       return true;
@@ -233,30 +248,10 @@ export const AddFieldsFormPartial = ({
     return !canRecipientFieldsBeModified(selectedSigner, fields);
   }, [selectedSigner, fields]);
 
-  const [isFieldWithinBounds, setIsFieldWithinBounds] = useState(false);
-  const [coords, setCoords] = useState({
-    x: 0,
-    y: 0,
-  });
-
   const fieldBounds = useRef({
-    height: 0,
-    width: 0,
+    height: DEFAULT_HEIGHT_PX,
+    width: DEFAULT_WIDTH_PX,
   });
-
-  const onMouseMove = useCallback(
-    (event: MouseEvent) => {
-      setIsFieldWithinBounds(
-        isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, fieldBounds.current.width, fieldBounds.current.height),
-      );
-
-      setCoords({
-        x: event.clientX - fieldBounds.current.width / 2,
-        y: event.clientY - fieldBounds.current.height / 2,
-      });
-    },
-    [isWithinPageBounds],
-  );
 
   const onMouseClick = useCallback(
     (event: MouseEvent) => {
@@ -266,10 +261,7 @@ export const AddFieldsFormPartial = ({
 
       const $page = getPage(event, PDF_VIEWER_PAGE_SELECTOR);
 
-      if (
-        !$page ||
-        !isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, fieldBounds.current.width, fieldBounds.current.height)
-      ) {
+      if (!$page || !isWithinPageBounds(event, $page, fieldBounds.current.width, fieldBounds.current.height)) {
         setSelectedField(null);
         return;
       }
@@ -313,11 +305,17 @@ export const AddFieldsFormPartial = ({
         setShowAdvancedSettings(true);
       }
 
-      setIsFieldWithinBounds(false);
       setSelectedField(null);
     },
     [append, isWithinPageBounds, selectedField, selectedSigner, getPage],
   );
+
+  const { previewRef, isWithinBounds: isFieldWithinBounds } = usePlacementPreview({
+    isActive: selectedField !== null,
+    pageSelector: PDF_VIEWER_PAGE_SELECTOR,
+    boundsRef: fieldBounds,
+    onPlace: onMouseClick,
+  });
 
   const onFieldResize = useCallback(
     (node: HTMLElement, index: number) => {
@@ -450,42 +448,6 @@ export const AddFieldsFormPartial = ({
   );
 
   useEffect(() => {
-    if (selectedField) {
-      window.addEventListener('mousemove', onMouseMove);
-      window.addEventListener('mouseup', onMouseClick);
-    }
-
-    return () => {
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseClick);
-    };
-  }, [onMouseClick, onMouseMove, selectedField]);
-
-  useEffect(() => {
-    const observer = new MutationObserver((_mutations) => {
-      const $page = document.querySelector(PDF_VIEWER_PAGE_SELECTOR);
-
-      if (!$page) {
-        return;
-      }
-
-      fieldBounds.current = {
-        height: Math.max(DEFAULT_HEIGHT_PX),
-        width: Math.max(DEFAULT_WIDTH_PX),
-      };
-    });
-
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
-  useEffect(() => {
     const recipientsByRoleToDisplay = recipients.filter(
       (recipient) => recipient.role !== RecipientRole.CC && recipient.role !== RecipientRole.ASSISTANT,
     );
@@ -576,43 +538,41 @@ export const AddFieldsFormPartial = ({
             <div className="flex flex-col">
               {selectedField && (
                 <div
-                  className={cn(
-                    'pointer-events-none fixed z-50 flex cursor-pointer flex-col items-center justify-center rounded-[2px] bg-white text-muted-foreground ring-2 transition duration-200 [container-type:size] dark:text-muted',
-                    selectedSignerStyles?.base,
-                    {
-                      '-rotate-6 scale-90 opacity-50 dark:bg-black/20': !isFieldWithinBounds,
-                      'dark:text-black/60': isFieldWithinBounds,
-                    },
-                  )}
+                  ref={previewRef}
+                  className="pointer-events-none invisible fixed top-0 left-0 z-50 data-[ready=true]:visible"
                   style={{
-                    top: coords.y,
-                    left: coords.x,
                     height: fieldBounds.current.height,
                     width: fieldBounds.current.width,
                   }}
                 >
-                  <span className="text-[clamp(0.425rem,25cqw,0.825rem)]">
-                    {parseMessageDescriptor(_, FRIENDLY_FIELD_TYPE[selectedField])}
-                  </span>
+                  <div
+                    className={cn(
+                      'flex h-full w-full cursor-pointer flex-col items-center justify-center rounded-[2px] bg-white text-muted-foreground ring-2 transition duration-200 [container-type:size] dark:text-muted',
+                      selectedSignerStyles?.base,
+                      {
+                        '-rotate-6 scale-90 opacity-50 dark:bg-black/20': !isFieldWithinBounds,
+                        'dark:text-black/60': isFieldWithinBounds,
+                      },
+                    )}
+                  >
+                    <span className="text-[clamp(0.425rem,25cqw,0.825rem)]">
+                      {parseMessageDescriptor(_, FRIENDLY_FIELD_TYPE[selectedField])}
+                    </span>
+                  </div>
                 </div>
               )}
 
               {isDocumentPdfLoaded &&
                 localFields.map((field, index) => {
                   const recipientIndex = recipients.findIndex((r) => r.id === field.recipientId);
-                  const hasFieldError =
-                    emptyCheckboxFields.find((f) => f.formId === field.formId) ||
-                    emptyRadioFields.find((f) => f.formId === field.formId) ||
-                    emptySelectFields.find((f) => f.formId === field.formId);
+                  const hasFieldError = emptyFieldFormIds.has(field.formId);
 
                   return (
                     <FieldItem
                       key={index}
                       recipientIndex={recipientIndex === -1 ? 0 : recipientIndex}
                       field={field}
-                      disabled={
-                        selectedSigner?.email !== field.signerEmail || !canRecipientBeModified(selectedSigner, fields)
-                      }
+                      disabled={selectedSigner?.email !== field.signerEmail || !isSelectedSignerModifiable}
                       minHeight={MIN_HEIGHT_PX}
                       minWidth={MIN_WIDTH_PX}
                       defaultHeight={DEFAULT_HEIGHT_PX}
