@@ -5,6 +5,7 @@ import { generatePartialSignedPdf } from '@documenso/lib/server-only/pdf/generat
 import { getTeamById } from '@documenso/lib/server-only/team/get-team';
 import { sha256 } from '@documenso/lib/universal/crypto';
 import { getFileServerSide } from '@documenso/lib/universal/upload/get-file.server';
+import { removePdfExtension } from '@documenso/lib/utils/envelope';
 import { getRecipientFieldsWhereInput } from '@documenso/lib/utils/recipient-queries';
 import { prisma } from '@documenso/prisma';
 import {
@@ -150,7 +151,7 @@ const handleStaticFileRequest = async ({
 
   if (isDownload) {
     // Generate filename following the pattern from envelope-download-dialog.tsx
-    const baseTitle = title.replace(/\.pdf$/, '');
+    const baseTitle = removePdfExtension(title);
     const suffix = version === 'signed' ? '_signed.pdf' : '.pdf';
     const filename = `${baseTitle}${suffix}`;
 
@@ -267,7 +268,7 @@ const handlePendingFileRequest = async ({
   c.header('Cache-Control', 'no-store, private');
   c.header('ETag', etag);
 
-  const baseTitle = title.replace(/\.pdf$/i, '');
+  const baseTitle = removePdfExtension(title);
   const filename = `${baseTitle}_pending.pdf`;
 
   c.header('Content-Disposition', contentDisposition(filename));

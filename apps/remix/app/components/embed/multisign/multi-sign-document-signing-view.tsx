@@ -37,6 +37,7 @@ import { EmbedDocumentFields } from '../embed-document-fields';
 interface MultiSignDocumentSigningViewProps {
   token: string;
   recipientId: number;
+  recipientSigningStatus: SigningStatus;
   onBack: () => void;
   onDocumentCompleted?: (data: { token: string; documentId: number; recipientId: number }) => void;
   onDocumentRejected?: (data: { token: string; documentId: number; recipientId: number; reason: string }) => void;
@@ -49,6 +50,7 @@ interface MultiSignDocumentSigningViewProps {
 export const MultiSignDocumentSigningView = ({
   token,
   recipientId,
+  recipientSigningStatus,
   onBack,
   onDocumentCompleted,
   onDocumentRejected,
@@ -199,6 +201,8 @@ export const MultiSignDocumentSigningView = ({
   };
 
   const onRejected = (reason: string) => {
+    onBack();
+
     if (onDocumentRejected && document) {
       onDocumentRejected({
         token,
@@ -208,6 +212,12 @@ export const MultiSignDocumentSigningView = ({
       });
     }
   };
+
+  const isDocumentRejectionAllowed =
+    allowDocumentRejection &&
+    recipientSigningStatus === SigningStatus.NOT_SIGNED &&
+    document?.status === DocumentStatus.PENDING &&
+    document.documentMeta.allowDocumentRejection;
 
   return (
     <div className="min-h-screen bg-background">
@@ -242,7 +252,7 @@ export const MultiSignDocumentSigningView = ({
                 </Button>
               </div>
 
-              {allowDocumentRejection && (
+              {isDocumentRejectionAllowed && (
                 <div className="embed--Actions mt-8 mb-4 flex w-full flex-row-reverse items-baseline justify-between">
                   <DocumentSigningRejectDialog documentId={document.id} token={token} onRejected={onRejected} />
                 </div>
@@ -351,9 +361,9 @@ export const MultiSignDocumentSigningView = ({
                                     fullName={fullName}
                                     value={signature ?? ''}
                                     onChange={(v) => setSignature(v ?? '')}
-                                    typedSignatureEnabled={document.documentMeta?.typedSignatureEnabled}
-                                    uploadSignatureEnabled={document.documentMeta?.uploadSignatureEnabled}
-                                    drawSignatureEnabled={document.documentMeta?.drawSignatureEnabled}
+                                    typedSignatureEnabled={document.documentMeta.typedSignatureEnabled}
+                                    uploadSignatureEnabled={document.documentMeta.uploadSignatureEnabled}
+                                    drawSignatureEnabled={document.documentMeta.drawSignatureEnabled}
                                   />
                                 </div>
                               )}
@@ -399,7 +409,7 @@ export const MultiSignDocumentSigningView = ({
 
                 {/* Completed fields */}
                 {document.status !== DocumentStatus.COMPLETED && (
-                  <DocumentReadOnlyFields documentMeta={document.documentMeta ?? undefined} fields={completedFields} />
+                  <DocumentReadOnlyFields documentMeta={document.documentMeta} fields={completedFields} />
                 )}
               </div>
             </>

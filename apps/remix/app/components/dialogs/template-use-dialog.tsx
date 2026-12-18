@@ -6,6 +6,7 @@ import {
 import { DO_NOT_INVALIDATE_QUERY_ON_MUTATION, SKIP_QUERY_BATCH_META } from '@documenso/lib/constants/trpc';
 import { AppError } from '@documenso/lib/errors/app-error';
 import { type TRecipientLite, ZRecipientEmailSchema } from '@documenso/lib/types/recipient';
+import { removePdfExtension } from '@documenso/lib/utils/envelope';
 import { trpc } from '@documenso/trpc/react';
 import { DOCUMENT_TITLE_MAX_LENGTH } from '@documenso/trpc/server/document-router/schema';
 import type { TUseEnvelopePayload } from '@documenso/trpc/server/envelope-router/use-envelope.types';
@@ -209,13 +210,41 @@ export function TemplateUseDialog({
     return undefined;
   };
 
+  // A custom document name only renames the file when there's a single one.
+  const getCustomFileTitle = (data: TAddRecipientsForNewDocumentSchema) => {
+    if (data.documentNameSource !== DOCUMENT_NAME_SOURCE.CUSTOM || envelopeItems.length !== 1) {
+      return undefined;
+    }
+
+    const fileTitle = removePdfExtension(data.customDocumentName).trim();
+
+    if (fileTitle.length === 0) {
+      return undefined;
+    }
+
+    return fileTitle;
+  };
+
   const onSubmit = async (data: TAddRecipientsForNewDocumentSchema) => {
     try {
       const documentTitle = getDocumentTitle(data);
+      const customFileTitle = getCustomFileTitle(data);
 
       const customFilesToUpload = (data.customDocumentData ?? []).filter(
         (item): item is typeof item & { data: File } => item.data !== undefined,
       );
+
+      const replacedDocumentData = customFilesToUpload.map((item, index) => ({
+        identifier: index,
+        envelopeItemId: item.envelopeItemId,
+        ...(customFileTitle ? { title: customFileTitle } : {}),
+      }));
+
+      // Sent without a PDF, so the server copies the template's current one.
+      const renamedDocumentData =
+        customFileTitle && replacedDocumentData.length === 0
+          ? [{ envelopeItemId: envelopeItems[0].id, title: customFileTitle }]
+          : [];
 
       // The files are sent alongside the payload and mapped to their envelope
       // items by index, which is robust against duplicate file names.
@@ -224,10 +253,7 @@ export function TemplateUseDialog({
         recipients: data.recipients,
         distributeDocument: data.distributeDocument,
         includeContents: data.includeContents,
-        customDocumentData: customFilesToUpload.map((item, index) => ({
-          identifier: index,
-          envelopeItemId: item.envelopeItemId,
-        })),
+        customDocumentData: [...replacedDocumentData, ...renamedDocumentData],
         ...(documentTitle ? { override: { title: documentTitle } } : {}),
       };
 

@@ -1,6 +1,7 @@
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import type { TEnvelope } from '@documenso/lib/types/envelope';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
+import { isRecipientExpired } from '@documenso/lib/utils/recipients';
 import { formatDocumentsPath } from '@documenso/lib/utils/teams';
 import { Button } from '@documenso/ui/primitives/button';
 import { Trans } from '@lingui/react/macro';
@@ -24,6 +25,7 @@ export const DocumentPageViewButton = ({ envelope }: DocumentPageViewButtonProps
   const isPending = envelope.status === DocumentStatus.PENDING;
   const isComplete = isDocumentCompleted(envelope);
   const isSigned = recipient?.signingStatus === SigningStatus.SIGNED;
+  const isExpired = recipient ? isRecipientExpired(recipient) : false;
   const role = recipient?.role;
 
   const documentsPath = formatDocumentsPath(envelope.team.url);
@@ -34,9 +36,10 @@ export const DocumentPageViewButton = ({ envelope }: DocumentPageViewButtonProps
     isPending,
     isComplete,
     isSigned,
+    isExpired,
     internalVersion: envelope.internalVersion,
   })
-    .with({ isRecipient: true, isPending: true, isSigned: false }, () => (
+    .with({ isRecipient: true, isPending: true, isSigned: false, isExpired: false }, () => (
       <Button className="w-full" asChild>
         <a href={`/sign/${recipient?.token}`}>
           {match(role)

@@ -38,6 +38,12 @@ export type EnvelopeEditorTab = 'fields' | 'contents';
 
 type UpdateEnvelopePayload = Pick<TUpdateEnvelopeRequest, 'data' | 'meta'>;
 
+export type EnvelopeItemUpdate = {
+  envelopeItemId: string;
+  title?: string;
+  order?: number;
+};
+
 type SetRecipientsPayload = (TSetEnvelopeRecipientsRequest['recipients'][number] & {
   /**
    * Stable client-side key for the signer row, echoed to the server as
@@ -66,6 +72,12 @@ type EnvelopeEditorProviderValue = {
   updateEnvelopeAsync: (envelopeUpdates: UpdateEnvelopePayload) => Promise<void>;
   setRecipientsDebounced: (recipients: SetRecipientsPayload) => void;
   setRecipientsAsync: (recipients: SetRecipientsPayload) => Promise<void>;
+
+  /**
+   * Every item edit must go through here so they share one save queue.
+   */
+  updateEnvelopeItems: (updates: EnvelopeItemUpdate[]) => void;
+  updateEnvelopeItemsAsync: (updates: EnvelopeItemUpdate[]) => Promise<void>;
 
   getRecipientColorKey: (recipientId: number) => TRecipientColor;
 
@@ -100,7 +112,6 @@ type EnvelopeEditorProviderValue = {
   navigateToStep: (step: EnvelopeEditorStep) => void;
   syncEnvelope: () => Promise<void>;
 
-  registerExternalFlush: (key: string, flush: () => Promise<void>) => () => void;
   registerPendingMutation: (promise: Promise<unknown>) => void;
 
   organisationEmails?: { id: string; email: string }[];
@@ -201,7 +212,6 @@ export const EnvelopeEditorProvider = ({
 
   const [selectedEditorTab, setSelectedEditorTab] = useState<EnvelopeEditorTab>('fields');
 
-  const externalFlushCallbacksRef = useRef<Map<string, () => Promise<void>>>(new Map());
   const pendingMutationsRef = useRef<Set<Promise<unknown>>>(new Set());
 
   /**
@@ -239,14 +249,6 @@ export const EnvelopeEditorProvider = ({
     }
   };
 
-  const registerExternalFlush = useCallback((key: string, flush: () => Promise<void>) => {
-    externalFlushCallbacksRef.current.set(key, flush);
-
-    return () => {
-      externalFlushCallbacksRef.current.delete(key);
-    };
-  }, []);
-
   const registerPendingMutation = useCallback((promise: Promise<unknown>) => {
     pendingMutationsRef.current.add(promise);
 
@@ -275,6 +277,7 @@ export const EnvelopeEditorProvider = ({
   const setFieldsMutation = trpc.envelope.field.set.useMutation();
   const setContentsMutation = trpc.envelope.content.set.useMutation();
   const updateEnvelopeMutation = trpc.envelope.update.useMutation();
+  const updateEnvelopeItemsMutation = trpc.envelope.item.updateMany.useMutation();
 
   /**
    * Handles debouncing the recipients updates to the server.
@@ -532,6 +535,74 @@ export const EnvelopeEditorProvider = ({
     }
   }, 1000);
 
+  // The payload is read when the save is sent, so it carries the latest edits. The response isn't
+  // written back: it would undo edits made while it was in flight. Embedded envelopes save on submit.
+  const {
+    triggerSave: updateEnvelopeItemsDebounced,
+    flush: flushUpdateEnvelopeItems,
+    isPending: isEnvelopeItemsMutationPending,
+  } = useEnvelopeAutosave(async (envelopeItems: TEditorEnvelope['envelopeItems']) => {
+    if (isEmbedded || envelopeItems.length === 0) {
+      return;
+    }
+
+    try {
+      await updateEnvelopeItemsMutation.mutateAsync({
+        envelopeId: getEnvelope().id,
+        data: envelopeItems.map((item) => ({
+          envelopeItemId: item.id,
+          order: item.order,
+          title: item.title,
+        })),
+      });
+
+      setAutosaveError(false);
+    } catch (err) {
+      console.error(err);
+
+      analytics.captureException(err, {
+        source: 'editor',
+        location: 'autosave_envelope_items',
+        envelopeId: envelope.id,
+      });
+
+      setAutosaveError(true);
+
+      toast({
+        title: t`Save failed`,
+        description: t`We encountered an error while attempting to save your changes. Your changes cannot be saved at this time.`,
+        variant: 'destructive',
+        duration: 7500,
+      });
+    }
+  }, 1000);
+
+  const updateEnvelopeItems = (updates: EnvelopeItemUpdate[]) => {
+    setEnvelope((prev) => ({
+      ...prev,
+      envelopeItems: prev.envelopeItems.map((item) => {
+        const update = updates.find(({ envelopeItemId }) => envelopeItemId === item.id);
+
+        if (!update) {
+          return item;
+        }
+
+        return {
+          ...item,
+          title: update.title ?? item.title,
+          order: update.order ?? item.order,
+        };
+      }),
+    }));
+
+    updateEnvelopeItemsDebounced(() => getEnvelope().envelopeItems);
+  };
+
+  const updateEnvelopeItemsAsync = async (updates: EnvelopeItemUpdate[]) => {
+    updateEnvelopeItems(updates);
+    await flushUpdateEnvelopeItems();
+  };
+
   const updateEnvelopeAsync = async (envelopeUpdates: UpdateEnvelopePayload) => {
     updateEnvelopeDebounced(envelopeUpdates);
     await flushUpdateEnvelope();
@@ -606,9 +677,19 @@ export const EnvelopeEditorProvider = ({
 
   const isAutosaving = useMemo(() => {
     return (
-      isFieldsMutationPending || isContentsMutationPending || isRecipientsMutationPending || isEnvelopeMutationPending
+      isFieldsMutationPending ||
+      isContentsMutationPending ||
+      isRecipientsMutationPending ||
+      isEnvelopeMutationPending ||
+      isEnvelopeItemsMutationPending
     );
-  }, [isFieldsMutationPending, isContentsMutationPending, isRecipientsMutationPending, isEnvelopeMutationPending]);
+  }, [
+    isFieldsMutationPending,
+    isContentsMutationPending,
+    isRecipientsMutationPending,
+    isEnvelopeMutationPending,
+    isEnvelopeItemsMutationPending,
+  ]);
 
   const relativePath = useMemo(() => {
     let documentRootPath = formatDocumentsPath(envelope.team.url);
@@ -668,11 +749,13 @@ export const EnvelopeEditorProvider = ({
   };
 
   const flushAutosave = async (): Promise<TEditorEnvelope> => {
-    await Promise.all([flushSetFields(), flushSetContents(), flushSetRecipients(), flushUpdateEnvelope()]);
-
-    // Flush all registered external flushes (e.g., upload page's debounced item updates).
-    const externalFlushes = Array.from(externalFlushCallbacksRef.current.values());
-    await Promise.all(externalFlushes.map(async (flush) => flush()));
+    await Promise.all([
+      flushSetFields(),
+      flushSetContents(),
+      flushSetRecipients(),
+      flushUpdateEnvelope(),
+      flushUpdateEnvelopeItems(),
+    ]);
 
     // Await all registered pending mutations (e.g., in-flight creates/deletes).
     // Use allSettled so a single failed mutation doesn't prevent awaiting the rest.
@@ -698,6 +781,8 @@ export const EnvelopeEditorProvider = ({
         updateEnvelopeAsync,
         setRecipientsDebounced,
         setRecipientsAsync,
+        updateEnvelopeItems,
+        updateEnvelopeItemsAsync,
         editorFields,
         editorContents,
         editorRecipients,
@@ -712,7 +797,6 @@ export const EnvelopeEditorProvider = ({
         syncEnvelope,
         navigateToStep,
         resetForms,
-        registerExternalFlush,
         registerPendingMutation,
         organisationEmails,
       }}

@@ -299,3 +299,29 @@ export const getEnvelopeItemPermissions = (
     }))
     .exhaustive();
 };
+
+export const removePdfExtension = (fileName: string) => {
+  return fileName.replace(/\.pdf$/i, '');
+};
+
+type CopiedEnvelopeItemTitleOptions = {
+  customTitle?: string;
+  templateItemTitle: string;
+  envelopeTitle: string;
+};
+
+/**
+ * Template and envelope titles may carry `.pdf`, which is stripped so files aren't named
+ * `title.pdf.pdf`. A custom title is used as given. If everything strips to empty, the envelope
+ * title is kept as-is rather than leaving the item untitled.
+ */
+export const getCopiedEnvelopeItemTitle = ({
+  customTitle,
+  templateItemTitle,
+  envelopeTitle,
+}: CopiedEnvelopeItemTitleOptions) => {
+  const title =
+    customTitle?.trim() || removePdfExtension(templateItemTitle).trim() || removePdfExtension(envelopeTitle).trim();
+
+  return title || envelopeTitle;
+};
