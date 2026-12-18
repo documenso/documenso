@@ -1,6 +1,8 @@
 import { authClient } from '@documenso/auth/client';
 import { useOptionalSession } from '@documenso/lib/client-only/providers/session';
+import { formatPath } from '@documenso/lib/constants/app';
 import { EMAIL_VERIFICATION_STATE } from '@documenso/lib/constants/email';
+import { isValidReturnTo, normalizeReturnTo } from '@documenso/lib/utils/is-valid-return-to';
 import { Button } from '@documenso/ui/primitives/button';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { msg } from '@lingui/core/macro';
@@ -13,20 +15,24 @@ import { match } from 'ts-pattern';
 
 import type { Route } from './+types/verify-email.$token';
 
-export const loader = ({ params }: Route.LoaderArgs) => {
+export const loader = ({ params, request }: Route.LoaderArgs) => {
   const { token } = params;
 
   if (!token) {
     throw redirect('/verify-email');
   }
 
+  const returnTo = new URL(request.url).searchParams.get('returnTo') ?? undefined;
+
   return {
     token,
+    // Keeps the sub-path, so it is rendered with a plain anchor rather than a router <Link>.
+    returnTo: isValidReturnTo(returnTo) ? normalizeReturnTo(returnTo) : undefined,
   };
 };
 
 export default function VerifyEmailPage({ loaderData }: Route.ComponentProps) {
-  const { token } = loaderData;
+  const { token, returnTo } = loaderData;
 
   const { refreshSession } = useOptionalSession();
   const { _ } = useLingui();
@@ -42,6 +48,7 @@ export default function VerifyEmailPage({ loaderData }: Route.ComponentProps) {
     try {
       const response = await authClient.emailPassword.verifyEmail({
         token,
+        returnTo,
       });
 
       await refreshSession();
@@ -146,9 +153,9 @@ export default function VerifyEmailPage({ loaderData }: Route.ComponentProps) {
             </p>
 
             <Button className="mt-4" asChild>
-              <Link to="/">
+              <a href={returnTo ?? formatPath('/')}>
                 <Trans>Continue</Trans>
-              </Link>
+              </a>
             </Button>
           </div>
         </div>
@@ -171,9 +178,9 @@ export default function VerifyEmailPage({ loaderData }: Route.ComponentProps) {
             </p>
 
             <Button className="mt-4" asChild>
-              <Link to="/">
-                <Trans>Go back home</Trans>
-              </Link>
+              <a href={returnTo ?? formatPath('/')}>
+                {returnTo ? <Trans>Continue</Trans> : <Trans>Go back home</Trans>}
+              </a>
             </Button>
           </div>
         </div>

@@ -28,6 +28,12 @@ export const isValidReturnTo = (returnTo?: string) => {
       return false;
     }
 
+    // A same-origin URL such as "https://host//evil.com" has the path "//evil.com",
+    // which browsers follow as a protocol-relative link to another host.
+    if (returnToUrl.pathname.startsWith('//')) {
+      return false;
+    }
+
     return true;
   } catch {
     return false;
@@ -58,4 +64,12 @@ export const normalizeReturnTo = (returnTo?: string) => {
   } catch {
     return undefined;
   }
+};
+
+export const withReturnTo = (path: string, returnTo?: string) => {
+  if (!returnTo) {
+    return path;
+  }
+
+  return `${path}?returnTo=${encodeURIComponent(returnTo)}`;
 };
