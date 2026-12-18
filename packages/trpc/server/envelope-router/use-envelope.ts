@@ -4,10 +4,12 @@ import { sendDocument } from '@documenso/lib/server-only/document/send-document'
 import { getEnvelopeById } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
 import { createDocumentFromTemplate } from '@documenso/lib/server-only/template/create-document-from-template';
 import { putNormalizedPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.server';
+import { removePdfExtension } from '@documenso/lib/utils/envelope';
 import { formatSigningLink } from '@documenso/lib/utils/recipients';
 import { EnvelopeType } from '@prisma/client';
 import { match, P } from 'ts-pattern';
 
+import { ZDocumentTitleSchema } from '../document-router/schema';
 import { authenticatedProcedure } from '../trpc';
 import { useEnvelopeMeta, ZUseEnvelopeRequestSchema, ZUseEnvelopeResponseSchema } from './use-envelope.types';
 
@@ -66,21 +68,22 @@ export const useEnvelopeRoute = authenticatedProcedure
       });
     }
 
-    const filesToUpload = files.filter(
-      (file, index) =>
-        payload.customDocumentData &&
-        payload.customDocumentData.some((mapping) => mapping.identifier === file.name || mapping.identifier === index),
-    );
+    const filesToUpload = files
+      .map((file, index) => ({ file, index }))
+      .filter(({ file, index }) =>
+        customDocumentData.some((mapping) => mapping.identifier === file.name || mapping.identifier === index),
+      );
 
     // Process uploaded files and create document data for them
     const uploadedFiles = await Promise.all(
-      filesToUpload.map(async (file) => {
+      filesToUpload.map(async ({ file, index }) => {
         // We disable flattening here since `createDocumentFromTemplate` will handle it.
         const { documentData } = await putNormalizedPdfFileServerSide(file, {
           flattenForm: false,
         });
 
         return {
+          index,
           name: file.name,
           documentDataId: documentData.id,
         };
@@ -88,14 +91,16 @@ export const useEnvelopeRoute = authenticatedProcedure
     );
 
     // Map custom document data using identifiers
-    const customDocumentDataMapped = customDocumentData?.map((mapping) => {
-      // Find the uploaded file by identifier
-      const documentDataId = match(mapping.identifier)
-        .with(P.string, (name) => uploadedFiles.find((file) => file.name === name)?.documentDataId)
-        .with(P.number, (index) => uploadedFiles.at(index)?.documentDataId)
-        .exhaustive();
+    const customDocumentDataMapped = customDocumentData.map((mapping) => {
+      const uploadedFile =
+        mapping.identifier === undefined
+          ? undefined
+          : match(mapping.identifier)
+              .with(P.string, (name) => uploadedFiles.find((file) => file.name === name))
+              .with(P.number, (index) => uploadedFiles.find((file) => file.index === index))
+              .exhaustive();
 
-      if (!documentDataId) {
+      if (mapping.identifier !== undefined && !uploadedFile) {
         throw new AppError(AppErrorCode.NOT_FOUND, {
           message: `File with identifier "${mapping.identifier}" not found in uploaded files`,
         });
@@ -111,8 +116,9 @@ export const useEnvelopeRoute = authenticatedProcedure
       }
 
       return {
-        documentDataId,
+        documentDataId: uploadedFile?.documentDataId,
         envelopeItemId: mapping.envelopeItemId,
+        title: mapping.title ?? (uploadedFile ? getUploadedFileTitle(uploadedFile.name) : undefined),
       };
     });
 
@@ -172,3 +178,20 @@ export const useEnvelopeRoute = authenticatedProcedure
       })),
     };
   });
+
+/**
+ * Only `.pdf` file names are used, since nameless uploads are given the name `blob`.
+ *
+ * Returns undefined to keep the template envelope item title.
+ */
+const getUploadedFileTitle = (fileName: string) => {
+  const title = removePdfExtension(fileName);
+
+  if (title === fileName) {
+    return undefined;
+  }
+
+  const parsedTitle = ZDocumentTitleSchema.safeParse(title);
+
+  return parsedTitle.success ? parsedTitle.data : undefined;
+};

@@ -37,7 +37,7 @@ The request uses `multipart/form-data`:
 | `externalId`         | string  | No       | Your identifier for the created document envelope                        |
 | `recipients`         | array   | No       | Recipient details mapped to recipients in the template                    |
 | `distributeDocument` | boolean | No       | If `true`, create the document as pending and distribute it               |
-| `customDocumentData` | array   | No       | Maps uploaded replacement PDFs to template envelope items                 |
+| `customDocumentData` | array   | No       | Replaces template envelope item PDFs and/or overrides their titles       |
 | `folderId`           | string  | No       | Folder in which to create the document                                    |
 | `prefillFields`      | array   | No       | Field values to prefill before distribution                               |
 | `override`           | object  | No       | Template values to override for the created document                      |
@@ -53,12 +53,15 @@ Each recipient entry accepts the following fields:
 | `name`         | string  | No       | Recipient display name                       |
 | `signingOrder` | number  | No       | Recipient position in sequential signing     |
 
-Each `customDocumentData` entry maps an uploaded file to a template item:
+Each `customDocumentData` entry replaces the PDF and/or overrides the title of a template item (at least one of `identifier` or `title` is required):
 
-| Field            | Type             | Required | Description                                                     |
-| ---------------- | ---------------- | -------- | --------------------------------------------------------------- |
-| `identifier`     | string \| number | Yes      | Uploaded filename or zero-based file index                      |
-| `envelopeItemId` | string           | Yes      | Template envelope item whose PDF the uploaded file replaces     |
+| Field            | Type             | Required | Description                                                                                                             |
+| ---------------- | ---------------- | -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `identifier`     | string \| number | No       | Uploaded filename or zero-based file index. Omit to keep the template item's PDF                                        |
+| `envelopeItemId` | string           | Yes      | Template envelope item to update                                                                                        |
+| `title`          | string           | No       | Custom title for the created envelope item. Defaults to the uploaded filename without `.pdf` or the template item title |
+
+When `title` is omitted and a file is uploaded, the created envelope item is named after the uploaded file without its `.pdf` extension. Files whose name doesn't end in `.pdf`, such as a `Blob` appended without a filename, keep the template envelope item's title.
 
 ### Code Examples
 

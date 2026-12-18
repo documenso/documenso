@@ -123,13 +123,26 @@ export const ZCreateDocumentFromTemplateRequestSchema = z.object({
     .optional(),
   customDocumentData: z
     .array(
-      z.object({
-        documentDataId: z.string(),
-        envelopeItemId: z.string(),
-      }),
+      z
+        .object({
+          documentDataId: z
+            .string()
+            .min(1)
+            .optional()
+            .describe(
+              'The data ID of an alternative PDF for the envelope item. If not provided, the PDF attached to the template envelope item is used.',
+            ),
+          envelopeItemId: z.string(),
+          title: ZTemplateTitleSchema.optional().describe(
+            'The title for the created envelope item. Defaults to the template envelope item title. Required when documentDataId is omitted.',
+          ),
+        })
+        .refine((data) => data.documentDataId !== undefined || data.title !== undefined, {
+          message: 'Either documentDataId or title is required',
+        }),
     )
     .describe(
-      'The data IDs of alternative PDFs to use when creating the document. If not provided, the PDF attached to the template will be used.',
+      'Alternative PDFs and titles for the envelope items of the created document. If not provided, the PDFs and titles attached to the template will be used.',
     )
     .optional(),
 

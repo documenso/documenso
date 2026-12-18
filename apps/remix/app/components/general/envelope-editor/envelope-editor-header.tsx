@@ -1,6 +1,6 @@
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import type { TEditorEnvelope } from '@documenso/lib/types/envelope-editor';
-import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
+import { getEnvelopeItemPermissions, removePdfExtension } from '@documenso/lib/utils/envelope';
 import { getRecipientsWithMissingFields } from '@documenso/lib/utils/recipients';
 import { Badge } from '@documenso/ui/primitives/badge';
 import { Button } from '@documenso/ui/primitives/button';
@@ -16,7 +16,7 @@ import {
   SendIcon,
   SettingsIcon,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { match } from 'ts-pattern';
 
@@ -33,6 +33,10 @@ import { EmbeddedEditorAttachmentPopover } from '~/components/general/document/e
 import { EnvelopeEditorSettingsDialog } from '~/components/general/envelope-editor/envelope-editor-settings-dialog';
 
 import { TemplateDirectLinkBadge } from '../template/template-direct-link-badge';
+import {
+  EnvelopeItemMatchTitlePopover,
+  type EnvelopeItemMatchTitlePrompt,
+} from './envelope-editor-match-title-popover';
 import { EnvelopeItemTitleInput } from './envelope-editor-title-input';
 
 export default function EnvelopeEditorHeader() {
@@ -60,6 +64,53 @@ export default function EnvelopeEditorHeader() {
     () => getEnvelopeItemPermissions(envelope, envelope.recipients),
     [envelope, envelope.recipients],
   );
+
+  const [matchTitlePrompt, setMatchTitlePrompt] = useState<EnvelopeItemMatchTitlePrompt | null>(null);
+
+  useEffect(() => {
+    if (!matchTitlePrompt) {
+      return;
+    }
+
+    const [envelopeItem] = envelope.envelopeItems;
+
+    if (envelope.envelopeItems.length !== 1 || envelopeItem.id !== matchTitlePrompt.envelopeItemId) {
+      setMatchTitlePrompt(null);
+      return;
+    }
+
+    const currentTitle = removePdfExtension(envelopeItem.title);
+
+    if (currentTitle === matchTitlePrompt.newTitle) {
+      setMatchTitlePrompt(null);
+      return;
+    }
+
+    if (currentTitle !== matchTitlePrompt.currentTitle) {
+      setMatchTitlePrompt((prev) => (prev ? { ...prev, currentTitle } : null));
+    }
+  }, [envelope.envelopeItems, matchTitlePrompt]);
+
+  // Downloads and emails are named after the envelope item, not the envelope.
+  const onEnvelopeTitleCommit = (title: string) => {
+    if (envelope.envelopeItems.length !== 1 || !editorConfig.envelopeItems?.allowConfigureTitle) {
+      setMatchTitlePrompt(null);
+      return;
+    }
+
+    const [envelopeItem] = envelope.envelopeItems;
+
+    // Uploaded envelopes keep `.pdf` in their title, and emails add it back to the file name.
+    const currentTitle = removePdfExtension(envelopeItem.title);
+    const newTitle = removePdfExtension(title).trim();
+
+    if (newTitle.length === 0 || currentTitle === newTitle) {
+      setMatchTitlePrompt(null);
+      return;
+    }
+
+    setMatchTitlePrompt({ envelopeItemId: envelopeItem.id, currentTitle, newTitle });
+  };
 
   const [pendingEmbeddedSave, setPendingEmbeddedSave] = useState<{
     signers: EnvelopeMissingSignatureFieldDialogProps['signers'];
@@ -118,19 +169,22 @@ export default function EnvelopeEditorHeader() {
           <Separator orientation="vertical" className="h-6 shrink-0" />
 
           <div className="flex min-w-0 items-center space-x-2">
-            <EnvelopeItemTitleInput
-              dataTestId="envelope-title-input"
-              disabled={!envelopeItemPermissions.canTitleBeChanged || !allowConfigureEnvelopeTitle}
-              value={envelope.title}
-              onChange={(title) => {
-                updateEnvelope({
-                  data: {
-                    title,
-                  },
-                });
-              }}
-              placeholder={t`Envelope Title`}
-            />
+            <EnvelopeItemMatchTitlePopover prompt={matchTitlePrompt} onClose={() => setMatchTitlePrompt(null)}>
+              <EnvelopeItemTitleInput
+                dataTestId="envelope-title-input"
+                disabled={!envelopeItemPermissions.canTitleBeChanged || !allowConfigureEnvelopeTitle}
+                value={envelope.title}
+                onChange={(title) => {
+                  updateEnvelope({
+                    data: {
+                      title,
+                    },
+                  });
+                }}
+                onCommit={onEnvelopeTitleCommit}
+                placeholder={t`Envelope Title`}
+              />
+            </EnvelopeItemMatchTitlePopover>
 
             {envelope.type === EnvelopeType.TEMPLATE && (
               <>

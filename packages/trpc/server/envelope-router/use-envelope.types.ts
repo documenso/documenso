@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { zfd } from 'zod-form-data';
 
 import { zfdFile, zodFormData } from '../../utils/zod-form-data';
+import { ZDocumentTitleSchema } from '../document-router/schema';
 import type { TrpcRouteMeta } from '../trpc';
 import { ZRecipientWithSigningUrlSchema } from './schema';
 
@@ -63,18 +64,26 @@ export const ZUseEnvelopePayloadSchema = z.object({
     ),
   customDocumentData: z
     .array(
-      z.object({
-        identifier: z
-          .union([z.string(), z.number()])
-          .describe(
-            'Either the filename or the index of the file that was uploaded. This maps to which envelope item in the template should use this file.',
+      z
+        .object({
+          identifier: z
+            .union([z.string(), z.number()])
+            .optional()
+            .describe(
+              'Either the filename or the index of the file that was uploaded. This maps to which envelope item in the template should use this file. If omitted, the PDF attached to the template envelope item is used.',
+            ),
+          envelopeItemId: z.string().describe('The envelope item ID from the template to replace or rename.'),
+          title: ZDocumentTitleSchema.optional().describe(
+            'The title for the created envelope item. Defaults to the uploaded file name without `.pdf` when it ends in `.pdf`, or the template envelope item title. Required when identifier is omitted.',
           ),
-        envelopeItemId: z
-          .string()
-          .describe('The envelope item ID from the template to replace with the uploaded file.'),
-      }),
+        })
+        .refine((data) => data.identifier !== undefined || data.title !== undefined, {
+          message: 'Either identifier or title is required',
+        }),
     )
-    .describe('Map uploaded files to specific envelope items in the template. If not provided, files will be ignored.')
+    .describe(
+      'Map uploaded files and custom titles to specific envelope items in the template. If not provided, files will be ignored.',
+    )
     .optional(),
   folderId: z
     .string()

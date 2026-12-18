@@ -55,7 +55,7 @@ import {
   extractDocumentAuthMethods,
 } from '../../utils/document-auth';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
-import { mapSecondaryIdToTemplateId } from '../../utils/envelope';
+import { getCopiedEnvelopeItemTitle, mapSecondaryIdToTemplateId } from '../../utils/envelope';
 import { buildEnvelopeContentCopyData } from '../../utils/envelope-content';
 import { assertFieldGroupsValid } from '../../utils/field-groups';
 import { buildTeamWhereQuery } from '../../utils/teams';
@@ -91,7 +91,10 @@ export type CreateDocumentFromTemplateOptions = {
   prefillFields?: TFieldMetaPrefillFieldsSchema[];
 
   customDocumentData?: {
-    documentDataId: string;
+    /**
+     * If undefined, the template envelope item's current PDF is copied.
+     */
+    documentDataId?: string;
 
     /**
      * The envelope item ID which will be updated to use the custom document data.
@@ -99,6 +102,11 @@ export type CreateDocumentFromTemplateOptions = {
      * If undefined, will use the first envelope item. This is done for backwards compatibility reasons.
      */
     envelopeItemId?: string;
+
+    /**
+     * Stored as given. If undefined, the template envelope item title is used.
+     */
+    title?: string;
   }[];
 
   attachments?: Array<{
@@ -478,7 +486,8 @@ export const createDocumentFromTemplate = async ({
         return customDocumentDataItem.envelopeItemId === item.id;
       });
 
-      if (foundCustomDocumentData) {
+      // Only a missing ID falls back to the template PDF; an empty one still fails the lookup below.
+      if (foundCustomDocumentData?.documentDataId !== undefined) {
         documentDataIdToDuplicate = foundCustomDocumentData.documentDataId;
       }
 
@@ -496,7 +505,11 @@ export const createDocumentFromTemplate = async ({
 
       let buffer = await getFileServerSide(documentDataToDuplicate);
 
-      const titleToUse = item.title || finalEnvelopeTitle;
+      const titleToUse = getCopiedEnvelopeItemTitle({
+        customTitle: foundCustomDocumentData?.title,
+        templateItemTitle: item.title,
+        envelopeTitle: finalEnvelopeTitle,
+      });
 
       if (formValues) {
         // eslint-disable-next-line require-atomic-updates
@@ -517,7 +530,7 @@ export const createDocumentFromTemplate = async ({
         },
       );
 
-      if (foundCustomDocumentData) {
+      if (foundCustomDocumentData?.documentDataId !== undefined) {
         replacedEnvelopeItemPageCounts.set(item.id, filePageCount);
       }
 
@@ -527,7 +540,7 @@ export const createDocumentFromTemplate = async ({
 
       return {
         id: newEnvelopeItemId,
-        title: titleToUse.endsWith('.pdf') ? titleToUse.slice(0, -4) : titleToUse,
+        title: titleToUse,
         documentDataId: newDocumentData.id,
         order: item.order !== undefined ? item.order : i + 1,
       };

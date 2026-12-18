@@ -1,5 +1,6 @@
 import type { EnvelopeItem } from '@prisma/client';
 
+import { removePdfExtension } from '../utils/envelope';
 import { getEnvelopeItemPdfUrl } from '../utils/envelope-download';
 import { downloadFile } from './download-file';
 
@@ -52,7 +53,7 @@ export const fetchPDF = async ({ envelopeItem, token, fileName, version = 'signe
 
   const blob = await response.blob();
 
-  const baseTitle = (fileName ?? 'document').replace(/\.pdf$/, '');
+  const baseTitle = removePdfExtension(fileName ?? 'document');
 
   return {
     filename: `${baseTitle}${versionToFilenameSuffix(version)}`,
