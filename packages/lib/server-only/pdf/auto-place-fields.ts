@@ -1,19 +1,20 @@
-import { type TFieldAndMeta, ZEnvelopeFieldAndMetaSchema } from '@documenso/lib/types/field-meta';
+import { DEFAULT_STANDARD_FONT_SIZE } from '@documenso/lib/constants/pdf';
+import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import type { TEnvelopeFieldAndMeta } from '@documenso/lib/types/field-meta';
+import { clampPercentageBox, type Rect, toPercentageBox } from '@documenso/lib/utils/geometry';
+import { logger } from '@documenso/lib/utils/logger';
+import { compareRecipientSigningPosition } from '@documenso/lib/utils/recipients';
 import { PDF, rgb } from '@libpdf/core';
-import type { FieldType, Recipient } from '@prisma/client';
+import type { EnvelopeItem, Prisma, Recipient } from '@prisma/client';
 
-import { parseFieldMetaFromPlaceholder, parseFieldTypeFromPlaceholder } from './helpers';
+import { parseFieldPlaceholder } from './helpers';
 
-const PLACEHOLDER_REGEX = /\{\{([^}]+)\}\}/g;
+export type BoundingBox = Rect;
+
+const PLACEHOLDER_REGEX = /\{\{[^}]+\}\}/g;
 const DEFAULT_FIELD_HEIGHT_PERCENT = 2;
 const MIN_HEIGHT_THRESHOLD = 0.01;
-
-export type BoundingBox = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-};
+const SELECTION_FIELD_PADDING = 8;
 
 /**
  * Draw white rectangles over specified regions in a loaded PDF document.
@@ -39,139 +40,17 @@ export const whiteoutRegions = (pdfDoc: PDF, regions: Array<{ pageIndex: number;
 };
 
 export type PlaceholderInfo = {
-  placeholder: string;
-  recipient: string;
-  fieldAndMeta: TFieldAndMeta;
-  page: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
+  recipientIndex: number;
+  fieldAndMeta: TEnvelopeFieldAndMeta;
+  pageIndex: number;
+  bbox: BoundingBox;
   pageWidth: number;
   pageHeight: number;
 };
 
-export type FieldToCreate = TFieldAndMeta & {
-  envelopeItemId?: string;
-  recipientId: number;
-  page: number;
-  positionX: number;
-  positionY: number;
-  width: number;
-  height: number;
-};
-
-export const extractPlaceholdersFromPDF = async (pdf: Buffer): Promise<PlaceholderInfo[]> => {
-  const pdfDoc = await PDF.load(new Uint8Array(pdf));
-
-  const placeholders: PlaceholderInfo[] = [];
-
-  for (const page of pdfDoc.getPages()) {
-    const pageWidth = page.width;
-    const pageHeight = page.height;
-
-    const matches = page.findText(PLACEHOLDER_REGEX);
-
-    for (const match of matches) {
-      const placeholder = match.text;
-
-      /*
-        Extract the inner content from the placeholder match.
-        E.g. '{{SIGNATURE, r1, required=true}}' -> 'SIGNATURE, r1, required=true'
-      */
-      const innerMatch = placeholder.match(/^\{\{([^}]+)\}\}$/);
-
-      if (!innerMatch) {
-        continue;
-      }
-
-      const placeholderData = innerMatch[1].split(',').map((property) => property.trim());
-      const [fieldTypeString, recipientOrMeta, ...fieldMetaData] = placeholderData;
-
-      let fieldType: FieldType;
-
-      try {
-        fieldType = parseFieldTypeFromPlaceholder(fieldTypeString);
-      } catch {
-        // Skip placeholders with unrecognized field types.
-        continue;
-      }
-
-      /*
-        A recipient identifier (e.g. "r1", "R2") is required for auto-placement.
-        Placeholders without an explicit recipient like {{name}} are reserved for
-        future API use where callers can reference a placeholder by name with
-        optional dimensions instead of absolute coordinates.
-      */
-      if (!recipientOrMeta || !/^r\d+$/i.test(recipientOrMeta)) {
-        continue;
-      }
-
-      const recipient = recipientOrMeta;
-
-      const rawFieldMeta = Object.fromEntries(fieldMetaData.map((property) => property.split('=')));
-
-      const parsedFieldMeta = parseFieldMetaFromPlaceholder(rawFieldMeta, fieldType);
-
-      const fieldAndMeta: TFieldAndMeta = ZEnvelopeFieldAndMetaSchema.parse({
-        type: fieldType,
-        fieldMeta: parsedFieldMeta,
-      });
-
-      /*
-        LibPDF returns bbox in points with bottom-left origin.
-        Convert Y to top-left origin for consistency with the rest of the system.
-      */
-      const topLeftY = pageHeight - match.bbox.y - match.bbox.height;
-
-      placeholders.push({
-        placeholder,
-        recipient,
-        fieldAndMeta,
-        page: page.index + 1,
-        x: match.bbox.x,
-        y: topLeftY,
-        width: match.bbox.width,
-        height: match.bbox.height,
-        pageWidth,
-        pageHeight,
-      });
-    }
-  }
-
-  return placeholders;
-};
-
-/**
- * Draw white rectangles over placeholder text in a PDF.
- *
- * Accepts optional pre-extracted placeholders to avoid re-parsing the PDF.
- */
-export const removePlaceholdersFromPDF = async (pdf: Buffer, placeholders?: PlaceholderInfo[]): Promise<Buffer> => {
-  const resolved = placeholders ?? (await extractPlaceholdersFromPDF(pdf));
-
-  const pdfDoc = await PDF.load(new Uint8Array(pdf));
-  const pages = pdfDoc.getPages();
-
-  /*
-    Convert PlaceholderInfo[] to whiteout regions.
-    PlaceholderInfo uses top-left origin, but whiteoutRegions expects bottom-left.
-  */
-  const regions = resolved.map((p) => {
-    const page = pages[p.page - 1];
-    const bottomLeftY = page.height - p.y - p.height;
-
-    return {
-      pageIndex: p.page - 1,
-      bbox: { x: p.x, y: bottomLeftY, width: p.width, height: p.height },
-    };
-  });
-
-  whiteoutRegions(pdfDoc, regions);
-
-  const modifiedPdfBytes = await pdfDoc.save();
-
-  return Buffer.from(modifiedPdfBytes);
+type ExtractPlaceholdersLogContext = {
+  envelopeId?: string;
+  fileName?: string;
 };
 
 /**
@@ -182,48 +61,117 @@ export const removePlaceholdersFromPDF = async (pdf: Buffer, placeholders?: Plac
  */
 export const extractPdfPlaceholders = async (
   pdf: Buffer,
+  logContext?: ExtractPlaceholdersLogContext,
 ): Promise<{ cleanedPdf: Buffer; placeholders: PlaceholderInfo[] }> => {
-  const placeholders = await extractPlaceholdersFromPDF(pdf);
+  const pdfDoc = await PDF.load(new Uint8Array(pdf));
+  const placeholders: PlaceholderInfo[] = [];
 
-  if (placeholders.length === 0) {
-    return { cleanedPdf: pdf, placeholders: [] };
+  for (const page of pdfDoc.getPages()) {
+    for (const match of page.findText(PLACEHOLDER_REGEX)) {
+      try {
+        const parsed = parseFieldPlaceholder(match.text.slice(2, -2));
+
+        if (!parsed) {
+          continue;
+        }
+
+        placeholders.push({
+          ...parsed,
+          pageIndex: page.index,
+          bbox: match.bbox,
+          pageWidth: page.width,
+          pageHeight: page.height,
+        });
+      } catch (error) {
+        if (!(error instanceof AppError)) {
+          throw error;
+        }
+
+        // PDF text can contain private values. Log only the location and validation failure.
+        logger.warn(
+          {
+            ...logContext,
+            page: page.index + 1,
+            x: match.bbox.x,
+            y: match.bbox.y,
+            reason: error.message,
+          },
+          'Skipping placeholder with invalid field metadata',
+        );
+      }
+    }
   }
 
-  const cleanedPdf = await removePlaceholdersFromPDF(pdf, placeholders);
+  if (placeholders.length === 0) {
+    return { cleanedPdf: pdf, placeholders };
+  }
 
-  return { cleanedPdf, placeholders };
+  whiteoutRegions(pdfDoc, placeholders);
+
+  return { cleanedPdf: Buffer.from(await pdfDoc.save()), placeholders };
+};
+
+export const getPlaceholderRecipientIds = (recipients: Pick<Recipient, 'id' | 'signingOrder'>[]) => {
+  const ordered = [...recipients].sort((a, b) => compareRecipientSigningPosition(a, b) || a.id - b.id);
+
+  return new Map(ordered.map(({ id }, index) => [index + 1, id]));
 };
 
 /**
  * Convert pre-extracted PlaceholderInfo[] to field creation inputs.
  *
  * Pure data transform — converts point-based coordinates to percentages and
- * resolves recipient references via the provided callback. No DB calls.
+ * resolves recipient references via `recipientIds`. No DB calls.
  */
 export const convertPlaceholdersToFieldInputs = (
   placeholders: PlaceholderInfo[],
-  recipientResolver: (recipientPlaceholder: string, placeholder: string) => Pick<Recipient, 'id'>,
-  envelopeItemId?: string,
-): FieldToCreate[] => {
+  item: Pick<EnvelopeItem, 'id' | 'envelopeId'>,
+  recipientIds: Map<number, number>,
+): Prisma.FieldCreateManyInput[] => {
   return placeholders.map((p) => {
-    const xPercent = (p.x / p.pageWidth) * 100;
-    const yPercent = (p.y / p.pageHeight) * 100;
-    const widthPercent = (p.width / p.pageWidth) * 100;
-    const heightPercent = (p.height / p.pageHeight) * 100;
+    const recipientId = recipientIds.get(p.recipientIndex);
 
-    const finalHeightPercent = heightPercent > MIN_HEIGHT_THRESHOLD ? heightPercent : DEFAULT_FIELD_HEIGHT_PERCENT;
+    if (recipientId === undefined) {
+      throw new AppError(AppErrorCode.INVALID_BODY, {
+        message: `Recipient placeholder r${p.recipientIndex} is out of range. Provided ${recipientIds.size} recipient(s).`,
+      });
+    }
 
-    const recipient = recipientResolver(p.recipient, p.placeholder);
+    const { fieldMeta } = p.fieldAndMeta;
+    const x = Math.max(0, Math.min(p.bbox.x, p.pageWidth));
+    const width = Math.max(0, Math.min(p.bbox.width, p.pageWidth - x));
+    let { height } = p.bbox;
+    // LibPDF measures from the bottom of the page, the editor from the top.
+    let y = p.pageHeight - p.bbox.y - height;
+
+    // A one-line placeholder can be shorter than the controls. Only expand the field, never the PDF whiteout.
+    if (fieldMeta?.type === 'checkbox' || fieldMeta?.type === 'radio' || fieldMeta?.type === 'dropdown') {
+      const rows =
+        fieldMeta.type === 'dropdown' || fieldMeta.direction === 'horizontal' ? 1 : (fieldMeta.values?.length ?? 1);
+      const rowHeight = (fieldMeta.fontSize ?? DEFAULT_STANDARD_FONT_SIZE) + 2;
+      height = Math.min(p.pageHeight, Math.max(height, rows * rowHeight + 2 * SELECTION_FIELD_PADDING));
+    }
+
+    if ((height / p.pageHeight) * 100 <= MIN_HEIGHT_THRESHOLD) {
+      height = (DEFAULT_FIELD_HEIGHT_PERCENT / 100) * p.pageHeight;
+    }
+
+    height = Math.min(height, p.pageHeight);
+    y = Math.max(0, Math.min(y, p.pageHeight - height));
+
+    const box = clampPercentageBox(
+      toPercentageBox({ x, y, width, height }, { width: p.pageWidth, height: p.pageHeight }),
+    );
 
     return {
       ...p.fieldAndMeta,
-      envelopeItemId,
-      recipientId: recipient.id,
-      page: p.page,
-      positionX: xPercent,
-      positionY: yPercent,
-      width: widthPercent,
-      height: finalHeightPercent,
+      envelopeId: item.envelopeId,
+      envelopeItemId: item.id,
+      customText: '',
+      inserted: false,
+      recipientId,
+      page: p.pageIndex + 1,
+      ...box,
     };
   });
 };
