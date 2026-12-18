@@ -117,13 +117,13 @@ export default function TemplatePage({ params }: Route.ComponentProps) {
 
   return (
     <div className="mx-auto -mt-4 w-full max-w-screen-xl px-4 md:px-8">
-      <div className="flex flex-wrap justify-between gap-4">
+      <div className="flex flex-row justify-between">
         <Link to={templateRootPath} className="flex items-center text-documenso-700 hover:opacity-80">
           <ChevronLeft className="mr-2 inline-block h-5 w-5" />
           <Trans>Templates</Trans>
         </Link>
 
-        <div className="flex flex-wrap gap-4">
+        <div className="flex shrink-0 flex-row space-x-4">
           {isOwnTeamTemplate && (
             <>
               <TemplateDirectLinkDialog
@@ -167,7 +167,7 @@ export default function TemplatePage({ params }: Route.ComponentProps) {
         </div>
       </div>
 
-      <div className="mt-6 grid w-full grid-cols-12 gap-y-8 lg:gap-x-8">
+      <div className="mt-6 grid w-full grid-cols-12 gap-8">
         {envelope.internalVersion === 2 ? (
           <div className="relative col-span-12 lg:col-span-6 xl:col-span-7">
             <EnvelopeRenderProvider
