@@ -119,7 +119,7 @@ export default function DocumentPage({ params }: Route.ComponentProps) {
 
       <div className="flex flex-row justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="mt-4 block font-semibold text-2xl md:text-3xl" title={envelope.title}>
+          <h1 className="mt-4 block font-semibold text-2xl [overflow-wrap:anywhere] md:text-3xl" title={envelope.title}>
             {envelope.title}
           </h1>
 
@@ -151,7 +151,7 @@ export default function DocumentPage({ params }: Route.ComponentProps) {
         </div>
       </div>
 
-      <div className="mt-6 grid w-full grid-cols-12 gap-8">
+      <div className="mt-6 grid w-full grid-cols-12 gap-y-8 lg:gap-x-8">
         {envelope.internalVersion === 2 ? (
           <div className="relative col-span-12 lg:col-span-6 xl:col-span-7">
             <EnvelopeRenderProvider

@@ -83,10 +83,15 @@ export const DocumentPageViewRecipients = ({ envelope, documentRootPath }: Docum
         )}
 
         {recipients.map((recipient, i) => (
-          <li key={recipient.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
+          <li key={recipient.id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm">
             <AvatarWithText
+              className="min-w-0"
               avatarFallback={recipient.email.slice(0, 1).toUpperCase()}
-              primaryText={<p className="text-muted-foreground text-sm">{recipient.email}</p>}
+              primaryText={
+                <span className="whitespace-normal text-muted-foreground text-sm [overflow-wrap:anywhere]">
+                  {recipient.email}
+                </span>
+              }
               secondaryText={
                 <p className="text-muted-foreground/70 text-xs">
                   {_(RECIPIENT_ROLES_DESCRIPTION[recipient.role].roleName)}

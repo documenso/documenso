@@ -30,9 +30,9 @@ export const EnvelopeSignerHeader = () => {
   const hasCustomBrandingLogo = envelopeData.settings.brandingEnabled && Boolean(envelopeData.settings.brandingLogo);
 
   return (
-    <nav className="embed--DocumentWidgetHeader flex max-w-screen flex-row justify-between border-border border-b bg-background px-4 py-3 md:px-6">
+    <nav className="embed--DocumentWidgetHeader flex max-w-screen flex-row justify-between gap-4 border-border border-b bg-background px-4 py-3 md:px-6">
       {/* Left side - Logo and title */}
-      <div className="flex min-w-0 flex-1 items-center space-x-2 md:w-auto md:flex-none">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         {!isEmbedSigning &&
           (hasCustomBrandingLogo ? (
             <img
@@ -47,24 +47,23 @@ export const EnvelopeSignerHeader = () => {
             </Link>
           ))}
 
-        <h1 title={envelope.title} className="min-w-0 truncate font-semibold text-base text-foreground md:hidden">
+        {!isEmbedSigning && <Separator orientation="vertical" className="hidden h-6 md:block" />}
+
+        <h1
+          title={envelope.title}
+          className="truncate font-semibold text-base text-foreground md:font-medium md:text-sm"
+        >
           {envelope.title}
         </h1>
 
-        {!isEmbedSigning && <Separator orientation="vertical" className="hidden h-6 md:block" />}
-
-        <div className="hidden items-center space-x-2 md:flex">
-          <h1 className="whitespace-nowrap font-medium text-foreground text-sm">{envelope.title}</h1>
-
-          <Badge>
-            {match(recipient.role)
-              .with(RecipientRole.VIEWER, () => <Trans>Viewer</Trans>)
-              .with(RecipientRole.SIGNER, () => <Trans>Signer</Trans>)
-              .with(RecipientRole.APPROVER, () => <Trans>Approver</Trans>)
-              .with(RecipientRole.ASSISTANT, () => <Trans>Assistant</Trans>)
-              .otherwise(() => null)}
-          </Badge>
-        </div>
+        <Badge className="hidden shrink-0 md:inline-flex">
+          {match(recipient.role)
+            .with(RecipientRole.VIEWER, () => <Trans>Viewer</Trans>)
+            .with(RecipientRole.SIGNER, () => <Trans>Signer</Trans>)
+            .with(RecipientRole.APPROVER, () => <Trans>Approver</Trans>)
+            .with(RecipientRole.ASSISTANT, () => <Trans>Assistant</Trans>)
+            .otherwise(() => null)}
+        </Badge>
       </div>
 
       {/* Right side - Desktop content */}
