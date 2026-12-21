@@ -80,6 +80,13 @@ export const duplicateEnvelope = async ({
       visibility: true,
       documentMeta: true,
       contents: true,
+      envelopeAttachments: {
+        select: {
+          type: true,
+          label: true,
+          data: true,
+        },
+      },
       recipients: {
         select: {
           email: true,
@@ -87,6 +94,7 @@ export const duplicateEnvelope = async ({
           role: true,
           signingOrder: true,
           fields: true,
+          authOptions: true,
         },
       },
       teamId: true,
@@ -234,6 +242,7 @@ export const duplicateEnvelope = async ({
             name: recipient.name,
             role: recipient.role,
             signingOrder: recipient.signingOrder,
+            authOptions: recipient.authOptions ?? undefined,
             token: nanoid(),
             fields: includeFields
               ? {
@@ -313,6 +322,17 @@ export const duplicateEnvelope = async ({
 
       auditLogs.push(...contentsAuditLogs);
     }
+  }
+
+  if (envelope.envelopeAttachments.length > 0) {
+    await prisma.envelopeAttachment.createMany({
+      data: envelope.envelopeAttachments.map((attachment) => ({
+        envelopeId: duplicatedEnvelope.id,
+        type: attachment.type,
+        label: attachment.label,
+        data: attachment.data,
+      })),
+    });
   }
 
   if (auditLogs.length > 0) {
