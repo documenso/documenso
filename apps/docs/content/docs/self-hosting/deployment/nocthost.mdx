@@ -1,0 +1,65 @@
+---
+title: NoctHost
+description: Deploy Documenso on a NoctHost Ubuntu 24.04 VPS with one-click Docker Compose, PostgreSQL 15, and an auto-generated signing certificate.
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+import { Step, Steps } from 'fumadocs-ui/components/steps';
+
+<Callout type="warn">
+  This guide is a community contribution and may be outdated. If you run into issues, check the
+  [GitHub Discussions](https://github.com/documenso/documenso/discussions) for help.
+</Callout>
+
+## Prerequisites
+
+Before deploying, you need:
+
+- A [NoctHost account](https://nocthost.com/apps/documenso) (hourly billing, card or crypto)
+- SMTP credentials for sending signing request emails in production
+- A custom domain with an `A` record pointing to your VPS IPv4 address (recommended for production HTTPS)
+
+## One-Click Deploy
+
+NoctHost provides a verified one-click Ubuntu 24.04 recipe for Documenso on [NoctHost Cloud](https://nocthost.com/nocthost-cloud) (AMD EPYC NVMe in Amsterdam and Frankfurt, minimum 2 GB RAM / 25 GB disk).
+
+The recipe automatically provisions:
+
+- `documenso/documenso` pinned production image bound to `127.0.0.1:3000`
+- `postgres:15-alpine` with persistent volume and healthcheck
+- Generated `NEXTAUTH_SECRET`, encryption keys, and a PKCS#12 signing certificate at `/opt/nocthost/documenso/cert.p12` (passphrase saved in `/root/documenso-admin.txt`)
+
+{/* prettier-ignore */}
+<Steps>
+<Step>
+### Launch Documenso on NoctHost
+
+Open [NoctHost Documenso Hosting](https://nocthost.com/apps/documenso), click **Deploy**, pick a plan with at least 2 GB RAM, and wait 2 to 3 minutes for first-boot setup to complete.
+
+</Step>
+
+<Step>
+### Access the instance securely over SSH
+
+Connect with an SSH local port forward to verify the initial setup before exposing it publicly:
+
+```bash
+ssh -N -L 3000:127.0.0.1:3000 root@YOUR_SERVER_IP
+```
+
+Then open `http://localhost:3000` in your browser to create your first account.
+
+</Step>
+
+<Step>
+### Configure your domain, HTTPS, and SMTP
+
+Edit `/opt/nocthost/documenso/.env` to set your public `NEXT_PUBLIC_WEBAPP_URL` and `NEXT_PRIVATE_SMTP_*` credentials, place Caddy or Nginx with HTTPS in front of `127.0.0.1:3000`, and recreate the stack:
+
+```bash
+cd /opt/nocthost/documenso
+docker compose up -d
+```
+
+</Step>
+</Steps>
