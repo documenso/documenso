@@ -1,4 +1,5 @@
 import { findDocuments } from '@documenso/lib/server-only/document/find-documents';
+import { getCompletedDocumentQrToken } from '@documenso/lib/server-only/document/get-document-by-access-token';
 import { getStats } from '@documenso/lib/server-only/document/get-stats';
 import { mapEnvelopesToDocumentMany } from '@documenso/lib/utils/document';
 
@@ -57,7 +58,10 @@ export const findDocumentsInternalRoute = authenticatedProcedure
 
     return {
       ...documents,
-      data: documents.data.map((envelope) => mapEnvelopesToDocumentMany(envelope)),
+      data: documents.data.map((envelope) => ({
+        ...mapEnvelopesToDocumentMany(envelope),
+        qrToken: getCompletedDocumentQrToken(envelope),
+      })),
       stats,
     };
   });

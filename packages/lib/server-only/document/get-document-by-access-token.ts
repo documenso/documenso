@@ -1,4 +1,5 @@
 import { prisma } from '@documenso/prisma';
+import type { Envelope } from '@prisma/client';
 import { DocumentStatus, EnvelopeType } from '@prisma/client';
 
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
@@ -78,4 +79,16 @@ export const getDocumentByAccessToken = async ({ token }: GetDocumentByAccessTok
     recipientCount: result._count.recipients,
     documentTeamUrl: result.team.url,
   };
+};
+
+/**
+ * The QR token lets anyone with the link view the signed PDF. Only expose it once the document
+ * is completed, so a recipient removed before completion cannot keep a working link.
+ */
+export const getCompletedDocumentQrToken = (envelope: Pick<Envelope, 'status' | 'qrToken'>) => {
+  if (envelope.status !== DocumentStatus.COMPLETED) {
+    return null;
+  }
+
+  return envelope.qrToken;
 };

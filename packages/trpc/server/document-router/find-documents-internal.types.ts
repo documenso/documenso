@@ -13,7 +13,9 @@ export const ZFindDocumentsInternalRequestSchema = ZFindDocumentsRequestSchema.e
 });
 
 export const ZFindDocumentsInternalResponseSchema = ZFindResultResponse.extend({
-  data: ZDocumentManySchema.array(),
+  data: ZDocumentManySchema.extend({
+    qrToken: z.string().nullable(),
+  }).array(),
   stats: z.object({
     [ExtendedDocumentStatus.DRAFT]: z.number(),
     [ExtendedDocumentStatus.PENDING]: z.number(),
