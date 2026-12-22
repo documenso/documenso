@@ -66,13 +66,13 @@ export const EnvelopeCancelDialog = ({ id, title, trigger, onCancel }: EnvelopeC
     <Dialog open={open} onOpenChange={(value) => !isPending && setOpen(value)}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
 
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             <Trans>Are you sure?</Trans>
           </DialogTitle>
 
-          <DialogDescription>
+          <DialogDescription className="[overflow-wrap:anywhere]">
             <Trans>
               You are about to cancel <strong>"{title}"</strong>
             </Trans>

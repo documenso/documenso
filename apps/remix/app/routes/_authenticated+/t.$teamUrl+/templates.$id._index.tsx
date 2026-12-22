@@ -150,7 +150,7 @@ export default function TemplatePage({ params }: Route.ComponentProps) {
       </div>
 
       <div className="min-w-0">
-        <h1 className="mt-4 block font-semibold text-2xl md:text-3xl" title={envelope.title}>
+        <h1 className="mt-4 block font-semibold text-2xl [overflow-wrap:anywhere] md:text-3xl" title={envelope.title}>
           {envelope.title}
         </h1>
 

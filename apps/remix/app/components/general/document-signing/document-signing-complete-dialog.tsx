@@ -253,7 +253,7 @@ export const DocumentSigningCompleteDialog = ({
         </Button>
       </DialogTrigger>
 
-      <DialogContent position={position}>
+      <DialogContent position={position} className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             <Trans>Are you sure?</Trans>
@@ -287,9 +287,9 @@ export const DocumentSigningCompleteDialog = ({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="rounded-lg border border-border bg-muted/50 p-4 text-center">
-          <p className="font-medium text-muted-foreground text-sm">{documentTitle}</p>
-        </div>
+        <p className="min-w-0 rounded-lg border border-border bg-muted/50 p-4 text-center font-medium text-muted-foreground text-sm [overflow-wrap:anywhere]">
+          {documentTitle}
+        </p>
 
         {match({ hasChildren: Boolean(children), showTwoFactorForm })
           .with({ hasChildren: true }, () => children)

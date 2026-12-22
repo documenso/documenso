@@ -63,7 +63,7 @@ export const EnvelopeItemDeleteDialog = ({
       <DialogTrigger asChild>{trigger}</DialogTrigger>
 
       {canItemBeDeleted ? (
-        <DialogContent position="center">
+        <DialogContent position="center" className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               <Trans>Are you sure?</Trans>
@@ -75,7 +75,9 @@ export const EnvelopeItemDeleteDialog = ({
           </DialogHeader>
 
           <Alert variant="neutral">
-            <AlertDescription className="text-center font-semibold">{envelopeItemTitle}</AlertDescription>
+            <AlertDescription className="text-center font-semibold [overflow-wrap:anywhere]">
+              {envelopeItemTitle}
+            </AlertDescription>
           </Alert>
 
           <fieldset disabled={isDeleting}>

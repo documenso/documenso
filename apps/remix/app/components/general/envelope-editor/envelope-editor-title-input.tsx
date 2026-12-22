@@ -50,7 +50,7 @@ export const EnvelopeItemTitleInput = ({
 
   useEffect(() => {
     if (measureRef.current) {
-      const width = measureRef.current.offsetWidth;
+      const width = measureRef.current.scrollWidth;
       const nextInputWidth = Math.max(width + INPUT_WIDTH_PADDING, MIN_INPUT_WIDTH);
 
       setInputWidth(nextInputWidth);
@@ -106,7 +106,7 @@ export const EnvelopeItemTitleInput = ({
       {/* Hidden span to measure text width */}
       <span
         ref={measureRef}
-        className="pointer-events-none absolute top-0 left-0 whitespace-nowrap font-medium text-gray-600 text-sm opacity-0"
+        className="invisible absolute top-0 left-0 w-0 overflow-hidden whitespace-nowrap"
         style={{ font: 'inherit' }}
       >
         {envelopeItemTitle || placeholder}

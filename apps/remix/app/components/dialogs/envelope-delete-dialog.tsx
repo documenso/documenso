@@ -101,13 +101,13 @@ export const EnvelopeDeleteDialog = ({
     <Dialog open={open} onOpenChange={(value) => !isPending && setOpen(value)}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
 
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             <Trans>Are you sure?</Trans>
           </DialogTitle>
 
-          <DialogDescription>
+          <DialogDescription className="[overflow-wrap:anywhere]">
             {canManageDocument ? (
               <Trans>
                 You are about to delete <strong>"{title}"</strong>

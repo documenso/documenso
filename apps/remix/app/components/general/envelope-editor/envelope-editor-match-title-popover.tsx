@@ -59,7 +59,7 @@ export const EnvelopeItemMatchTitlePopover = ({ prompt, onClose, children }: Env
           ref={contentRef}
           align="start"
           sideOffset={8}
-          className="w-80"
+          className="max-h-[var(--radix-popover-content-available-height)] w-80 overflow-y-auto"
           aria-labelledby={titleId}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
@@ -86,10 +86,10 @@ export const EnvelopeItemMatchTitlePopover = ({ prompt, onClose, children }: Env
             <Trans>Downloads and email attachments use the file name, not the envelope title.</Trans>
           </p>
 
-          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-muted/60 px-3 py-2 text-xs">
-            <span className="break-words text-muted-foreground">{`${prompt.currentTitle}.pdf`}</span>
+          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-muted/60 px-3 py-2 text-xs [overflow-wrap:anywhere]">
+            <span className="text-muted-foreground">{`${prompt.currentTitle}.pdf`}</span>
             <ArrowRightIcon className="h-3 w-3 flex-shrink-0 text-muted-foreground" />
-            <span className="break-words font-medium">{`${prompt.newTitle}.pdf`}</span>
+            <span className="font-medium">{`${prompt.newTitle}.pdf`}</span>
           </div>
 
           <div className="mt-3 flex justify-end gap-2">
