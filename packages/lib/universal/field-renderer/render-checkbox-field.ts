@@ -30,10 +30,8 @@ export const renderCheckboxFieldElement = (field: FieldToRender, options: Render
   const checkboxMeta: TCheckboxFieldMeta | null = (field.fieldMeta as TCheckboxFieldMeta) || null;
   const checkboxValues = checkboxMeta?.values || [];
 
-  const isFirstRender = !pageLayer.findOne(`#${field.renderId}`);
-
   // Clear previous children and listeners to re-render fresh.
-  const fieldGroup = upsertFieldGroup(field, options);
+  const { fieldGroup, isFirstRender } = upsertFieldGroup(field, options);
   fieldGroup.removeChildren();
   fieldGroup.off('transform');
 
