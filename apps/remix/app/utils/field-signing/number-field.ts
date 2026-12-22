@@ -21,27 +21,35 @@ export const handleNumberFieldClick = async (
     });
   }
 
-  if (field.inserted) {
+  if (number && !field.inserted) {
+    return {
+      type: FieldType.NUMBER,
+      value: number,
+    };
+  }
+
+  const result = await SignFieldNumberDialog.call({
+    fieldMeta: field.fieldMeta,
+    insertedNumber: field.inserted ? field.customText : undefined,
+  });
+
+  if (!result) {
+    return null;
+  }
+
+  if (result.action === 'remove') {
     return {
       type: FieldType.NUMBER,
       value: null,
     };
   }
 
-  let numberToInsert = number;
-
-  if (!numberToInsert) {
-    numberToInsert = await SignFieldNumberDialog.call({
-      fieldMeta: field.fieldMeta,
-    });
-  }
-
-  if (!numberToInsert) {
+  if (field.inserted && result.number === field.customText) {
     return null;
   }
 
   return {
     type: FieldType.NUMBER,
-    value: numberToInsert,
+    value: result.number,
   };
 };
