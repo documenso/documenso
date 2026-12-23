@@ -56,6 +56,12 @@ export const acceptOrganisationInvitation = async ({ token }: AcceptOrganisation
     });
   }
 
+  if (!user.emailVerified) {
+    throw new AppError(AppErrorCode.UNVERIFIED_EMAIL, {
+      message: 'Verify your email before accepting an organisation invitation',
+    });
+  }
+
   const { organisation } = organisationMemberInvite;
 
   const isUserPartOfOrganisation = await prisma.organisationMember.findFirst({
