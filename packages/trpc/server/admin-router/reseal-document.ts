@@ -1,6 +1,6 @@
 import { jobs } from '@documenso/lib/jobs/client';
 import { unsafeGetEntireEnvelope } from '@documenso/lib/server-only/admin/get-entire-document';
-import { isDocumentCompleted } from '@documenso/lib/utils/document';
+import { isDocumentSealed } from '@documenso/lib/utils/document';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { EnvelopeType } from '@prisma/client';
 
@@ -27,7 +27,7 @@ export const resealDocumentRoute = adminProcedure
       type: EnvelopeType.DOCUMENT,
     });
 
-    const isResealing = isDocumentCompleted(envelope.status);
+    const isResealing = isDocumentSealed(envelope);
 
     await jobs.triggerJob({
       name: 'internal.seal-document',
