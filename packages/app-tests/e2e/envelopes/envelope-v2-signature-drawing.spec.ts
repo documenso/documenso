@@ -141,6 +141,32 @@ test('losing focus mid-stroke saves both visible strokes', async ({ page, reques
   await signAndCheckImage();
 });
 
+test('a colour picked after drawing is applied to the saved signature', async ({ page, request }) => {
+  const { pad, drawStroke, signAndCheckImage } = await openPad(page, request);
+
+  await drawStroke('touch');
+  await page.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'Red' }).click();
+
+  const getOpaqueInkColours = () => {
+    return pad.evaluate((canvas: HTMLCanvasElement) => {
+      const pixels = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data ?? [];
+      const colours = new Set<string>();
+
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] === 255) {
+          colours.add(`${pixels[i]},${pixels[i + 1]},${pixels[i + 2]}`);
+        }
+      }
+
+      return [...colours];
+    });
+  };
+
+  await expect.poll(getOpaqueInkColours).toEqual(['255,0,0']);
+  await signAndCheckImage();
+});
+
 const openPad = async (page: Page, request: APIRequestContext) => {
   const { envelope, distributeResult } = await apiSeedPendingDocument(request, {
     distributeMeta: { distributionMethod: 'NONE' },

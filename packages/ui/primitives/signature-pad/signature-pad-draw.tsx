@@ -300,6 +300,19 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
     };
   }, []);
 
+  // Strokes have no colour of their own, so a new pick recolours the whole signature and must be saved again.
+  useEffect(() => {
+    if ($lines.current.length === 0 || !$el.current) {
+      return;
+    }
+
+    redrawCanvas();
+
+    if (checkSignatureValidity($el)) {
+      onChange($el.current.toDataURL());
+    }
+  }, [selectedColor]);
+
   unsafe_useEffectOnce(() => {
     if ($el.current) {
       $el.current.width = $el.current.clientWidth * SIGNATURE_CANVAS_DPI;
