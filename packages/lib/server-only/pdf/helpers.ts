@@ -1,9 +1,14 @@
 import path from 'node:path';
+import { MAX_POSTGRES_INT } from '@documenso/lib/constants/app';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { FIELD_META_DEFAULT_VALUES, ZEnvelopeFieldAndMetaSchema } from '@documenso/lib/types/field-meta';
 import { FontLibrary } from '@documenso/skia-canvas';
-import type { Recipient } from '@prisma/client';
+import { CheckboxValidationRules } from '@documenso/ui/primitives/document-flow/field-items-advanced-settings/constants';
 import { FieldType } from '@prisma/client';
-import { match } from 'ts-pattern';
+import { z } from 'zod';
+
+import { validateCheckboxField } from '../../advanced-fields-validation/validate-checkbox';
+import { assertFieldMetaValid } from '../field/validate-field-meta';
 
 /**
  * Ensure all required fonts are registered in the skia-canvas FontLibrary.
@@ -39,149 +44,225 @@ export const ensureFontLibrary = () => {
   }
 };
 
-type RecipientPlaceholderInfo = {
-  email: string;
-  name: string;
-  recipientIndex: number;
-};
+const CHECKBOX_VALIDATION_RULES = new Map([
+  ['atLeast', CheckboxValidationRules.SELECT_AT_LEAST],
+  ['exactly', CheckboxValidationRules.SELECT_EXACTLY],
+  ['atMost', CheckboxValidationRules.SELECT_AT_MOST],
+]);
 
-/*
-  Parse field type string to FieldType enum.
-  Normalizes the input (uppercase, trim) and validates it's a valid field type.
-  This ensures we handle case variations and whitespace, and provides clear error messages.
-*/
-export const parseFieldTypeFromPlaceholder = (fieldTypeString: string): FieldType => {
-  const normalizedType = fieldTypeString.toUpperCase().trim();
+const ZPlaceholderFieldType = z.nativeEnum(FieldType);
 
-  return match(normalizedType)
-    .with('SIGNATURE', () => FieldType.SIGNATURE)
-    .with('FREE_SIGNATURE', () => FieldType.FREE_SIGNATURE)
-    .with('INITIALS', () => FieldType.INITIALS)
-    .with('NAME', () => FieldType.NAME)
-    .with('EMAIL', () => FieldType.EMAIL)
-    .with('DATE', () => FieldType.DATE)
-    .with('TEXT', () => FieldType.TEXT)
-    .with('NUMBER', () => FieldType.NUMBER)
-    .with('RADIO', () => FieldType.RADIO)
-    .with('CHECKBOX', () => FieldType.CHECKBOX)
-    .with('DROPDOWN', () => FieldType.DROPDOWN)
-    .otherwise(() => {
-      throw new AppError(AppErrorCode.INVALID_BODY, {
-        message: `Invalid field type: ${fieldTypeString}`,
-      });
-    });
-};
+export const parseFieldPlaceholder = (value: string) => {
+  const [fieldType, recipient, ...properties] = splitUnescaped(value, ',');
+  const type = ZPlaceholderFieldType.safeParse(fieldType.toUpperCase()).data;
 
-/*
-  Transform raw field metadata from placeholder format to schema format.
-  Users should provide properly capitalized property names (e.g., readOnly, fontSize, textAlign).
-  Converts string values to proper types (booleans, numbers).
-*/
-export const parseFieldMetaFromPlaceholder = (
-  rawFieldMeta: Record<string, string>,
-  fieldType: FieldType,
-): Record<string, unknown> | undefined => {
-  if (fieldType === FieldType.SIGNATURE || fieldType === FieldType.FREE_SIGNATURE) {
+  const recipientMatch = recipient?.match(/^r(\d+)$/i);
+
+  // The positioning API can target a named placeholder without a recipient.
+  if (!type || !recipientMatch) {
     return;
   }
 
-  if (Object.keys(rawFieldMeta).length === 0) {
+  const recipientIndex = Number(recipientMatch[1]);
+
+  // Auto-created recipients store this index in signingOrder.
+  if (recipientIndex < 1 || recipientIndex > MAX_POSTGRES_INT) {
     return;
   }
 
-  const fieldTypeString = String(fieldType).toLowerCase();
+  const isSelection = type === FieldType.CHECKBOX || type === FieldType.RADIO || type === FieldType.DROPDOWN;
+  const raw: Record<string, string> = {};
 
-  const parsedFieldMeta: Record<string, boolean | number | string> = {
-    type: fieldTypeString,
-  };
+  for (const property of properties) {
+    const separator = property.indexOf('=');
+    const key = separator > 0 ? property.slice(0, separator).trim() : '';
 
-  /*
-    rawFieldMeta is an object with string keys and string values.
-    It contains string values because the PDF parser returns the values as strings.
-
-    E.g. { 'required': 'true', 'fontSize': '12', 'maxValue': '100', 'minValue': '0', 'characterLimit': '100' }
-  */
-  const rawFieldMetaEntries = Object.entries(rawFieldMeta);
-
-  for (const [property, value] of rawFieldMetaEntries) {
-    if (property === 'readOnly' || property === 'required') {
-      parsedFieldMeta[property] = value === 'true';
-    } else if (
-      property === 'fontSize' ||
-      property === 'maxValue' ||
-      property === 'minValue' ||
-      property === 'characterLimit'
-    ) {
-      const numValue = Number(value);
-
-      if (!Number.isNaN(numValue)) {
-        parsedFieldMeta[property] = numValue;
+    if (!key) {
+      if (isSelection) {
+        throw new AppError(AppErrorCode.INVALID_BODY, {
+          message: 'Selection placeholder properties must use key=value syntax',
+        });
       }
-    } else {
-      parsedFieldMeta[property] = value;
+
+      continue;
+    }
+
+    raw[key] = property.slice(separator + 1).trim();
+  }
+
+  const parsedFieldAndMeta = ZEnvelopeFieldAndMetaSchema.safeParse({
+    type,
+    fieldMeta: parseFieldMetaFromPlaceholder(raw, type),
+  });
+
+  if (!parsedFieldAndMeta.success) {
+    const reason = parsedFieldAndMeta.error.issues
+      .map(({ code, path }) => (path.length > 0 ? `${path.join('.')}: ${code}` : code))
+      .join('; ');
+
+    throw new AppError(AppErrorCode.INVALID_BODY, {
+      message: reason,
+    });
+  }
+
+  const fieldAndMeta = parsedFieldAndMeta.data;
+  const { fieldMeta } = fieldAndMeta;
+
+  if (fieldMeta?.type === 'checkbox' || fieldMeta?.type === 'radio' || fieldMeta?.type === 'dropdown') {
+    assertFieldMetaValid({ type, fieldMeta });
+
+    const checked =
+      fieldMeta.type === 'dropdown'
+        ? []
+        : (fieldMeta.values?.filter((option) => option.checked).map((option) => option.value) ?? []);
+    const hasDefault = fieldMeta.type === 'dropdown' ? Boolean(fieldMeta.defaultValue) : checked.length > 0;
+
+    if (fieldMeta.readOnly && !hasDefault) {
+      throw new AppError(AppErrorCode.INVALID_BODY, { message: 'A read-only selection needs a default value' });
+    }
+
+    // Sending ignores invalid preselection, but a PDF author gets no editor warning.
+    if (fieldMeta.type === 'checkbox' && checked.length > 0 && fieldMeta.validationRule) {
+      const errors = validateCheckboxField(checked, fieldMeta, true);
+
+      if (errors.length > 0) {
+        throw new AppError(AppErrorCode.INVALID_BODY, { message: errors.join('. ') });
+      }
     }
   }
 
-  return parsedFieldMeta;
+  return { recipientIndex, fieldAndMeta };
 };
 
-const extractRecipientPlaceholder = (placeholder: string): RecipientPlaceholderInfo => {
-  const indexMatch = placeholder.match(/^r(\d+)$/i);
+const splitUnescaped = (value: string, delimiter: ',' | '|') => {
+  const parts: string[] = [];
+  let start = 0;
 
-  if (!indexMatch) {
+  for (let index = 0; index < value.length; index++) {
+    if (value[index] === '\\') {
+      index++;
+    } else if (value[index] === delimiter) {
+      parts.push(value.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+
+  parts.push(value.slice(start).trim());
+
+  return parts;
+};
+
+const unescapeValue = (value: string) => value.replace(/\\([,=|\\])/g, '$1');
+
+const normalizeOption = (value: string) => unescapeValue(value).replace(/\s+/g, ' ').trim();
+
+const parseOptions = (value: string) => splitUnescaped(value, '|').map(normalizeOption).filter(Boolean);
+
+const parseFieldMetaFromPlaceholder = (raw: Record<string, string>, type: FieldType) => {
+  if (type === FieldType.SIGNATURE || type === FieldType.FREE_SIGNATURE || Object.keys(raw).length === 0) {
+    return;
+  }
+
+  const isSelection = type === FieldType.CHECKBOX || type === FieldType.RADIO || type === FieldType.DROPDOWN;
+  const meta: Record<string, unknown> = isSelection
+    ? { ...FIELD_META_DEFAULT_VALUES[type] }
+    : { type: type.toLowerCase() };
+
+  for (const [property, value] of Object.entries(raw)) {
+    if (property === 'readOnly' || property === 'required') {
+      if (isSelection && !/^(true|false)$/i.test(value)) {
+        throw new AppError(AppErrorCode.INVALID_BODY, { message: 'Invalid selection field flag' });
+      }
+
+      meta[property] = value.toLowerCase() === 'true';
+    } else if (['fontSize', 'maxValue', 'minValue', 'characterLimit'].includes(property)) {
+      const number = value === '' ? Number.NaN : Number(value);
+
+      if (Number.isFinite(number)) {
+        meta[property] = number;
+      } else if (isSelection && property === 'fontSize') {
+        throw new AppError(AppErrorCode.INVALID_BODY, {
+          message: 'Invalid selection field font size',
+        });
+      }
+    } else if (!isSelection || property === 'direction') {
+      meta[property] = unescapeValue(value);
+    }
+  }
+
+  if (!isSelection) {
+    return meta;
+  }
+
+  const defaultKeys = ['defaultValue', 'default', 'selected'].filter((key) => raw[key] !== undefined);
+
+  if (defaultKeys.length > 1) {
     throw new AppError(AppErrorCode.INVALID_BODY, {
-      message: `Invalid recipient placeholder format: ${placeholder}. Expected format: r1, r2, r3, etc.`,
+      message: 'Specify only one of selected, default, or defaultValue',
     });
   }
 
-  const recipientIndex = Number(indexMatch[1]);
+  const rawDefaultValue = defaultKeys.length === 1 ? raw[defaultKeys[0]] : undefined;
+  const hasValidation = raw.validationRule !== undefined || raw.validationLength !== undefined;
+
+  if (raw.options === undefined && rawDefaultValue === undefined && raw.checked === undefined && !hasValidation) {
+    return meta;
+  }
+
+  if (type === FieldType.CHECKBOX && rawDefaultValue !== undefined) {
+    throw new AppError(AppErrorCode.INVALID_BODY, {
+      message: 'Checkbox placeholders use checked instead of selected or default',
+    });
+  }
+
+  if (type !== FieldType.CHECKBOX && raw.checked !== undefined) {
+    throw new AppError(AppErrorCode.INVALID_BODY, {
+      message: 'Only checkbox placeholders support checked',
+    });
+  }
+
+  const options = parseOptions(raw.options ?? '');
+
+  if (hasValidation) {
+    const rule = CHECKBOX_VALIDATION_RULES.get(raw.validationRule);
+    const length = Number(raw.validationLength);
+
+    if (type !== FieldType.CHECKBOX || !rule || !Number.isInteger(length) || length <= 0) {
+      throw new AppError(AppErrorCode.INVALID_BODY, {
+        message: 'Expected a checkbox rule and a positive integer count',
+      });
+    }
+
+    meta.validationRule = rule;
+    meta.validationLength = length;
+  }
+
+  const selected = rawDefaultValue === undefined ? undefined : normalizeOption(rawDefaultValue);
+
+  if (rawDefaultValue !== undefined && !selected) {
+    throw new AppError(AppErrorCode.INVALID_BODY, {
+      message: 'Preselected value cannot be empty',
+    });
+  }
+
+  if (type === FieldType.DROPDOWN) {
+    return { ...meta, values: options.map((value) => ({ value })), defaultValue: selected };
+  }
+
+  const checked = type === FieldType.CHECKBOX ? parseOptions(raw.checked ?? '') : selected ? [selected] : [];
+
+  if (type === FieldType.CHECKBOX && raw.checked !== undefined && checked.length === 0) {
+    throw new AppError(AppErrorCode.INVALID_BODY, {
+      message: 'Preselected values cannot be empty',
+    });
+  }
+
+  if (checked.some((value) => !options.includes(value))) {
+    throw new AppError(AppErrorCode.INVALID_BODY, { message: 'Preselected values must match the options' });
+  }
 
   return {
-    email: `recipient.${recipientIndex}@documenso.com`,
-    name: `Recipient ${recipientIndex}`,
-    recipientIndex,
+    ...meta,
+    values: options.map((value, index) => ({ id: index + 1, value, checked: checked.includes(value) })),
   };
-};
-
-/*
-  Finds a recipient based on a placeholder reference.
-  If recipients array is provided, uses index-based matching (r1 -> recipients[0], etc.).
-  Otherwise, uses email-based matching from createdRecipients.
-*/
-export const findRecipientByPlaceholder = (
-  recipientPlaceholder: string,
-  placeholder: string,
-  recipients: Pick<Recipient, 'id' | 'email'>[] | undefined,
-  createdRecipients: Pick<Recipient, 'id' | 'email'>[],
-): Pick<Recipient, 'id' | 'email'> => {
-  if (recipients && recipients.length > 0) {
-    /*
-      Map placeholder by index: r1 -> recipients[0], r2 -> recipients[1], etc.
-      recipientIndex is 1-based, so we subtract 1 to get the array index.
-    */
-    const { recipientIndex } = extractRecipientPlaceholder(recipientPlaceholder);
-    const recipientArrayIndex = recipientIndex - 1;
-
-    if (recipientArrayIndex < 0 || recipientArrayIndex >= recipients.length) {
-      throw new AppError(AppErrorCode.INVALID_BODY, {
-        message: `Recipient placeholder ${recipientPlaceholder} (index ${recipientIndex}) is out of range. Provided ${recipients.length} recipient(s).`,
-      });
-    }
-
-    return recipients[recipientArrayIndex];
-  }
-
-  /*
-    Use email-based matching for placeholder recipients.
-  */
-  const { email } = extractRecipientPlaceholder(recipientPlaceholder);
-  const recipient = createdRecipients.find((r) => r.email === email);
-
-  if (!recipient) {
-    throw new AppError(AppErrorCode.INVALID_BODY, {
-      message: `Could not find recipient ID for placeholder: ${placeholder}`,
-    });
-  }
-
-  return recipient;
 };

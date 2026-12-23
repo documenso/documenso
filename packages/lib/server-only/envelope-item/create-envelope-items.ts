@@ -1,8 +1,8 @@
 import {
   convertPlaceholdersToFieldInputs,
   extractPdfPlaceholders,
+  getPlaceholderRecipientIds,
 } from '@documenso/lib/server-only/pdf/auto-place-fields';
-import { findRecipientByPlaceholder } from '@documenso/lib/server-only/pdf/helpers';
 import { insertFormValuesInPdf } from '@documenso/lib/server-only/pdf/insert-form-values-in-pdf';
 import { normalizePdf } from '@documenso/lib/server-only/pdf/normalize-pdf';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
@@ -57,7 +57,10 @@ export const UNSAFE_createEnvelopeItems = async ({
         flattenForm: envelope.type !== 'TEMPLATE',
       });
 
-      const { cleanedPdf, placeholders } = await extractPdfPlaceholders(normalized);
+      const { cleanedPdf, placeholders } = await extractPdfPlaceholders(normalized, {
+        envelopeId: envelope.id,
+        fileName: file.name,
+      });
 
       const { documentData } = await putPdfFileServerSide({
         name: file.name,
@@ -109,64 +112,27 @@ export const UNSAFE_createEnvelopeItems = async ({
     });
 
     // Create fields from placeholders if the envelope already has recipients.
-    if (envelope.recipients.length > 0) {
-      const orderedRecipients = [...envelope.recipients].sort((a, b) => {
-        const aOrder = a.signingOrder ?? Number.MAX_SAFE_INTEGER;
-        const bOrder = b.signingOrder ?? Number.MAX_SAFE_INTEGER;
+    const recipientIds = getPlaceholderRecipientIds(envelope.recipients);
+    const fieldsToCreate =
+      recipientIds.size === 0
+        ? []
+        : envelopeItemsToCreate.flatMap((item) =>
+            convertPlaceholdersToFieldInputs(item.placeholders, { id: item.id, envelopeId: envelope.id }, recipientIds),
+          );
 
-        if (aOrder !== bOrder) {
-          return aOrder - bOrder;
-        }
+    const fields =
+      fieldsToCreate.length > 0
+        ? await tx.field.createManyAndReturn({
+            data: fieldsToCreate,
+          })
+        : undefined;
 
-        return a.id - b.id;
-      });
-
-      for (const uploadedItem of envelopeItemsToCreate) {
-        if (!uploadedItem.placeholders || uploadedItem.placeholders.length === 0) {
-          continue;
-        }
-
-        const createdItem = createdItems.find((ci) => ci.documentDataId === uploadedItem.documentDataId);
-
-        if (!createdItem) {
-          continue;
-        }
-
-        const fieldsToCreate = convertPlaceholdersToFieldInputs(
-          uploadedItem.placeholders,
-          (recipientPlaceholder, placeholder) =>
-            findRecipientByPlaceholder(recipientPlaceholder, placeholder, orderedRecipients, orderedRecipients),
-          createdItem.id,
-        );
-
-        if (fieldsToCreate.length > 0) {
-          await tx.field.createMany({
-            data: fieldsToCreate.map((field) => ({
-              envelopeId: envelope.id,
-              envelopeItemId: createdItem.id,
-              recipientId: field.recipientId,
-              type: field.type,
-              page: field.page,
-              positionX: field.positionX,
-              positionY: field.positionY,
-              width: field.width,
-              height: field.height,
-              customText: '',
-              inserted: false,
-              fieldMeta: field.fieldMeta || undefined,
-            })),
-          });
-        }
-      }
-    }
-
-    return createdItems.map((item) => {
-      const clientId = envelopeItemsToCreate.find((file) => file.id === item.id)?.clientId;
-
-      return {
+    return {
+      items: createdItems.map((item) => ({
         ...item,
-        clientId,
-      };
-    });
+        clientId: envelopeItemsToCreate.find((file) => file.id === item.id)?.clientId,
+      })),
+      fields,
+    };
   });
 };

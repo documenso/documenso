@@ -82,7 +82,7 @@ export const createEnvelopeItemsRoute = authenticatedProcedure
       });
     }
 
-    const result = await UNSAFE_createEnvelopeItems({
+    const { items, fields } = await UNSAFE_createEnvelopeItems({
       files: files.map((file) => ({
         file,
       })),
@@ -96,6 +96,7 @@ export const createEnvelopeItemsRoute = authenticatedProcedure
     });
 
     return {
-      data: result,
+      data: items,
+      fields: metadata.source === 'app' ? fields : undefined,
     };
   });
