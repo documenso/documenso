@@ -1,7 +1,7 @@
 import { DEFAULT_STANDARD_FONT_SIZE } from '@documenso/lib/constants/pdf';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import type { TEnvelopeFieldAndMeta } from '@documenso/lib/types/field-meta';
-import { clampPercentageBox, type Rect, toPercentageBox } from '@documenso/lib/utils/geometry';
+import { type Rect, toPercentageBox } from '@documenso/lib/utils/geometry';
 import { logger } from '@documenso/lib/utils/logger';
 import { compareRecipientSigningPosition } from '@documenso/lib/utils/recipients';
 import { PDF, rgb } from '@libpdf/core';
@@ -152,16 +152,9 @@ export const convertPlaceholdersToFieldInputs = (
       height = Math.min(p.pageHeight, Math.max(height, rows * rowHeight + 2 * SELECTION_FIELD_PADDING));
     }
 
-    if ((height / p.pageHeight) * 100 <= MIN_HEIGHT_THRESHOLD) {
-      height = (DEFAULT_FIELD_HEIGHT_PERCENT / 100) * p.pageHeight;
-    }
-
-    height = Math.min(height, p.pageHeight);
     y = Math.max(0, Math.min(y, p.pageHeight - height));
 
-    const box = clampPercentageBox(
-      toPercentageBox({ x, y, width, height }, { width: p.pageWidth, height: p.pageHeight }),
-    );
+    const box = toPercentageBox({ x, y, width, height }, { width: p.pageWidth, height: p.pageHeight });
 
     return {
       ...p.fieldAndMeta,
@@ -172,6 +165,7 @@ export const convertPlaceholdersToFieldInputs = (
       recipientId,
       page: p.pageIndex + 1,
       ...box,
+      height: box.height > MIN_HEIGHT_THRESHOLD ? box.height : DEFAULT_FIELD_HEIGHT_PERCENT,
     };
   });
 };
