@@ -2,7 +2,7 @@ import { AdminRuleEngine } from '@documenso/ee/server-only/admin-rules/admin-rul
 import { DocumentInviteEmailTemplate } from '@documenso/email/templates/document-invite';
 import { resolveExpiresAt } from '@documenso/lib/constants/envelope-expiration';
 import { RECIPIENT_ROLE_TO_EMAIL_TYPE, RECIPIENT_ROLES_DESCRIPTION } from '@documenso/lib/constants/recipient-roles';
-import { AppError } from '@documenso/lib/errors/app-error';
+import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
@@ -104,15 +104,21 @@ export const resendDocument = async ({ id, userId, recipients, teamId, requestMe
   }
 
   if (envelope.recipients.length === 0) {
-    throw new Error('Document has no recipients');
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'Document has no recipients',
+    });
   }
 
   if (envelope.status === DocumentStatus.DRAFT) {
-    throw new Error('Can not send draft document');
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'Can not send draft document',
+    });
   }
 
   if (isDocumentCompleted(envelope.status)) {
-    throw new Error('Can not send completed document');
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'Can not send completed document',
+    });
   }
 
   // A recipientCount of 0 means unlimited recipients are allowed. Block resending
