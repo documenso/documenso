@@ -120,15 +120,19 @@ export const UNSAFE_createEnvelopeItems = async ({
             convertPlaceholdersToFieldInputs(item.placeholders, { id: item.id, envelopeId: envelope.id }, recipientIds),
           );
 
-    if (fieldsToCreate.length > 0) {
-      await tx.field.createMany({
-        data: fieldsToCreate,
-      });
-    }
+    const fields =
+      fieldsToCreate.length > 0
+        ? await tx.field.createManyAndReturn({
+            data: fieldsToCreate,
+          })
+        : undefined;
 
-    return createdItems.map((item) => ({
-      ...item,
-      clientId: envelopeItemsToCreate.find((file) => file.id === item.id)?.clientId,
-    }));
+    return {
+      items: createdItems.map((item) => ({
+        ...item,
+        clientId: envelopeItemsToCreate.find((file) => file.id === item.id)?.clientId,
+      })),
+      fields,
+    };
   });
 };

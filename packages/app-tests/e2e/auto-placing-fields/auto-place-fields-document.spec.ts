@@ -153,8 +153,6 @@ test('template selections reach the editor on creation, PDF replacement and addi
   );
   await clickEnvelopeEditorStep(page, 'addFields');
   await expect.poll(() => getKonvaElementCountForPage(page, 1, '.dropdown-selected-text'), { timeout: 15_000 }).toBe(1);
-  // Reload because envelope.item.createMany does not return auto-placed fields to the editor.
-  await page.reload();
   await page.getByTitle('additional.pdf').click();
   await expect.poll(() => getKonvaElementCountForPage(page, 1, '.radio-circle'), { timeout: 15_000 }).toBe(2);
 });

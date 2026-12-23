@@ -104,13 +104,14 @@ export const EnvelopeEditorUploadPage = () => {
 
   const { mutateAsync: createEnvelopeItems, isPending: isCreatingEnvelopeItems } =
     trpc.envelope.item.createMany.useMutation({
-      onSuccess: ({ data }) => {
+      onSuccess: ({ data, fields }) => {
         const createdEnvelopes = data.filter(
           (item) => !envelope.envelopeItems.find((envelopeItem) => envelopeItem.id === item.id),
         );
 
         setLocalEnvelope({
           envelopeItems: [...envelope.envelopeItems, ...createdEnvelopes],
+          ...(fields && { fields: editorFields.resetForm([...envelope.fields, ...fields]) }),
         });
       },
     });
