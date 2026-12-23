@@ -5,13 +5,28 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { Undo2 } from 'lucide-react';
 import type { StrokeOptions } from 'perfect-freehand';
 import { getStroke } from 'perfect-freehand';
-import type { MouseEvent, PointerEvent, TouchEvent } from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import { cn } from '../../lib/utils';
 import { checkSignatureValidity, getSvgPathFromStroke } from './helper';
 import { Point } from './point';
 import { SignaturePadColorPicker } from './signature-pad-color-picker';
+
+type PadPointerEvent = ReactPointerEvent<HTMLCanvasElement>;
+
+type StrokeSession =
+  | {
+      status: 'outside';
+      pointerId: number;
+      pointerType: string;
+    }
+  | {
+      status: 'drawing';
+      pointerId: number;
+      pointerType: string;
+      points: [Point, ...Point[]];
+    };
 
 export type SignaturePadDrawProps = {
   className?: string;
@@ -26,11 +41,11 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
 
   const $imageData = useRef<ImageData | null>(null);
   const $fileInput = useRef<HTMLInputElement>(null);
-  const $hasPressStartedOnPad = useRef(false);
+  const $session = useRef<StrokeSession | null>(null);
+  const $lines = useRef<Point[][]>([]);
 
   const [isPressed, setIsPressed] = useState(false);
-  const [lines, setLines] = useState<Point[][]>([]);
-  const [currentLine, setCurrentLine] = useState<Point[]>([]);
+  const [canUndo, setCanUndo] = useState(false);
   const [isSignatureValid, setIsSignatureValid] = useState<boolean | null>(null);
 
   const [selectedColor, setSelectedColor] = useState('black');
@@ -49,142 +64,177 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
     } satisfies StrokeOptions;
   }, []);
 
-  const onMouseDown = (event: MouseEvent | PointerEvent | TouchEvent) => {
+  const toCanvasPoint = (event: PadPointerEvent) => Point.fromEvent(event, SIGNATURE_CANVAS_DPI, $el.current);
+
+  const isPrimaryContact = (event: PadPointerEvent) => event.pointerType === 'touch' || (event.buttons & 1) === 1;
+
+  const setSession = (next: StrokeSession | null) => {
+    $session.current = next;
+    setIsPressed(next?.status === 'drawing');
+  };
+
+  const redrawCanvas = (activePoints?: Point[]) => {
+    const canvas = $el.current;
+    const ctx = canvas?.getContext('2d');
+
+    if (!canvas || !ctx) {
+      return;
+    }
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if ($imageData.current) {
+      ctx.putImageData($imageData.current, 0, 0);
+    }
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = selectedColor;
+
+    for (const line of activePoints ? [...$lines.current, activePoints] : $lines.current) {
+      ctx.fill(new Path2D(getSvgPathFromStroke(getStroke(line, perfectFreehandOptions))));
+    }
+  };
+
+  const startLine = (event: PadPointerEvent) => {
     if (event.cancelable) {
       event.preventDefault();
     }
 
-    setIsPressed(true);
-
-    const point = Point.fromEvent(event, SIGNATURE_CANVAS_DPI, $el.current);
-
-    setCurrentLine([point]);
+    setSession({
+      status: 'drawing',
+      pointerId: event.pointerId,
+      pointerType: event.pointerType,
+      points: [toCanvasPoint(event)],
+    });
   };
 
-  const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
-    // Right and middle clicks can open a context menu that swallows pointerup, leaving the stroke stuck.
+  const commitStroke = (finalPoint?: Point) => {
+    const session = $session.current;
+
+    setSession(null);
+
+    if (session?.status !== 'drawing') {
+      return;
+    }
+
+    if (finalPoint) {
+      session.points.push(finalPoint);
+      redrawCanvas(session.points);
+    }
+
+    if (session.points.length < 2 || !$el.current) {
+      return;
+    }
+
+    $lines.current = [...$lines.current, session.points];
+    setCanUndo(true);
+
+    const isValid = checkSignatureValidity($el);
+    setIsSignatureValid(isValid);
+
+    if (isValid) {
+      onChange($el.current.toDataURL());
+    }
+  };
+
+  const onPointerDown = (event: PadPointerEvent) => {
     if (!event.isPrimary || event.button !== 0) {
       return;
     }
 
-    $hasPressStartedOnPad.current = true;
+    const session = $session.current;
 
-    onMouseDown(event);
-  };
+    if (session && event.pointerType !== session.pointerType) {
+      // A resting palm can be the primary touch before the pen makes contact.
+      const isRestingTouch =
+        session.status === 'drawing' && session.pointerType === 'touch' && session.points.length === 1;
 
-  const onMouseMove = (event: MouseEvent | PointerEvent | TouchEvent) => {
-    if (event.cancelable) {
-      event.preventDefault();
+      if (event.pointerType !== 'pen' || !isRestingTouch) {
+        return;
+      }
     }
 
-    if (!isPressed) {
+    // Only one active primary pointer exists per pointerType, so a session of the same type
+    // that is still open missed its pointerup/pointercancel. Save its ink before starting over.
+    commitStroke();
+    startLine(event);
+  };
+
+  const onPointerEnter = (event: PadPointerEvent) => {
+    const session = $session.current;
+
+    if (session?.status !== 'outside' || event.pointerId !== session.pointerId) {
       return;
     }
 
-    const point = Point.fromEvent(event, SIGNATURE_CANVAS_DPI, $el.current);
-    const lastPoint = currentLine[currentLine.length - 1];
-
-    if (lastPoint && point.distanceTo(lastPoint) > 5) {
-      setCurrentLine([...currentLine, point]);
-
-      // Update the canvas here to draw the lines
-      if ($el.current) {
-        const ctx = $el.current.getContext('2d');
-
-        if (ctx) {
-          ctx.restore();
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = 'high';
-          ctx.fillStyle = selectedColor;
-
-          lines.forEach((line) => {
-            const pathData = new Path2D(getSvgPathFromStroke(getStroke(line, perfectFreehandOptions)));
-
-            ctx.fill(pathData);
-          });
-
-          const pathData = new Path2D(getSvgPathFromStroke(getStroke([...currentLine, point], perfectFreehandOptions)));
-          ctx.fill(pathData);
-        }
-      }
-    }
-  };
-
-  const onMouseUp = (event: MouseEvent | PointerEvent | TouchEvent, addLine = true) => {
-    if (event.cancelable) {
-      event.preventDefault();
-    }
-
-    setIsPressed(false);
-
-    const point = Point.fromEvent(event, SIGNATURE_CANVAS_DPI, $el.current);
-
-    const newLines = [...lines];
-
-    if (addLine && currentLine.length > 0) {
-      newLines.push([...currentLine, point]);
-      setCurrentLine([]);
-    }
-
-    setLines(newLines);
-
-    if ($el.current && newLines.length > 0) {
-      const ctx = $el.current.getContext('2d');
-
-      if (ctx) {
-        ctx.restore();
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.fillStyle = selectedColor;
-
-        newLines.forEach((line) => {
-          const pathData = new Path2D(getSvgPathFromStroke(getStroke(line, perfectFreehandOptions)));
-          ctx.fill(pathData);
-        });
-
-        const isValidSignature = checkSignatureValidity($el);
-
-        setIsSignatureValid(isValidSignature);
-
-        if (isValidSignature) {
-          onChange?.($el.current.toDataURL());
-        }
-        ctx.save();
-      }
-    }
-  };
-
-  const onMouseEnter = (event: MouseEvent | PointerEvent | TouchEvent) => {
-    if (event.cancelable) {
-      event.preventDefault();
-    }
-
-    // A press can already be held when the pad mounts (e.g. the one that opened it), so only
-    // resume strokes that started on the pad.
-    if ($hasPressStartedOnPad.current && 'buttons' in event && event.buttons === 1) {
-      onMouseDown(event);
-    }
-  };
-
-  const onMouseLeave = (event: MouseEvent | PointerEvent | TouchEvent) => {
-    if (event.cancelable) {
-      event.preventDefault();
-    }
-
-    if (isPressed) {
-      onMouseUp(event, true);
+    if (isPrimaryContact(event)) {
+      startLine(event);
     } else {
-      onMouseUp(event, false);
+      setSession(null);
     }
+  };
+
+  const onPointerMove = (event: PadPointerEvent) => {
+    const session = $session.current;
+
+    if (session?.status !== 'drawing' || event.pointerId !== session.pointerId) {
+      return;
+    }
+
+    if (!isPrimaryContact(event)) {
+      commitStroke();
+      return;
+    }
+
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+
+    const point = toCanvasPoint(event);
+    const lastPoint = session.points[session.points.length - 1];
+
+    if (point.distanceTo(lastPoint) > 5) {
+      session.points.push(point);
+      redrawCanvas(session.points);
+    }
+  };
+
+  const onPointerUp = (event: PadPointerEvent) => {
+    const session = $session.current;
+
+    if (!session || event.pointerId !== session.pointerId) {
+      return;
+    }
+
+    if (session.status === 'drawing' && event.cancelable) {
+      event.preventDefault();
+    }
+
+    commitStroke(toCanvasPoint(event));
+  };
+
+  const onPointerLeave = (event: PadPointerEvent) => {
+    const session = $session.current;
+
+    if (!session || event.pointerId !== session.pointerId) {
+      return;
+    }
+
+    onPointerUp(event);
+
+    // Leaving finishes this segment, but the same press can resume when it re-enters.
+    setSession({
+      status: 'outside',
+      pointerId: session.pointerId,
+      pointerType: session.pointerType,
+    });
   };
 
   const onClearClick = () => {
-    if ($el.current) {
-      const ctx = $el.current.getContext('2d');
-
-      ctx?.clearRect(0, 0, $el.current.width, $el.current.height);
-      $imageData.current = null;
-    }
+    $imageData.current = null;
+    $lines.current = [];
+    redrawCanvas();
 
     if ($fileInput.current) {
       $fileInput.current.value = '';
@@ -192,53 +242,60 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
 
     onChange('');
 
-    setLines([]);
-    setCurrentLine([]);
-    setIsPressed(false);
+    setSession(null);
+    setCanUndo(false);
     setIsSignatureValid(null);
   };
 
   const onUndoClick = () => {
-    if (lines.length === 0 || !$el.current) {
+    if ($lines.current.length === 0 || !$el.current) {
       return;
     }
 
-    const newLines = lines.slice(0, -1);
-    setLines(newLines);
-
-    // Clear and redraw the canvas
-    const ctx = $el.current.getContext('2d');
-    const { width, height } = $el.current;
-    ctx?.clearRect(0, 0, width, height);
-
-    if ($imageData.current) {
-      ctx?.putImageData($imageData.current, 0, 0);
-    }
-
-    newLines.forEach((line) => {
-      const pathData = new Path2D(getSvgPathFromStroke(getStroke(line, perfectFreehandOptions)));
-      ctx?.fill(pathData);
-    });
+    $lines.current = $lines.current.slice(0, -1);
+    setCanUndo($lines.current.length > 0);
+    redrawCanvas();
 
     const isValidSignature = checkSignatureValidity($el);
-    const isEmptySignature = newLines.length === 0 && !$imageData.current;
+    const isEmptySignature = $lines.current.length === 0 && !$imageData.current;
 
     setIsSignatureValid(isEmptySignature ? null : isValidSignature);
     onChange(isValidSignature ? $el.current.toDataURL() : '');
   };
 
-  useEffect(() => {
-    // Releasing outside the pad never reaches the canvas.
-    const onWindowPointerUp = () => {
-      $hasPressStartedOnPad.current = false;
-    };
+  const onWindowEnd = useEffectEvent((event: PointerEvent | FocusEvent) => {
+    if ('pointerId' in event && event.pointerId !== $session.current?.pointerId) {
+      return;
+    }
 
-    window.addEventListener('pointerup', onWindowPointerUp);
+    // A blur, a cancel or a release outside the pad has no reliable final point. Save the ink already drawn.
+    commitStroke();
+  });
+
+  useEffect(() => {
+    window.addEventListener('pointerup', onWindowEnd);
+    window.addEventListener('pointercancel', onWindowEnd);
+    window.addEventListener('blur', onWindowEnd);
 
     return () => {
-      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointerup', onWindowEnd);
+      window.removeEventListener('pointercancel', onWindowEnd);
+      window.removeEventListener('blur', onWindowEnd);
     };
   }, []);
+
+  // Strokes have no colour of their own, so a new pick recolours the whole signature and must be saved again.
+  useEffect(() => {
+    if ($lines.current.length === 0 || !$el.current) {
+      return;
+    }
+
+    redrawCanvas();
+
+    if (checkSignatureValidity($el)) {
+      onChange($el.current.toDataURL());
+    }
+  }, [selectedColor]);
 
   unsafe_useEffectOnce(() => {
     if ($el.current) {
@@ -274,11 +331,11 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
           'dark:hue-rotate-180 dark:invert': selectedColor === 'black',
         })}
         style={{ touchAction: 'none' }}
-        onPointerMove={(event) => onMouseMove(event)}
-        onPointerDown={(event) => onPointerDown(event)}
-        onPointerUp={(event) => onMouseUp(event)}
-        onPointerLeave={(event) => onMouseLeave(event)}
-        onPointerEnter={(event) => onMouseEnter(event)}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerEnter={onPointerEnter}
+        onPointerLeave={onPointerLeave}
+        onPointerUp={onPointerUp}
         {...props}
       />
 
@@ -309,7 +366,7 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
           'pointer-events-none opacity-0': isPressed,
         })}
       >
-        {lines.length > 0 && (
+        {canUndo && (
           <button
             type="button"
             title={t`Undo`}
