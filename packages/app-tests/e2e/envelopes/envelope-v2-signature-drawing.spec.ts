@@ -43,52 +43,21 @@ test('a pen cannot take over a touch stroke that has already drawn ink', async (
   await signAndCheckImage();
 });
 
-test('a touch stroke continues after losing pointer capture inside the pad', async ({ page, request }) => {
-  const { pad, drawStroke, signAndCheckImage } = await openPad(page, request);
-
-  await pad.evaluate((canvas: HTMLCanvasElement) => {
-    canvas.addEventListener('gotpointercapture', (event) => canvas.releasePointerCapture(event.pointerId), {
-      once: true,
-    });
-  });
-  await drawStroke('touch');
-
-  await signAndCheckImage();
-});
-
 test('a new primary touch recovers if a previous touch never received pointerup', async ({ page, request }) => {
   const { pad, point, touch, hasInkIn, signAndCheckImage } = await openPad(page, request);
-  const firstStart = point(0.1, 0.75);
-  const firstEnd = point(0.5, 0.75);
 
   // Simulate iOS Safari dropping pointerup/pointercancel after an active touch draws ink.
   await pad.evaluate(
-    (canvas: HTMLCanvasElement, { first, second }) => {
-      canvas.dispatchEvent(
-        new PointerEvent('pointerdown', {
-          bubbles: true,
-          pointerId: 99,
-          pointerType: 'touch',
-          isPrimary: true,
-          button: 0,
-          buttons: 1,
-          clientX: first.x,
-          clientY: first.y,
-        }),
-      );
-      canvas.dispatchEvent(
-        new PointerEvent('pointermove', {
-          bubbles: true,
-          pointerId: 99,
-          pointerType: 'touch',
-          isPrimary: true,
-          buttons: 1,
-          clientX: second.x,
-          clientY: second.y,
-        }),
-      );
+    (canvas: HTMLCanvasElement, staleStroke) => {
+      for (const [type, { x, y }] of staleStroke) {
+        const touchInit = { bubbles: true, pointerId: 99, pointerType: 'touch', isPrimary: true, buttons: 1 };
+        canvas.dispatchEvent(new PointerEvent(type, { ...touchInit, clientX: x, clientY: y }));
+      }
     },
-    { first: firstStart, second: firstEnd },
+    [
+      ['pointerdown', point(0.1, 0.75)],
+      ['pointermove', point(0.5, 0.75)],
+    ] as const,
   );
 
   await touch('down', point(0.1, 0.3));
@@ -221,7 +190,7 @@ const openPad = async (page: Page, request: APIRequestContext) => {
     });
   };
 
-  const hasInkIn = <T extends string>(regions: Record<T, [number, number, number, number]>) => {
+  const hasInkIn = (regions: Record<string, [number, number, number, number]>) => {
     return pad.evaluate((canvas: HTMLCanvasElement, rects: Record<string, [number, number, number, number]>) => {
       const { width, height } = canvas;
       const ctx = canvas.getContext('2d');

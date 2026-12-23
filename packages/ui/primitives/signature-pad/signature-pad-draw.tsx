@@ -91,14 +91,8 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
     ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = selectedColor;
 
-    const fill = (line: Point[]) => {
+    for (const line of activePoints ? [...$lines.current, activePoints] : $lines.current) {
       ctx.fill(new Path2D(getSvgPathFromStroke(getStroke(line, perfectFreehandOptions))));
-    };
-
-    $lines.current.forEach(fill);
-
-    if (activePoints) {
-      fill(activePoints);
     }
   };
 
@@ -115,39 +109,25 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
     });
   };
 
-  const commitStroke = (options: { finalPoint?: Point; suspend?: boolean } = {}) => {
+  const commitStroke = (finalPoint?: Point) => {
     const session = $session.current;
 
-    if (!session) {
+    setSession(null);
+
+    if (session?.status !== 'drawing') {
       return;
     }
 
-    // Leaving finishes this segment, but the same press can resume when it re-enters.
-    setSession(
-      options.suspend
-        ? {
-            status: 'outside',
-            pointerId: session.pointerId,
-            pointerType: session.pointerType,
-          }
-        : null,
-    );
+    if (finalPoint) {
+      session.points.push(finalPoint);
+      redrawCanvas(session.points);
+    }
 
-    if (session.status !== 'drawing') {
+    if (session.points.length < 2 || !$el.current) {
       return;
     }
 
-    const points = options.finalPoint ? [...session.points, options.finalPoint] : session.points;
-
-    if (options.finalPoint) {
-      redrawCanvas(points);
-    }
-
-    if (points.length < 2 || !$el.current) {
-      return;
-    }
-
-    $lines.current = [...$lines.current, points];
+    $lines.current = [...$lines.current, session.points];
     setCanUndo(true);
 
     const isValid = checkSignatureValidity($el);
@@ -165,25 +145,19 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
 
     const session = $session.current;
 
-    if (session) {
-      // Only one active primary pointer exists per pointerType, so a new primary press
-      // of the same type means a prior pointerup/pointercancel was missed.
-      if (event.pointerType === session.pointerType) {
-        commitStroke();
-      } else {
-        // A resting palm can be the primary touch before the pen makes contact.
-        const canReplaceRestingTouch =
-          event.pointerType === 'pen' &&
-          session.status === 'drawing' &&
-          session.pointerType === 'touch' &&
-          session.points.length === 1;
+    if (session && event.pointerType !== session.pointerType) {
+      // A resting palm can be the primary touch before the pen makes contact.
+      const isRestingTouch =
+        session.status === 'drawing' && session.pointerType === 'touch' && session.points.length === 1;
 
-        if (!canReplaceRestingTouch) {
-          return;
-        }
+      if (event.pointerType !== 'pen' || !isRestingTouch) {
+        return;
       }
     }
 
+    // Only one active primary pointer exists per pointerType, so a session of the same type
+    // that is still open missed its pointerup/pointercancel. Save its ink before starting over.
+    commitStroke();
     startLine(event);
   };
 
@@ -226,7 +200,7 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
     }
   };
 
-  const onCanvasPointerEnd = (event: PadPointerEvent, options: { appendPoint: boolean; suspend?: boolean }) => {
+  const onPointerUp = (event: PadPointerEvent) => {
     const session = $session.current;
 
     if (!session || event.pointerId !== session.pointerId) {
@@ -237,19 +211,30 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
       event.preventDefault();
     }
 
-    commitStroke({
-      finalPoint: options.appendPoint ? toCanvasPoint(event) : undefined,
-      suspend: options.suspend,
+    commitStroke(toCanvasPoint(event));
+  };
+
+  const onPointerLeave = (event: PadPointerEvent) => {
+    const session = $session.current;
+
+    if (!session || event.pointerId !== session.pointerId) {
+      return;
+    }
+
+    onPointerUp(event);
+
+    // Leaving finishes this segment, but the same press can resume when it re-enters.
+    setSession({
+      status: 'outside',
+      pointerId: session.pointerId,
+      pointerType: session.pointerType,
     });
   };
 
   const onClearClick = () => {
-    if ($el.current) {
-      const ctx = $el.current.getContext('2d');
-
-      ctx?.clearRect(0, 0, $el.current.width, $el.current.height);
-      $imageData.current = null;
-    }
+    $imageData.current = null;
+    $lines.current = [];
+    redrawCanvas();
 
     if ($fileInput.current) {
       $fileInput.current.value = '';
@@ -257,7 +242,6 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
 
     onChange('');
 
-    $lines.current = [];
     setSession(null);
     setCanUndo(false);
     setIsSignatureValid(null);
@@ -272,8 +256,8 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
     setCanUndo($lines.current.length > 0);
     redrawCanvas();
 
+    const isValidSignature = checkSignatureValidity($el);
     const isEmptySignature = $lines.current.length === 0 && !$imageData.current;
-    const isValidSignature = isEmptySignature ? false : checkSignatureValidity($el);
 
     setIsSignatureValid(isEmptySignature ? null : isValidSignature);
     onChange(isValidSignature ? $el.current.toDataURL() : '');
@@ -284,7 +268,7 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
       return;
     }
 
-    // A blur or release outside the pad has no reliable final point. Save the ink already drawn.
+    // A blur, a cancel or a release outside the pad has no reliable final point. Save the ink already drawn.
     commitStroke();
   });
 
@@ -350,9 +334,8 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerEnter={onPointerEnter}
-        onPointerLeave={(event) => onCanvasPointerEnd(event, { appendPoint: true, suspend: true })}
-        onPointerUp={(event) => onCanvasPointerEnd(event, { appendPoint: true })}
-        onPointerCancel={(event) => onCanvasPointerEnd(event, { appendPoint: false })}
+        onPointerLeave={onPointerLeave}
+        onPointerUp={onPointerUp}
         {...props}
       />
 
