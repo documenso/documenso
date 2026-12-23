@@ -68,6 +68,7 @@ export async function rejectDocumentWithToken({ token, id, reason, requestMetada
       envelopeId: envelope.id,
       recipientId: recipient.id,
       reason,
+      source: 'recipient',
     });
 
     await tx.documentAuditLog.create({

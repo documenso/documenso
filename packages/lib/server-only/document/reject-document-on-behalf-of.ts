@@ -119,6 +119,7 @@ export async function rejectDocumentOnBehalfOf({
       envelopeId: envelope.id,
       recipientId: recipient.id,
       reason,
+      source: 'api',
     });
 
     await tx.documentAuditLog.create({

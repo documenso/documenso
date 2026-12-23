@@ -111,6 +111,9 @@ export const buildEmbeddedFeatures = (features: DeepPartial<EnvelopeEditorConfig
             allowConfigureEmailReplyTo:
               features.settings?.allowConfigureEmailReplyTo ??
               DEFAULT_EMBEDDED_EDITOR_CONFIG.settings.allowConfigureEmailReplyTo,
+            allowConfigureDocumentRejection:
+              features.settings?.allowConfigureDocumentRejection ??
+              DEFAULT_EMBEDDED_EDITOR_CONFIG.settings.allowConfigureDocumentRejection,
           }
         : null,
 

@@ -185,6 +185,15 @@ Controls envelope configuration options. Set to `null` to hide envelope settings
 | `allowConfigureExpirationPeriod`    | `boolean` | `true`  | Allow configuring the expiration period   |
 | `allowConfigureEmailSender`         | `boolean` | `true`  | Allow configuring the email sender        |
 | `allowConfigureEmailReplyTo`        | `boolean` | `true`  | Allow configuring the email reply-to      |
+| `allowConfigureDocumentRejection`   | `boolean` | `true`  | Allow configuring document rejection      |
+
+<Callout type="info" title="Allow Document Rejection">
+  Set `allowConfigureDocumentRejection` to `false` to stop users changing whether recipients can reject the document.
+
+  The document setting (`meta.allowDocumentRejection`) defaults to your organisation or team preference and is enforced by the server.
+
+  The embedded signing option `allowDocumentRejection` defaults to `false`. Both settings must be `true` for the **Reject** button to appear.
+</Callout>
 
 ### Actions
 

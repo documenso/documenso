@@ -8,6 +8,7 @@ type CommitRecipientRejectionOptions = {
   envelopeId: string;
   recipientId: number;
   reason: string;
+  source: 'recipient' | 'api';
 };
 
 /**
@@ -20,7 +21,7 @@ type CommitRecipientRejectionOptions = {
  */
 export const commitRecipientRejection = async (
   tx: Prisma.TransactionClient,
-  { envelopeId, recipientId, reason }: CommitRecipientRejectionOptions,
+  { envelopeId, recipientId, reason, source }: CommitRecipientRejectionOptions,
 ) => {
   const lockedEnvelope = await lockEnvelope(tx, envelopeId);
 
@@ -28,6 +29,25 @@ export const commitRecipientRejection = async (
     throw new AppError(AppErrorCode.INVALID_REQUEST, {
       message: `Document ${envelopeId} must be pending to reject`,
     });
+  }
+
+  if (source === 'recipient') {
+    const documentMeta = await tx.documentMeta.findFirstOrThrow({
+      where: {
+        envelope: {
+          id: envelopeId,
+        },
+      },
+      select: {
+        allowDocumentRejection: true,
+      },
+    });
+
+    if (!documentMeta.allowDocumentRejection) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: `Document ${envelopeId} does not allow rejection`,
+      });
+    }
   }
 
   const [rejectedRecipient] = await tx.recipient.updateManyAndReturn({
