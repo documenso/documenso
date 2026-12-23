@@ -54,7 +54,7 @@ export type EmbedSignDocumentV1ClientPageProps = {
   recipient: RecipientWithFields;
   fields: Field[];
   completedFields: DocumentField[];
-  metadata?: DocumentMeta | null;
+  metadata: DocumentMeta;
   isCompleted?: boolean;
   isRejected?: boolean;
   hidePoweredBy?: boolean;
@@ -108,6 +108,8 @@ export const EmbedSignDocumentV1ClientPage = ({
   const [_showOtherRecipientsCompletedFields, setShowOtherRecipientsCompletedFields] = useState(false);
 
   const [allowDocumentRejection, setAllowDocumentRejection] = useState(false);
+
+  const isDocumentRejectionAllowed = allowDocumentRejection && metadata.allowDocumentRejection;
 
   const selectedSigner = allRecipients.find((r) => r.id === selectedSignerId);
   const isAssistantMode = recipient.role === RecipientRole.ASSISTANT;
@@ -375,7 +377,7 @@ export const EmbedSignDocumentV1ClientPage = ({
         <div className="embed--Actions mb-4 flex w-full flex-row-reverse items-baseline justify-between">
           <DocumentSigningAttachmentsPopover envelopeId={envelopeId} token={token} />
 
-          {allowDocumentRejection && (
+          {isDocumentRejectionAllowed && (
             <DocumentSigningRejectDialog documentId={documentId} token={token} onRejected={onDocumentRejected} />
           )}
         </div>
@@ -557,9 +559,9 @@ export const EmbedSignDocumentV1ClientPage = ({
                               setSignature(v ?? '');
                               persistSignature(v);
                             }}
-                            typedSignatureEnabled={metadata?.typedSignatureEnabled}
-                            uploadSignatureEnabled={metadata?.uploadSignatureEnabled}
-                            drawSignatureEnabled={metadata?.drawSignatureEnabled}
+                            typedSignatureEnabled={metadata.typedSignatureEnabled}
+                            uploadSignatureEnabled={metadata.uploadSignatureEnabled}
+                            drawSignatureEnabled={metadata.drawSignatureEnabled}
                           />
                         </div>
                       )}
@@ -577,7 +579,7 @@ export const EmbedSignDocumentV1ClientPage = ({
                   </Button>
                 ) : (
                   <Button
-                    className={allowDocumentRejection ? 'col-start-2' : 'col-span-2'}
+                    className={isDocumentRejectionAllowed ? 'col-start-2' : 'col-span-2'}
                     disabled={isThrottled}
                     loading={isSubmitting}
                     onClick={() => throttledOnCompleteClick()}
@@ -601,7 +603,7 @@ export const EmbedSignDocumentV1ClientPage = ({
           <EmbedDocumentFields fields={fields} metadata={metadata} onSignatureChanged={persistSignature} />
 
           {/* Completed fields */}
-          <DocumentReadOnlyFields documentMeta={metadata || undefined} fields={completedFields} />
+          <DocumentReadOnlyFields documentMeta={metadata} fields={completedFields} />
         </div>
 
         {!hidePoweredBy && (

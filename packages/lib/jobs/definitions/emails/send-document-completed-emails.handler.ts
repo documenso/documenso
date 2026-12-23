@@ -13,7 +13,7 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { extractDerivedDocumentEmailSettings } from '../../../types/document-email';
 import { getFileServerSide } from '../../../universal/upload/get-file.server';
 import { createDocumentAuditLogData } from '../../../utils/document-audit-logs';
-import { unsafeBuildEnvelopeIdQuery } from '../../../utils/envelope';
+import { removePdfExtension, unsafeBuildEnvelopeIdQuery } from '../../../utils/envelope';
 import { isRecipientEmailValidForSending } from '../../../utils/recipients';
 import { renderCustomEmailTemplate } from '../../../utils/render-custom-email-template';
 import { renderEmailWithI18N } from '../../../utils/render-email-with-i18n';
@@ -162,7 +162,7 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmai
       const fileNameToUse = envelope.internalVersion === 1 ? envelope.title : envelopeItem.title;
 
       return {
-        filename: fileNameToUse.endsWith('.pdf') ? fileNameToUse : `${fileNameToUse}.pdf`,
+        filename: `${removePdfExtension(fileNameToUse)}.pdf`,
         content: Buffer.from(file),
         contentType: 'application/pdf',
       };
