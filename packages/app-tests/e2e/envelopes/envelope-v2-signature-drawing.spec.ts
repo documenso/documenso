@@ -8,25 +8,12 @@ test.use({ hasTouch: true });
 
 for (const pointer of ['touch', 'pen'] as const) {
   test(`a second touch cannot interrupt a ${pointer} signature stroke`, async ({ page, request }) => {
-    const { cdp, point, drawStroke, signAndCheckImage } = await openPad(page, request);
+    const { point, touch, drawStroke, signAndCheckImage } = await openPad(page, request);
 
-    await drawStroke(pointer, async (position) => {
-      // CDP adds another finger to an existing touch sequence through touchMove.
-      const held = pointer === 'touch' ? [{ id: 1, ...position }] : [];
-      const second = { id: 2, ...point(0.25, 0.75) };
-      const moved = { id: 2, ...point(0.4, 0.75) };
-      await cdp.send('Input.dispatchTouchEvent', {
-        type: pointer === 'touch' ? 'touchMove' : 'touchStart',
-        touchPoints: [...held, second],
-      });
-      await cdp.send('Input.dispatchTouchEvent', {
-        type: 'touchMove',
-        touchPoints: [...held, moved],
-      });
-      await cdp.send('Input.dispatchTouchEvent', {
-        type: 'touchEnd',
-        touchPoints: pointer === 'touch' ? [moved] : [],
-      });
+    await drawStroke(pointer, async () => {
+      await touch('down', point(0.25, 0.75), 2);
+      await touch('move', point(0.4, 0.75), 2);
+      await touch('up', point(0.4, 0.75), 2);
     });
 
     await signAndCheckImage();
@@ -69,8 +56,57 @@ test('a touch stroke continues after losing pointer capture inside the pad', asy
   await signAndCheckImage();
 });
 
+test('a new primary touch recovers if a previous touch never received pointerup', async ({ page, request }) => {
+  const { pad, point, touch, hasInkIn, signAndCheckImage } = await openPad(page, request);
+  const firstStart = point(0.1, 0.75);
+  const firstEnd = point(0.5, 0.75);
+
+  // Simulate iOS Safari dropping pointerup/pointercancel after an active touch draws ink.
+  await pad.evaluate(
+    (canvas: HTMLCanvasElement, { first, second }) => {
+      canvas.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          pointerId: 99,
+          pointerType: 'touch',
+          isPrimary: true,
+          button: 0,
+          buttons: 1,
+          clientX: first.x,
+          clientY: first.y,
+        }),
+      );
+      canvas.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          pointerId: 99,
+          pointerType: 'touch',
+          isPrimary: true,
+          buttons: 1,
+          clientX: second.x,
+          clientY: second.y,
+        }),
+      );
+    },
+    { first: firstStart, second: firstEnd },
+  );
+
+  await touch('down', point(0.1, 0.3));
+  for (let i = 3; i <= 18; i++) {
+    await touch('move', point(i / 20, 0.3));
+  }
+  await touch('up', point(0.9, 0.3));
+
+  const ink = await hasInkIn({
+    priorStroke: [0, 0.5, 1, 0.5],
+    newStroke: [0, 0, 1, 0.5],
+  });
+  expect(ink).toEqual({ priorStroke: true, newStroke: true });
+  await signAndCheckImage();
+});
+
 test('losing focus mid-stroke saves both visible strokes', async ({ page, request }) => {
-  const { pad, point, signAndCheckImage } = await openPad(page, request);
+  const { pad, point, hasInkIn, signAndCheckImage } = await openPad(page, request);
 
   const drag = async (y: number) => {
     const start = point(0.1, y);
@@ -92,14 +128,16 @@ test('losing focus mid-stroke saves both visible strokes', async ({ page, reques
     frame.contentWindow?.focus();
     frame.remove();
   });
+
+  // Verify blur itself finished the stroke before releasing the mouse over the canvas.
+  await expect(page.getByRole('button', { name: 'Clear Signature' })).toHaveCSS('pointer-events', 'auto');
   await page.mouse.up();
 
-  const bothVisible = await pad.evaluate((canvas: HTMLCanvasElement) => {
-    const ctx = canvas.getContext('2d');
-    const half = canvas.height / 2;
-    return [0, half].every((y) => ctx?.getImageData(0, y, canvas.width, half).data.some((value) => value > 0));
+  const ink = await hasInkIn({
+    first: [0, 0, 1, 0.5],
+    second: [0, 0.5, 1, 0.5],
   });
-  expect(bothVisible).toBe(true);
+  expect(ink).toEqual({ first: true, second: true });
   await signAndCheckImage();
 });
 
@@ -120,6 +158,8 @@ const openPad = async (page: Page, request: APIRequestContext) => {
   }
 
   const cdp = await page.context().newCDPSession(page);
+  const activeTouches = new Map<number, Position>();
+
   const point = (x: number, y = 0.4) => ({
     x: box.x + box.width * x,
     y: box.y + box.height * y,
@@ -136,35 +176,54 @@ const openPad = async (page: Page, request: APIRequestContext) => {
     });
   };
 
-  const touch = (phase: Phase, position: Position) => {
-    const type = { down: 'touchStart', move: 'touchMove', up: 'touchEnd' } as const;
+  const touch = (phase: Phase, position: Position, id = 1) => {
+    if (phase === 'up') {
+      activeTouches.delete(id);
+      return cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: activeTouches.size > 0 ? [{ id, ...position }] : [],
+      });
+    }
+
+    // CDP adds another finger to an existing touch sequence through touchMove.
+    const type = phase === 'down' && activeTouches.size === 0 ? 'touchStart' : 'touchMove';
+    activeTouches.set(id, position);
+
     return cdp.send('Input.dispatchTouchEvent', {
-      type: type[phase],
-      touchPoints: phase === 'up' ? [] : [{ id: 1, ...position }],
+      type,
+      touchPoints: [...activeTouches.entries()].map(([touchId, pos]) => ({ id: touchId, ...pos })),
     });
   };
 
-  const drawStroke = async (pointer: 'touch' | 'pen', interrupt?: (position: Position) => Promise<void>) => {
+  const hasInkIn = <T extends string>(regions: Record<T, [number, number, number, number]>) => {
+    return pad.evaluate((canvas: HTMLCanvasElement, rects: Record<string, [number, number, number, number]>) => {
+      const { width, height } = canvas;
+      const ctx = canvas.getContext('2d');
+
+      return Object.fromEntries(
+        Object.entries(rects).map(([name, [x, y, w, h]]) => [
+          name,
+          ctx?.getImageData(width * x, height * y, width * w, height * h).data.some((value) => value > 0) ?? false,
+        ]),
+      );
+    }, regions);
+  };
+
+  const drawStroke = async (pointer: 'touch' | 'pen', interrupt?: () => Promise<void>) => {
     const draw = pointer === 'touch' ? touch : pen;
     await draw('down', point(0.1));
     for (let i = 3; i <= 18; i++) {
-      const position = point(i / 20);
-      await draw('move', position);
+      await draw('move', point(i / 20));
       if (i === 9) {
-        await interrupt?.(position);
+        await interrupt?.();
       }
     }
 
     // Releasing the pointer redraws the line and can hide missing live ink.
-    const ink = await pad.evaluate((canvas: HTMLCanvasElement) => {
-      const { width, height } = canvas;
-      const ctx = canvas.getContext('2d');
-
-      return {
-        start: ctx?.getImageData(0, 0, width / 4, height / 2).data.some((value) => value > 0),
-        end: ctx?.getImageData(width * 0.75, 0, width / 4, height / 2).data.some((value) => value > 0),
-        strayInk: ctx?.getImageData(0, height / 2, width, height / 2).data.some((value) => value > 0),
-      };
+    const ink = await hasInkIn({
+      start: [0, 0, 0.25, 0.5],
+      end: [0.75, 0, 0.25, 0.5],
+      strayInk: [0, 0.5, 1, 0.5],
     });
     await draw('up', point(0.9));
     expect(ink).toEqual({ start: true, end: true, strayInk: false });
@@ -183,7 +242,7 @@ const openPad = async (page: Page, request: APIRequestContext) => {
     }).toPass({ timeout: 10_000 });
   };
 
-  return { pad, cdp, point, pen, touch, drawStroke, signAndCheckImage };
+  return { pad, point, pen, touch, hasInkIn, drawStroke, signAndCheckImage };
 };
 
 type Phase = 'down' | 'move' | 'up';
