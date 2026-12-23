@@ -177,7 +177,9 @@ export const sendDocument = async ({
   }
 
   if (envelope.recipients.length === 0) {
-    throw new Error('Document has no recipients');
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'Document has no recipients',
+    });
   }
 
   // A recipientCount of 0 means unlimited recipients are allowed.
@@ -191,7 +193,9 @@ export const sendDocument = async ({
   }
 
   if (isDocumentCompleted(envelope.status)) {
-    throw new Error('Can not send completed document');
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'Can not send completed document',
+    });
   }
 
   const legacyDocumentId = mapSecondaryIdToDocumentId(envelope.secondaryId);
