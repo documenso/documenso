@@ -90,6 +90,40 @@ export const deleteUser = async ({ id }: DeleteUserOptions) => {
     }),
   );
 
+  // Folders cascade away with their creator, taking every subfolder with them. Find them by
+  // creator, not membership: a user who left an organisation still owns the folders they made there.
+  const teamsWithUserFolders = await prisma.team.findMany({
+    where: {
+      folders: {
+        some: {
+          userId: user.id,
+        },
+      },
+    },
+    select: {
+      id: true,
+      organisation: {
+        select: {
+          ownerUserId: true,
+        },
+      },
+    },
+  });
+
+  await Promise.all(
+    teamsWithUserFolders.map((team) =>
+      prisma.folder.updateMany({
+        where: {
+          userId: user.id,
+          teamId: team.id,
+        },
+        data: {
+          userId: team.organisation.ownerUserId,
+        },
+      }),
+    ),
+  );
+
   const deletedUser = await prisma.user.delete({
     where: {
       id: user.id,
