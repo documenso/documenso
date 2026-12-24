@@ -75,25 +75,61 @@ export const deleteUser = async ({ id }: DeleteUserOptions) => {
     await deleteOrganisation({ organisation });
   }
 
-  // For teams where user is a member (not owner) - transfer envelopes to team owner.
-  await Promise.all(
-    memberTeams.map(async ({ teamId, orgOwnerId }) => {
-      return prisma.envelope.updateMany({
-        where: {
-          userId: user.id,
-          teamId,
-        },
-        data: {
-          userId: orgOwnerId,
-        },
-      });
-    }),
-  );
+  const deletedUser = await prisma.$transaction(async (tx) => {
+    // For teams where user is a member (not owner) - transfer envelopes to team owner.
+    await Promise.all(
+      memberTeams.map(async ({ teamId, orgOwnerId }) => {
+        return tx.envelope.updateMany({
+          where: {
+            userId: user.id,
+            teamId,
+          },
+          data: {
+            userId: orgOwnerId,
+          },
+        });
+      }),
+    );
 
-  const deletedUser = await prisma.user.delete({
-    where: {
-      id: user.id,
-    },
+    // Folders cascade away with their creator, taking every subfolder with them. Find them by
+    // creator, not membership: a user who left an organisation still owns the folders they made there.
+    const teamsWithUserFolders = await tx.team.findMany({
+      where: {
+        folders: {
+          some: {
+            userId: user.id,
+          },
+        },
+      },
+      select: {
+        id: true,
+        organisation: {
+          select: {
+            ownerUserId: true,
+          },
+        },
+      },
+    });
+
+    await Promise.all(
+      teamsWithUserFolders.map((team) =>
+        tx.folder.updateMany({
+          where: {
+            userId: user.id,
+            teamId: team.id,
+          },
+          data: {
+            userId: team.organisation.ownerUserId,
+          },
+        }),
+      ),
+    );
+
+    return await tx.user.delete({
+      where: {
+        id: user.id,
+      },
+    });
   });
 
   // The user's memberships were cascade-deleted with the user row — queue a

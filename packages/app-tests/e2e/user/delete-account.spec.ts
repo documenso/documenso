@@ -6,6 +6,7 @@ import { prisma } from '@documenso/prisma';
 import type { User } from '@documenso/prisma/client';
 import { DocumentStatus, EnvelopeType, SubscriptionStatus } from '@documenso/prisma/client';
 import { seedBlankDocument } from '@documenso/prisma/seed/documents';
+import { seedBlankFolder } from '@documenso/prisma/seed/folders';
 import { seedOrganisationMembers } from '@documenso/prisma/seed/organisations';
 import { seedUser } from '@documenso/prisma/seed/users';
 import type { Page } from '@playwright/test';
@@ -211,6 +212,120 @@ test('[USER][DELETE_ACCOUNT]: docs in orgs the user is a member of are transferr
 
   // userA is gone.
   expect(await prisma.user.findUnique({ where: { id: userA.id } })).toBeNull();
+});
+
+// ─── Folders in another org: transferred to the OWNER, so the tree survives ──
+
+test('[USER][DELETE_ACCOUNT]: folders in orgs the user is a member of are transferred to the org owner', async ({
+  page,
+}) => {
+  const { user: owner, organisation, team } = await seedUser();
+
+  const [member] = await seedOrganisationMembers({
+    organisationId: organisation.id,
+    members: [
+      {
+        organisationRole: 'MEMBER',
+      },
+    ],
+  });
+
+  const memberFolder = await seedBlankFolder(member, team.id);
+
+  const ownerSubfolder = await seedBlankFolder(owner, team.id, {
+    createFolderOptions: {
+      parentId: memberFolder.id,
+    },
+  });
+
+  const document = await seedBlankDocument(owner, team.id, {
+    createDocumentOptions: {
+      folderId: ownerSubfolder.id,
+    },
+  });
+
+  await deleteAccountViaUi(page, member.email);
+
+  const folders = await prisma.folder.findMany({
+    where: {
+      teamId: team.id,
+    },
+    select: {
+      id: true,
+      userId: true,
+      parentId: true,
+    },
+    orderBy: {
+      createdAt: 'asc',
+    },
+  });
+
+  expect(folders).toEqual([
+    {
+      id: memberFolder.id,
+      userId: owner.id,
+      parentId: null,
+    },
+    {
+      id: ownerSubfolder.id,
+      userId: owner.id,
+      parentId: memberFolder.id,
+    },
+  ]);
+
+  const documentAfter = await prisma.envelope.findUniqueOrThrow({
+    where: {
+      id: document.id,
+    },
+    select: {
+      folderId: true,
+    },
+  });
+
+  expect(documentAfter.folderId).toBe(ownerSubfolder.id);
+});
+
+test('[USER][DELETE_ACCOUNT]: folders in an org the user already left are transferred to the org owner', async ({
+  page,
+}) => {
+  const { user: owner, organisation, team } = await seedUser();
+
+  const [formerMember] = await seedOrganisationMembers({
+    organisationId: organisation.id,
+    members: [
+      {
+        organisationRole: 'MEMBER',
+      },
+    ],
+  });
+
+  const folder = await seedBlankFolder(formerMember, team.id);
+
+  await prisma.organisationMember.delete({
+    where: {
+      userId_organisationId: {
+        userId: formerMember.id,
+        organisationId: organisation.id,
+      },
+    },
+  });
+
+  await deleteAccountViaUi(page, formerMember.email);
+
+  const folderAfter = await prisma.folder.findUnique({
+    where: {
+      id: folder.id,
+    },
+    select: {
+      userId: true,
+      teamId: true,
+    },
+  });
+
+  expect(folderAfter).toEqual({
+    userId: owner.id,
+    teamId: team.id,
+  });
 });
 
 // ─── Owned org with members: org torn down, members survive, their docs orphaned ─
