@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
 import { createApiToken } from '@documenso/lib/server-only/public-api/create-api-token';
+import { DocumentAuth } from '@documenso/lib/types/document-auth';
 import {
   EnvelopeContentType,
   type TEnvelopeContentMetaInput,
@@ -20,6 +21,8 @@ import type {
 import { type APIRequestContext, expect, test } from '@playwright/test';
 import { EnvelopeType, FieldType, RecipientRole } from '@prisma/client';
 
+import { apiDistributeEnvelope } from '../../fixtures/api-seeds';
+import { WEBAPP_ORIGIN_HEADERS } from '../../fixtures/authentication';
 import { createImageFile } from '../../fixtures/contents';
 
 const WEBAPP_BASE_URL = NEXT_PUBLIC_WEBAPP_URL();
@@ -351,6 +354,77 @@ test.describe('Copy contents to new envelopes', () => {
 
     // Nothing was written against the source.
     expect(await prisma.documentAuditLog.count({ where: { envelopeId: sourceId } })).toBe(sourceAuditLogCount);
+  });
+
+  test('envelope/duplicate keeps the recipient auth and attachments', async ({ request }) => {
+    const sourceId = await createSourceEnvelope(request, token, EnvelopeType.DOCUMENT, { withSignerFields: true });
+
+    const authOptions = { accessAuth: [DocumentAuth.ACCOUNT], actionAuth: [DocumentAuth.PASSWORD] };
+    const attachment = { type: 'link', label: 'Terms', data: 'https://example.com/terms' } as const;
+
+    await prisma.envelope.update({
+      where: {
+        id: sourceId,
+      },
+      data: {
+        recipients: {
+          updateMany: {
+            where: {},
+            data: {
+              authOptions,
+            },
+          },
+        },
+        envelopeAttachments: {
+          create: attachment,
+        },
+      },
+    });
+
+    const copyId = await getCopyRoute('envelope/duplicate').copy({ request, token, sourceId });
+
+    const copy = await prisma.envelope.findUniqueOrThrow({
+      where: {
+        id: copyId,
+      },
+      include: {
+        recipients: true,
+        fields: true,
+        envelopeAttachments: true,
+      },
+    });
+
+    expect(copy.recipients).toHaveLength(1);
+    expect(copy.recipients[0].authOptions).toEqual(authOptions);
+    expect(copy.envelopeAttachments).toHaveLength(1);
+    expect(copy.envelopeAttachments[0]).toMatchObject(attachment);
+
+    await apiDistributeEnvelope(request, token, copyId, { distributionMethod: 'NONE' });
+
+    const signatureField = copy.fields.find((field) => field.type === FieldType.SIGNATURE);
+
+    // Holding the signing link is not enough to sign the copy.
+    const signRes = await request.post(`${WEBAPP_BASE_URL}/api/trpc/envelope.field.sign`, {
+      headers: WEBAPP_ORIGIN_HEADERS,
+      data: {
+        json: {
+          token: copy.recipients[0].token,
+          fieldId: signatureField?.id,
+          fieldValue: { type: FieldType.SIGNATURE, value: 'Signer' },
+        },
+      },
+    });
+
+    expect(signRes.status(), await signRes.text()).toBe(401);
+
+    const insertedFieldCount = await prisma.field.count({
+      where: {
+        envelopeId: copyId,
+        inserted: true,
+      },
+    });
+
+    expect(insertedFieldCount).toBe(0);
   });
 
   test('envelope/use leaves behind contents on pages a custom file does not have', async ({ request }) => {
