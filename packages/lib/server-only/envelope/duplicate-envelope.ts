@@ -80,12 +80,20 @@ export const duplicateEnvelope = async ({
       visibility: true,
       documentMeta: true,
       contents: true,
+      envelopeAttachments: {
+        select: {
+          type: true,
+          label: true,
+          data: true,
+        },
+      },
       recipients: {
         select: {
           email: true,
           name: true,
           role: true,
           signingOrder: true,
+          authOptions: true,
           fields: true,
         },
       },
@@ -164,6 +172,11 @@ export const duplicateEnvelope = async ({
       publicTitle: envelope.publicTitle ?? undefined,
       publicDescription: envelope.publicDescription ?? undefined,
       source: targetType === EnvelopeType.DOCUMENT ? DocumentSource.DOCUMENT : DocumentSource.TEMPLATE,
+      envelopeAttachments: {
+        createMany: {
+          data: envelope.envelopeAttachments,
+        },
+      },
     },
     include: {
       recipients: true,
@@ -234,6 +247,7 @@ export const duplicateEnvelope = async ({
             name: recipient.name,
             role: recipient.role,
             signingOrder: recipient.signingOrder,
+            authOptions: recipient.authOptions || undefined,
             token: nanoid(),
             fields: includeFields
               ? {
