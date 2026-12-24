@@ -69,6 +69,217 @@ type CachedRenderField = Pick<Field, 'inserted' | 'customText'> & {
 
 const IS_GROUP_NAVIGABLE_ATTR = 'isGroupNavigable';
 
+/**
+ * The event a field group receives when the signer clicks on it. It is dispatched
+ * from the stage by geometry (`dispatchFieldPointerClick`), never by Konva's own hit
+ * detection.
+ *
+ * Konva finds the shape under the pointer by reading one pixel back from its hit
+ * canvas (`getImageData`) and looking its colour up. Browsers and extensions that
+ * protect against canvas fingerprinting (Brave Shields, Firefox fingerprinting
+ * protection, anti-tracking extensions, antivirus "anti-track" features) alter the
+ * pixels read back. The lookup then finds nothing — the field never reacts, with no
+ * request and no error — or, worse, finds a neighbouring shape while searching
+ * around the pointer, and a press on one radio option lands on another.
+ *
+ * Every field group on the layer has an exact position and size, so the signing page
+ * does not need the hit canvas at all: the stage resolves the pressed field (and the
+ * checkbox/radio item under the pointer) by geometry and fires this event on it.
+ *
+ * It is a click, not a press: a field dialog opened on pointerdown mounts and focuses its
+ * input, then the browser's mousedown default action moves focus to <body>. Upstream
+ * listens to Konva's `pointerclick` for that reason; this event keeps the same moment
+ * (the release) and the same rule (pressed and released on the same target).
+ */
+const FIELD_POINTERCLICK_EVENT = 'fieldpointerclick';
+
+/**
+ * The field group under the pointer and, for checkbox/radio fields, the item under it.
+ *
+ * Nodes are judged by their own `listening` attribute, not `isListening()`: the page layer
+ * itself does not listen (see `createPageCanvas`), so inheritance would hide everything.
+ * Other recipients' groups are rendered with `listening(false)` and are skipped; so are
+ * the non-interactive texts of generic fields.
+ */
+const resolveFieldUnderPointer = (stage: Konva.Stage, pageLayer: Konva.Layer) => {
+  const pointer = stage.getPointerPosition();
+
+  if (!pointer) {
+    return null;
+  }
+
+  const contains = (rect: { x: number; y: number; width: number; height: number }) =>
+    pointer.x >= rect.x && pointer.x <= rect.x + rect.width && pointer.y >= rect.y && pointer.y <= rect.y + rect.height;
+
+  const isGroup = (node: Konva.Node): node is Konva.Group => node.getClassName() === 'Group';
+
+  // Topmost first: a group moved to top on hover wins over the one it overlaps.
+  const fieldGroup = pageLayer
+    .getChildren()
+    .filter(isGroup)
+    .reverse()
+    .find((group) => group.listening() && contains(group.getClientRect()));
+
+  if (!fieldGroup) {
+    return null;
+  }
+
+  // Checkbox items carry `internalCheckboxIndex`, radio items `internalRadioIndex`; the
+  // field handler reads the one its type expects. Topmost first, as the hit canvas would.
+  const isItem = (node: Konva.Node) =>
+    node.listening() &&
+    (node.getAttr('internalCheckboxIndex') !== undefined || node.getAttr('internalRadioIndex') !== undefined);
+
+  // A press inside the field that lands on none of its items goes to the nearest one, so
+  // the whole field answers, as its hover highlight says it does. An item is only as large
+  // as its box and its label, and the label gets the height the field has left once 8px of
+  // padding is taken at the top and at the bottom (`calculateMultiItemPosition`): in a
+  // field under 16px tall the label has no height at all, and the 12px box was the only
+  // target. An item under the pointer is at distance zero and still wins.
+  const distanceTo = (rect: { x: number; y: number; width: number; height: number }) =>
+    Math.hypot(
+      Math.max(rect.x - pointer.x, 0, pointer.x - rect.x - rect.width),
+      Math.max(rect.y - pointer.y, 0, pointer.y - rect.y - rect.height),
+    );
+
+  let item: Konva.Node | undefined;
+  let itemDistance = Number.POSITIVE_INFINITY;
+
+  for (const node of fieldGroup.find(isItem).reverse()) {
+    const distance = distanceTo(node.getClientRect());
+
+    if (distance < itemDistance) {
+      item = node;
+      itemDistance = distance;
+    }
+  }
+
+  return { fieldGroup, item };
+};
+
+type ResolvedField = NonNullable<ReturnType<typeof resolveFieldUnderPointer>>;
+
+/**
+ * What the last pointer went down on, per stage. One slot is enough: a click is one
+ * pointer going down and up, and a press that never becomes a click (a scroll, a pinch,
+ * a cancelled touch) is simply overwritten by the next one.
+ */
+const pressedFields = new WeakMap<Konva.Stage, { pointerId: number; resolved: ResolvedField | null }>();
+
+const rememberFieldPointerDown = (e: KonvaEventObject<PointerEvent>, stage: Konva.Stage, pageLayer: Konva.Layer) => {
+  pressedFields.set(stage, {
+    pointerId: e.pointerId,
+    resolved: resolveFieldUnderPointer(stage, pageLayer),
+  });
+};
+
+/**
+ * Stages where a finger has just clicked a field, until its `touchend`.
+ *
+ * After a touch the browser still sends the mouse events it emulates (mousedown, mouseup,
+ * click). They land on the dialog the click has just opened, and the mousedown moves the
+ * focus out of its input: the recipient has to tap again before typing. Konva avoids them by
+ * cancelling `touchstart` on the shape it hit; here no shape is ever hit. Cancelling
+ * `touchend` avoids them too, and leaves a scroll that starts on a field alone.
+ */
+const clickedByTouch = new WeakSet<Konva.Stage>();
+
+const cancelEmulatedMouseEvents = (e: KonvaEventObject<TouchEvent>, stage: Konva.Stage) => {
+  if (clickedByTouch.delete(stage) && e.evt.cancelable) {
+    e.evt.preventDefault();
+  }
+};
+
+/**
+ * Fires the field event when a pointer is released on the field, and on the checkbox/radio
+ * item, it went down on — the rule Konva applies to its own `pointerclick`
+ * (`clickStartShape === shape`). The stage's `pointerclick` alone would not do: with a
+ * layer out of hit detection Konva fires it for every release, wherever the press started.
+ */
+const dispatchFieldPointerClick = (e: KonvaEventObject<PointerEvent>, stage: Konva.Stage, pageLayer: Konva.Layer) => {
+  const pressed = pressedFields.get(stage);
+  pressedFields.delete(stage);
+
+  const resolved = resolveFieldUnderPointer(stage, pageLayer);
+
+  if (
+    !resolved ||
+    !pressed?.resolved ||
+    pressed.pointerId !== e.pointerId ||
+    pressed.resolved.fieldGroup !== resolved.fieldGroup ||
+    pressed.resolved.item !== resolved.item
+  ) {
+    return;
+  }
+
+  const { fieldGroup, item } = resolved;
+
+  fieldGroup.fire(
+    FIELD_POINTERCLICK_EVENT,
+    {
+      evt: e.evt,
+      target: item ?? fieldGroup.findOne('.field-rect') ?? fieldGroup,
+      pointerId: e.pointerId,
+    },
+    false,
+  );
+
+  if (e.evt.pointerType === 'touch') {
+    clickedByTouch.add(stage);
+  }
+};
+
+/**
+ * Hover by geometry: fires the `mouseenter` / `mouseleave` the field groups listen to
+ * (`createFieldHoverInteraction`) when the group under the pointer changes, and returns
+ * that group.
+ */
+const hoveredFieldGroups = new WeakMap<Konva.Stage, Konva.Group | null>();
+
+const dispatchFieldHover = (stage: Konva.Stage, pageLayer: Konva.Layer, leaving = false) => {
+  const next = leaving ? null : (resolveFieldUnderPointer(stage, pageLayer)?.fieldGroup ?? null);
+  const previous = hoveredFieldGroups.get(stage) ?? null;
+
+  if (next !== previous) {
+    hoveredFieldGroups.set(stage, next);
+    previous?.fire('mouseleave', {}, false);
+    next?.fire('mouseenter', {}, false);
+  }
+
+  return next;
+};
+
+/**
+ * Takes the page layer out of Konva's hit detection and resolves fields by geometry instead:
+ * every press, release and move reaches the stage. Besides correctness under canvas
+ * anti-fingerprinting, this removes the cost of Konva's spiral search over altered pixels —
+ * measured at ~1,800 `getImageData` reads per press and per move.
+ *
+ * `onHover` receives the field group under the pointer on every move, not only when it
+ * changes: its caller may have cleared its own state in between (a dialog that closed).
+ * It cannot be read from the target of the stage's events: with the layer out of hit
+ * detection, that target is always the stage itself.
+ */
+const listenToFieldsByGeometry = (
+  stage: Konva.Stage,
+  pageLayer: Konva.Layer,
+  onHover: (fieldGroup: Konva.Group | null) => void,
+) => {
+  pageLayer.listening(false);
+
+  stage.off('.field-geometry');
+  stage.on('pointerdown.field-geometry', (e) => rememberFieldPointerDown(e, stage, pageLayer));
+  stage.on('pointerclick.field-geometry', (e) => dispatchFieldPointerClick(e, stage, pageLayer));
+  stage.on('touchend.field-geometry', (e) => cancelEmulatedMouseEvents(e, stage));
+  stage.on('pointermove.field-geometry', (e) => {
+    // A finger scrolling over a field does not hover it, and would never report leaving it.
+    if (e.evt.pointerType !== 'touch') {
+      onHover(dispatchFieldHover(stage, pageLayer));
+    }
+  });
+  stage.on('mouseleave.field-geometry', () => onHover(dispatchFieldHover(stage, pageLayer, true)));
+};
+
 export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderData }) => {
   const { t, i18n } = useLingui();
   const { currentEnvelopeItem, contentImages, setCurrentEnvelopeItem, setRenderError } = useCurrentEnvelopeRender();
@@ -499,10 +710,8 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
         .exhaustive();
     };
 
-    // Not pointerdown: the dialog would mount and focus its input, then the browser's mousedown
-    // default action would move focus to <body>.
-    fieldGroup.off('pointerclick');
-    fieldGroup.on('pointerclick', handleFieldGroupClick);
+    fieldGroup.off(FIELD_POINTERCLICK_EVENT);
+    fieldGroup.on(FIELD_POINTERCLICK_EVENT, handleFieldGroupClick);
 
     fieldGroup.setAttr(IS_GROUP_NAVIGABLE_ATTR, Boolean(fieldToRender.groupId && !fieldToRender.fieldMeta?.readOnly));
   };
@@ -677,17 +886,13 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
     // Hover is resolved from whatever is under the pointer on every move, rather than from
     // per field enter and leave events, because Konva never reports the pointer leaving a
     // field which was re-rendered underneath it.
-    currentStage.on('mousemove', (event) => {
-      const fieldGroup = event.target.findAncestor('.field-group', true);
-
+    listenToFieldsByGeometry(currentStage, currentPageLayer, (fieldGroup) =>
       onCanvasPointer(
         fieldGroup
           ? { fieldId: Number(fieldGroup.id()), isGrouped: fieldGroup.getAttr(IS_GROUP_NAVIGABLE_ATTR) === true }
           : null,
-      );
-    });
-
-    currentStage.on('mouseleave', () => onCanvasPointer(null));
+      ),
+    );
   };
 
   /**
