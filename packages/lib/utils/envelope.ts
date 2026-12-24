@@ -238,6 +238,18 @@ export type EnvelopeItemPermissions = {
   canOrderBeChanged: boolean;
 };
 
+/**
+ * Contents are inserted into the PDF when the envelope is sent, so from PENDING
+ * onwards the bytes already contain them and the client must not draw them again.
+ */
+export const areContentsImprinted = (status: DocumentStatus) => {
+  return status !== DocumentStatus.DRAFT;
+};
+
+export const canContentBeChanged = (envelope: Pick<Envelope, 'status'>) => {
+  return envelope.status === DocumentStatus.DRAFT;
+};
+
 export const getEnvelopeItemPermissions = (
   envelope: Pick<Envelope, 'completedAt' | 'deletedAt' | 'type' | 'status'>,
   recipients: Pick<Recipient, 'role' | 'signingStatus' | 'sendStatus'>[],
@@ -286,4 +298,30 @@ export const getEnvelopeItemPermissions = (
       canOrderBeChanged: !hasActiveRecipients, // Only allow order changes if no active recipients.
     }))
     .exhaustive();
+};
+
+export const removePdfExtension = (fileName: string) => {
+  return fileName.replace(/\.pdf$/i, '');
+};
+
+type CopiedEnvelopeItemTitleOptions = {
+  customTitle?: string;
+  templateItemTitle: string;
+  envelopeTitle: string;
+};
+
+/**
+ * Template and envelope titles may carry `.pdf`, which is stripped so files aren't named
+ * `title.pdf.pdf`. A custom title is used as given. If everything strips to empty, the envelope
+ * title is kept as-is rather than leaving the item untitled.
+ */
+export const getCopiedEnvelopeItemTitle = ({
+  customTitle,
+  templateItemTitle,
+  envelopeTitle,
+}: CopiedEnvelopeItemTitleOptions) => {
+  const title =
+    customTitle?.trim() || removePdfExtension(templateItemTitle).trim() || removePdfExtension(envelopeTitle).trim();
+
+  return title || envelopeTitle;
 };

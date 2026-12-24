@@ -119,7 +119,7 @@ export default function DocumentPage({ params }: Route.ComponentProps) {
 
       <div className="flex flex-row justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="mt-4 block font-semibold text-2xl md:text-3xl" title={envelope.title}>
+          <h1 className="mt-4 block font-semibold text-2xl [overflow-wrap:anywhere] md:text-3xl" title={envelope.title}>
             {envelope.title}
           </h1>
 
@@ -160,6 +160,7 @@ export default function DocumentPage({ params }: Route.ComponentProps) {
               envelopeItems={envelope.envelopeItems}
               token={undefined}
               fields={envelope.fields}
+              contents={envelope.contents}
               signatures={fieldSignatures}
               recipients={envelope.recipients}
               overrideSettings={{

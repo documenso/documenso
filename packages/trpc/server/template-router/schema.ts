@@ -70,12 +70,20 @@ export const ZTemplateMetaUpsertSchema = z.object({
   allowDictateNextSigner: z.boolean().optional(),
 });
 
+// Not trimmed, so a V2 value is compared with the field's options exactly as signing does,
+// such as a dropdown option ending in a space. V1 values are trimmed when they are used.
+export const ZDirectTemplateSignedFieldValueSchema = ZSignFieldWithTokenMutationSchema.extend({
+  value: z.string().optional(),
+});
+
+export type TDirectTemplateSignedFieldValue = z.infer<typeof ZDirectTemplateSignedFieldValueSchema>;
+
 export const ZCreateDocumentFromDirectTemplateRequestSchema = z.object({
   directRecipientName: z.string().max(255).optional(),
   directRecipientEmail: zEmail().max(254),
   directTemplateToken: z.string().min(1),
   directTemplateExternalId: z.string().optional(),
-  signedFieldValues: z.array(ZSignFieldWithTokenMutationSchema),
+  signedFieldValues: z.array(ZDirectTemplateSignedFieldValueSchema),
   templateUpdatedAt: z.date(),
   nextSigner: z
     .object({
@@ -101,6 +109,12 @@ export const ZCreateDocumentFromTemplateRequestSchema = z.object({
     .boolean()
     .describe('Whether to create the document as pending and distribute it to recipients.')
     .optional(),
+  includeContents: z
+    .boolean()
+    .describe(
+      'Whether to copy the contents (text, shapes, images, etc.) from the template to the created document. Defaults to true.',
+    )
+    .optional(),
   customDocumentDataId: z
     .string()
     .describe(
@@ -109,13 +123,26 @@ export const ZCreateDocumentFromTemplateRequestSchema = z.object({
     .optional(),
   customDocumentData: z
     .array(
-      z.object({
-        documentDataId: z.string(),
-        envelopeItemId: z.string(),
-      }),
+      z
+        .object({
+          documentDataId: z
+            .string()
+            .min(1)
+            .optional()
+            .describe(
+              'The data ID of an alternative PDF for the envelope item. If not provided, the PDF attached to the template envelope item is used.',
+            ),
+          envelopeItemId: z.string(),
+          title: ZTemplateTitleSchema.optional().describe(
+            'The title for the created envelope item. Defaults to the template envelope item title. Required when documentDataId is omitted.',
+          ),
+        })
+        .refine((data) => data.documentDataId !== undefined || data.title !== undefined, {
+          message: 'Either documentDataId or title is required',
+        }),
     )
     .describe(
-      'The data IDs of alternative PDFs to use when creating the document. If not provided, the PDF attached to the template will be used.',
+      'Alternative PDFs and titles for the envelope items of the created document. If not provided, the PDFs and titles attached to the template will be used.',
     )
     .optional(),
 
@@ -279,7 +306,12 @@ export const ZUpdateTemplateResponseSchema = ZTemplateLiteSchema;
 
 export const ZFindTemplatesRequestSchema = ZFindSearchParamsSchema.extend({
   type: z.nativeEnum(TemplateType).describe('Filter templates by type.').optional(),
-  folderId: z.string().describe('The ID of the folder to filter templates by.').optional(),
+  folderId: z
+    .string()
+    .describe(
+      'The ID of the folder to filter templates by. When omitted, only root-level templates (not in any folder) are returned.',
+    )
+    .optional(),
 });
 
 export const ZFindOrganisationTemplatesRequestSchema = ZFindSearchParamsSchema;

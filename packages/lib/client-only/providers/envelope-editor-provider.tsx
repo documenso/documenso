@@ -22,8 +22,11 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, useS
 import { useSearchParams } from 'react-router';
 
 import type { TDocumentEmailSettings } from '../../types/document-email';
+import { PRESIGNED_ENVELOPE_CONTENT_ID_PREFIX } from '../../utils/embed-config';
 import { formatDocumentsPath, formatTemplatesPath } from '../../utils/teams';
 import { useAnalytics } from '../hooks/use-analytics';
+import type { TLocalContent } from '../hooks/use-editor-contents';
+import { useEditorContents } from '../hooks/use-editor-contents';
 import type { TLocalField } from '../hooks/use-editor-fields';
 import { useEditorFields } from '../hooks/use-editor-fields';
 import { useEditorRecipients } from '../hooks/use-editor-recipients';
@@ -31,7 +34,15 @@ import { useEnvelopeAutosave } from '../hooks/use-envelope-autosave';
 
 export type EnvelopeEditorStep = 'upload' | 'addFields' | 'preview';
 
+export type EnvelopeEditorTab = 'fields' | 'contents';
+
 type UpdateEnvelopePayload = Pick<TUpdateEnvelopeRequest, 'data' | 'meta'>;
+
+export type EnvelopeItemUpdate = {
+  envelopeItemId: string;
+  title?: string;
+  order?: number;
+};
 
 type SetRecipientsPayload = (TSetEnvelopeRecipientsRequest['recipients'][number] & {
   /**
@@ -62,10 +73,28 @@ type EnvelopeEditorProviderValue = {
   setRecipientsDebounced: (recipients: SetRecipientsPayload) => void;
   setRecipientsAsync: (recipients: SetRecipientsPayload) => Promise<void>;
 
+  /**
+   * Every item edit must go through here so they share one save queue.
+   */
+  updateEnvelopeItems: (updates: EnvelopeItemUpdate[]) => void;
+  updateEnvelopeItemsAsync: (updates: EnvelopeItemUpdate[]) => Promise<void>;
+
   getRecipientColorKey: (recipientId: number) => TRecipientColor;
 
   editorFields: ReturnType<typeof useEditorFields>;
+  editorContents: ReturnType<typeof useEditorContents>;
   editorRecipients: ReturnType<typeof useEditorRecipients>;
+
+  selectedEditorTab: EnvelopeEditorTab;
+  setSelectedEditorTab: (tab: EnvelopeEditorTab) => void;
+
+  /**
+   * The canvas drops its selection while this is set, so nothing floating
+   * over the page (the transformer, the action bar) sits under the
+   * placement click.
+   */
+  isPlacingItem: boolean;
+  setIsPlacingItem: (isPlacingItem: boolean) => void;
 
   isAutosaving: boolean;
   flushAutosave: () => Promise<TEditorEnvelope>;
@@ -83,7 +112,6 @@ type EnvelopeEditorProviderValue = {
   navigateToStep: (step: EnvelopeEditorStep) => void;
   syncEnvelope: () => Promise<void>;
 
-  registerExternalFlush: (key: string, flush: () => Promise<void>) => () => void;
   registerPendingMutation: (promise: Promise<unknown>) => void;
 
   organisationEmails?: { id: string; email: string }[];
@@ -155,6 +183,8 @@ export const EnvelopeEditorProvider = ({
 
   const [autosaveError, setAutosaveError] = useState<boolean>(false);
 
+  const [isPlacingItem, setIsPlacingItem] = useState(false);
+
   const isCscMode = IS_INSTANCE_CSC_MODE();
 
   /**
@@ -180,7 +210,8 @@ export const EnvelopeEditorProvider = ({
     };
   }, [isCscMode, providedEditorConfig]);
 
-  const externalFlushCallbacksRef = useRef<Map<string, () => Promise<void>>>(new Map());
+  const [selectedEditorTab, setSelectedEditorTab] = useState<EnvelopeEditorTab>('fields');
+
   const pendingMutationsRef = useRef<Set<Promise<unknown>>>(new Set());
 
   /**
@@ -218,14 +249,6 @@ export const EnvelopeEditorProvider = ({
     }
   };
 
-  const registerExternalFlush = useCallback((key: string, flush: () => Promise<void>) => {
-    externalFlushCallbacksRef.current.set(key, flush);
-
-    return () => {
-      externalFlushCallbacksRef.current.delete(key);
-    };
-  }, []);
-
   const registerPendingMutation = useCallback((promise: Promise<unknown>) => {
     pendingMutationsRef.current.add(promise);
 
@@ -238,7 +261,12 @@ export const EnvelopeEditorProvider = ({
 
   const editorFields = useEditorFields({
     envelope,
-    handleFieldsUpdate: (fields) => setFieldsDebounced(fields),
+    handleFieldsUpdate: (getFields) => setFieldsDebounced(getFields),
+  });
+
+  const editorContents = useEditorContents({
+    envelope,
+    handleContentsUpdate: (getContents) => setContentsDebounced(getContents),
   });
 
   const editorRecipients = useEditorRecipients({
@@ -247,7 +275,9 @@ export const EnvelopeEditorProvider = ({
 
   const setRecipientsMutation = trpc.envelope.recipient.set.useMutation();
   const setFieldsMutation = trpc.envelope.field.set.useMutation();
+  const setContentsMutation = trpc.envelope.content.set.useMutation();
   const updateEnvelopeMutation = trpc.envelope.update.useMutation();
+  const updateEnvelopeItemsMutation = trpc.envelope.item.updateMany.useMutation();
 
   /**
    * Handles debouncing the recipients updates to the server.
@@ -382,6 +412,73 @@ export const EnvelopeEditorProvider = ({
     await flushSetFields();
   };
 
+  const {
+    triggerSave: setContentsDebounced,
+    flush: flushSetContents,
+    isPending: isContentsMutationPending,
+  } = useEnvelopeAutosave(async (localContents: TLocalContent[]) => {
+    try {
+      let contents: TEditorEnvelopeContentWithFormId[] = [];
+
+      const currentEnvelope = getEnvelope();
+
+      if (!isEmbedded) {
+        const response = await setContentsMutation.mutateAsync({
+          envelopeId: currentEnvelope.id,
+          contents: localContents.map((content) => ({
+            id: content.id,
+            formId: content.formId,
+            envelopeItemId: content.envelopeItemId,
+            contentMeta: content.contentMeta,
+            dataContentId: content.dataContentId,
+          })),
+        });
+
+        contents = response.data;
+      } else {
+        contents = mapLocalContentsToContents({ envelope: currentEnvelope, localContents });
+      }
+
+      setEnvelope((prev) => ({
+        ...prev,
+        contents,
+      }));
+
+      setAutosaveError(false);
+
+      contents.forEach((content) => {
+        const localContent = localContents.find((localContent) => localContent.formId === content.formId);
+
+        if (!localContent) {
+          return;
+        }
+
+        editorContents.setContentPersistedIds(
+          localContent.formId,
+          { id: content.id, dataContentId: content.dataContentId },
+          localContent.dataContentId,
+        );
+      });
+    } catch (err) {
+      console.error(err);
+
+      analytics.captureException(err, {
+        source: isEmbedded ? 'embed' : 'editor',
+        location: 'autosave_contents',
+        envelopeId: envelope.id,
+      });
+
+      setAutosaveError(true);
+
+      toast({
+        title: t`Save failed`,
+        description: t`We encountered an error while attempting to save your changes. Your changes cannot be saved at this time.`,
+        variant: 'destructive',
+        duration: 7500,
+      });
+    }
+  }, 2000);
+
   /**
    * Handles debouncing the envelope updates to the server.
    *
@@ -437,6 +534,74 @@ export const EnvelopeEditorProvider = ({
       });
     }
   }, 1000);
+
+  // The payload is read when the save is sent, so it carries the latest edits. The response isn't
+  // written back: it would undo edits made while it was in flight. Embedded envelopes save on submit.
+  const {
+    triggerSave: updateEnvelopeItemsDebounced,
+    flush: flushUpdateEnvelopeItems,
+    isPending: isEnvelopeItemsMutationPending,
+  } = useEnvelopeAutosave(async (envelopeItems: TEditorEnvelope['envelopeItems']) => {
+    if (isEmbedded || envelopeItems.length === 0) {
+      return;
+    }
+
+    try {
+      await updateEnvelopeItemsMutation.mutateAsync({
+        envelopeId: getEnvelope().id,
+        data: envelopeItems.map((item) => ({
+          envelopeItemId: item.id,
+          order: item.order,
+          title: item.title,
+        })),
+      });
+
+      setAutosaveError(false);
+    } catch (err) {
+      console.error(err);
+
+      analytics.captureException(err, {
+        source: 'editor',
+        location: 'autosave_envelope_items',
+        envelopeId: envelope.id,
+      });
+
+      setAutosaveError(true);
+
+      toast({
+        title: t`Save failed`,
+        description: t`We encountered an error while attempting to save your changes. Your changes cannot be saved at this time.`,
+        variant: 'destructive',
+        duration: 7500,
+      });
+    }
+  }, 1000);
+
+  const updateEnvelopeItems = (updates: EnvelopeItemUpdate[]) => {
+    setEnvelope((prev) => ({
+      ...prev,
+      envelopeItems: prev.envelopeItems.map((item) => {
+        const update = updates.find(({ envelopeItemId }) => envelopeItemId === item.id);
+
+        if (!update) {
+          return item;
+        }
+
+        return {
+          ...item,
+          title: update.title ?? item.title,
+          order: update.order ?? item.order,
+        };
+      }),
+    }));
+
+    updateEnvelopeItemsDebounced(() => getEnvelope().envelopeItems);
+  };
+
+  const updateEnvelopeItemsAsync = async (updates: EnvelopeItemUpdate[]) => {
+    updateEnvelopeItems(updates);
+    await flushUpdateEnvelopeItems();
+  };
 
   const updateEnvelopeAsync = async (envelopeUpdates: UpdateEnvelopePayload) => {
     updateEnvelopeDebounced(envelopeUpdates);
@@ -502,6 +667,7 @@ export const EnvelopeEditorProvider = ({
       });
 
       editorFields.resetForm(fetchedEnvelopeData.data.fields);
+      editorContents.resetForm(fetchedEnvelopeData.data.contents);
     }
   };
 
@@ -510,8 +676,20 @@ export const EnvelopeEditorProvider = ({
   };
 
   const isAutosaving = useMemo(() => {
-    return isFieldsMutationPending || isRecipientsMutationPending || isEnvelopeMutationPending;
-  }, [isFieldsMutationPending, isRecipientsMutationPending, isEnvelopeMutationPending]);
+    return (
+      isFieldsMutationPending ||
+      isContentsMutationPending ||
+      isRecipientsMutationPending ||
+      isEnvelopeMutationPending ||
+      isEnvelopeItemsMutationPending
+    );
+  }, [
+    isFieldsMutationPending,
+    isContentsMutationPending,
+    isRecipientsMutationPending,
+    isEnvelopeMutationPending,
+    isEnvelopeItemsMutationPending,
+  ]);
 
   const relativePath = useMemo(() => {
     let documentRootPath = formatDocumentsPath(envelope.team.url);
@@ -567,14 +745,17 @@ export const EnvelopeEditorProvider = ({
     });
 
     editorFields.resetForm(currentEnvelope.fields);
+    editorContents.resetForm(currentEnvelope.contents);
   };
 
   const flushAutosave = async (): Promise<TEditorEnvelope> => {
-    await Promise.all([flushSetFields(), flushSetRecipients(), flushUpdateEnvelope()]);
-
-    // Flush all registered external flushes (e.g., upload page's debounced item updates).
-    const externalFlushes = Array.from(externalFlushCallbacksRef.current.values());
-    await Promise.all(externalFlushes.map(async (flush) => flush()));
+    await Promise.all([
+      flushSetFields(),
+      flushSetContents(),
+      flushSetRecipients(),
+      flushUpdateEnvelope(),
+      flushUpdateEnvelopeItems(),
+    ]);
 
     // Await all registered pending mutations (e.g., in-flight creates/deletes).
     // Use allSettled so a single failed mutation doesn't prevent awaiting the rest.
@@ -600,8 +781,15 @@ export const EnvelopeEditorProvider = ({
         updateEnvelopeAsync,
         setRecipientsDebounced,
         setRecipientsAsync,
+        updateEnvelopeItems,
+        updateEnvelopeItemsAsync,
         editorFields,
+        editorContents,
         editorRecipients,
+        selectedEditorTab,
+        setSelectedEditorTab,
+        isPlacingItem,
+        setIsPlacingItem,
         autosaveError,
         flushAutosave,
         isAutosaving,
@@ -609,7 +797,6 @@ export const EnvelopeEditorProvider = ({
         syncEnvelope,
         navigateToStep,
         resetForms,
-        registerExternalFlush,
         registerPendingMutation,
         organisationEmails,
       }}
@@ -668,6 +855,32 @@ const mapLocalRecipientsToRecipients = ({
   });
 };
 
+type TEditorEnvelopeContentWithFormId = TEditorEnvelope['contents'][number] & {
+  formId?: string;
+};
+
+type MapLocalContentsToContentsOptions = {
+  localContents: TLocalContent[];
+  envelope: TEditorEnvelope;
+};
+
+const mapLocalContentsToContents = ({
+  envelope,
+  localContents,
+}: MapLocalContentsToContentsOptions): TEditorEnvelopeContentWithFormId[] => {
+  return localContents.map((content) => {
+    return {
+      id: content.id ?? `${PRESIGNED_ENVELOPE_CONTENT_ID_PREFIX}${content.formId}`,
+      formId: content.formId,
+      envelopeId: envelope.id,
+      envelopeItemId: content.envelopeItemId,
+      contentMeta: content.contentMeta,
+      dataContentId: content.dataContentId,
+      data: content.data,
+    };
+  });
+};
+
 type MapLocalFieldsToFieldsOptions = {
   localFields: TLocalField[];
   envelope: TEditorEnvelope;
@@ -677,13 +890,7 @@ const mapLocalFieldsToFields = ({
   envelope,
   localFields,
 }: MapLocalFieldsToFieldsOptions): TSetEnvelopeFieldsResponse['data'] => {
-  let smallestFieldId = localFields.reduce((min, field) => {
-    if (field.id && field.id < min) {
-      return field.id;
-    }
-
-    return min;
-  }, -1);
+  let nextFieldId = Math.min(0, ...localFields.flatMap((field) => (field.id === undefined ? [] : [field.id]))) - 1;
 
   return localFields.map((field) => {
     const foundField = envelope.fields.find((envelopeField) => envelopeField.id === field.id);
@@ -691,8 +898,8 @@ const mapLocalFieldsToFields = ({
     let fieldId = field.id;
 
     if (fieldId === undefined) {
-      fieldId = smallestFieldId;
-      smallestFieldId--;
+      fieldId = nextFieldId;
+      nextFieldId--;
     }
 
     return {
@@ -711,6 +918,8 @@ const mapLocalFieldsToFields = ({
       inserted: foundField?.inserted || false,
       customText: foundField?.customText || '',
       fieldMeta: field.fieldMeta || null,
+      groupId: field.groupId ?? null,
+      externalId: field.externalId ?? null,
     };
   });
 };

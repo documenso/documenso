@@ -44,6 +44,7 @@ import { EmbedClientLoading } from './embed-client-loading';
 import { EmbedDocumentCompleted } from './embed-document-completed';
 import { EmbedDocumentFields } from './embed-document-fields';
 import { EmbedDocumentRejected } from './embed-document-rejected';
+import { usePersistEmbedSignature } from './use-persist-embed-signature';
 
 export type EmbedSignDocumentV1ClientPageProps = {
   token: string;
@@ -53,12 +54,13 @@ export type EmbedSignDocumentV1ClientPageProps = {
   recipient: RecipientWithFields;
   fields: Field[];
   completedFields: DocumentField[];
-  metadata?: DocumentMeta | null;
+  metadata: DocumentMeta;
   isCompleted?: boolean;
   isRejected?: boolean;
   hidePoweredBy?: boolean;
   allowWhitelabelling?: boolean;
   allRecipients?: RecipientWithFields[];
+  clientUserId?: string | null;
 };
 
 export const EmbedSignDocumentV1ClientPage = ({
@@ -75,12 +77,19 @@ export const EmbedSignDocumentV1ClientPage = ({
   hidePoweredBy = false,
   allowWhitelabelling = false,
   allRecipients = [],
+  clientUserId = null,
 }: EmbedSignDocumentV1ClientPageProps) => {
   const { _ } = useLingui();
   const { toast } = useToast();
   const analytics = useAnalytics();
 
   const { fullName, email, signature, setFullName, setEmail, setSignature } = useRequiredDocumentSigningContext();
+
+  const { persistSignature } = usePersistEmbedSignature({
+    token,
+    clientUserId,
+    initialSignature: signature,
+  });
 
   const [hasFinishedInit, setHasFinishedInit] = useState(false);
   const [hasDocumentLoaded, setHasDocumentLoaded] = useState(false);
@@ -99,6 +108,8 @@ export const EmbedSignDocumentV1ClientPage = ({
   const [_showOtherRecipientsCompletedFields, setShowOtherRecipientsCompletedFields] = useState(false);
 
   const [allowDocumentRejection, setAllowDocumentRejection] = useState(false);
+
+  const isDocumentRejectionAllowed = allowDocumentRejection && metadata.allowDocumentRejection;
 
   const selectedSigner = allRecipients.find((r) => r.id === selectedSignerId);
   const isAssistantMode = recipient.role === RecipientRole.ASSISTANT;
@@ -366,7 +377,7 @@ export const EmbedSignDocumentV1ClientPage = ({
         <div className="embed--Actions mb-4 flex w-full flex-row-reverse items-baseline justify-between">
           <DocumentSigningAttachmentsPopover envelopeId={envelopeId} token={token} />
 
-          {allowDocumentRejection && (
+          {isDocumentRejectionAllowed && (
             <DocumentSigningRejectDialog documentId={documentId} token={token} onRejected={onDocumentRejected} />
           )}
         </div>
@@ -544,10 +555,13 @@ export const EmbedSignDocumentV1ClientPage = ({
                             disableAnimation
                             fullName={fullName}
                             value={signature ?? ''}
-                            onChange={(v) => setSignature(v ?? '')}
-                            typedSignatureEnabled={metadata?.typedSignatureEnabled}
-                            uploadSignatureEnabled={metadata?.uploadSignatureEnabled}
-                            drawSignatureEnabled={metadata?.drawSignatureEnabled}
+                            onChange={(v) => {
+                              setSignature(v ?? '');
+                              persistSignature(v);
+                            }}
+                            typedSignatureEnabled={metadata.typedSignatureEnabled}
+                            uploadSignatureEnabled={metadata.uploadSignatureEnabled}
+                            drawSignatureEnabled={metadata.drawSignatureEnabled}
                           />
                         </div>
                       )}
@@ -565,7 +579,7 @@ export const EmbedSignDocumentV1ClientPage = ({
                   </Button>
                 ) : (
                   <Button
-                    className={allowDocumentRejection ? 'col-start-2' : 'col-span-2'}
+                    className={isDocumentRejectionAllowed ? 'col-start-2' : 'col-span-2'}
                     disabled={isThrottled}
                     loading={isSubmitting}
                     onClick={() => throttledOnCompleteClick()}
@@ -586,10 +600,10 @@ export const EmbedSignDocumentV1ClientPage = ({
           )}
 
           {/* Fields */}
-          <EmbedDocumentFields fields={fields} metadata={metadata} />
+          <EmbedDocumentFields fields={fields} metadata={metadata} onSignatureChanged={persistSignature} />
 
           {/* Completed fields */}
-          <DocumentReadOnlyFields documentMeta={metadata || undefined} fields={completedFields} />
+          <DocumentReadOnlyFields documentMeta={metadata} fields={completedFields} />
         </div>
 
         {!hidePoweredBy && (

@@ -1,5 +1,7 @@
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
-import { getEnvelopeItemPermissions, mapSecondaryIdToTemplateId } from '@documenso/lib/utils/envelope';
+import type { TEditorEnvelope } from '@documenso/lib/types/envelope-editor';
+import { getEnvelopeItemPermissions, removePdfExtension } from '@documenso/lib/utils/envelope';
+import { getRecipientsWithMissingFields } from '@documenso/lib/utils/recipients';
 import { Badge } from '@documenso/ui/primitives/badge';
 import { Button } from '@documenso/ui/primitives/button';
 import { Separator } from '@documenso/ui/primitives/separator';
@@ -14,11 +16,15 @@ import {
   SendIcon,
   SettingsIcon,
 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { match } from 'ts-pattern';
 
 import { EnvelopeDistributeDialog } from '~/components/dialogs/envelope-distribute-dialog';
+import {
+  EnvelopeMissingSignatureFieldDialog,
+  type EnvelopeMissingSignatureFieldDialogProps,
+} from '~/components/dialogs/envelope-missing-signature-field-dialog';
 import { EnvelopeRedistributeDialog } from '~/components/dialogs/envelope-redistribute-dialog';
 import { TemplateUseDialog } from '~/components/dialogs/template-use-dialog';
 import { BrandingLogo } from '~/components/general/branding-logo';
@@ -27,6 +33,10 @@ import { EmbeddedEditorAttachmentPopover } from '~/components/general/document/e
 import { EnvelopeEditorSettingsDialog } from '~/components/general/envelope-editor/envelope-editor-settings-dialog';
 
 import { TemplateDirectLinkBadge } from '../template/template-direct-link-badge';
+import {
+  EnvelopeItemMatchTitlePopover,
+  type EnvelopeItemMatchTitlePrompt,
+} from './envelope-editor-match-title-popover';
 import { EnvelopeItemTitleInput } from './envelope-editor-title-input';
 
 export default function EnvelopeEditorHeader() {
@@ -55,16 +65,94 @@ export default function EnvelopeEditorHeader() {
     [envelope, envelope.recipients],
   );
 
+  const [matchTitlePrompt, setMatchTitlePrompt] = useState<EnvelopeItemMatchTitlePrompt | null>(null);
+
+  useEffect(() => {
+    if (!matchTitlePrompt) {
+      return;
+    }
+
+    const [envelopeItem] = envelope.envelopeItems;
+
+    if (envelope.envelopeItems.length !== 1 || envelopeItem.id !== matchTitlePrompt.envelopeItemId) {
+      setMatchTitlePrompt(null);
+      return;
+    }
+
+    const currentTitle = removePdfExtension(envelopeItem.title);
+
+    if (currentTitle === matchTitlePrompt.newTitle) {
+      setMatchTitlePrompt(null);
+      return;
+    }
+
+    if (currentTitle !== matchTitlePrompt.currentTitle) {
+      setMatchTitlePrompt((prev) => (prev ? { ...prev, currentTitle } : null));
+    }
+  }, [envelope.envelopeItems, matchTitlePrompt]);
+
+  // Downloads and emails are named after the envelope item, not the envelope.
+  const onEnvelopeTitleCommit = (title: string) => {
+    if (envelope.envelopeItems.length !== 1 || !editorConfig.envelopeItems?.allowConfigureTitle) {
+      setMatchTitlePrompt(null);
+      return;
+    }
+
+    const [envelopeItem] = envelope.envelopeItems;
+
+    // Uploaded envelopes keep `.pdf` in their title, and emails add it back to the file name.
+    const currentTitle = removePdfExtension(envelopeItem.title);
+    const newTitle = removePdfExtension(title).trim();
+
+    if (newTitle.length === 0 || currentTitle === newTitle) {
+      setMatchTitlePrompt(null);
+      return;
+    }
+
+    setMatchTitlePrompt({ envelopeItemId: envelopeItem.id, currentTitle, newTitle });
+  };
+
+  const [pendingEmbeddedSave, setPendingEmbeddedSave] = useState<{
+    signers: EnvelopeMissingSignatureFieldDialogProps['signers'];
+    save: () => void;
+  } | null>(null);
+
+  // Embedded templates are saved without the server send-time check, and a template
+  // whose signer has no signature field fails later with a bare 404 when used.
+  // Warn instead of blocking so hosts that add fields later can still save.
+  const saveEmbeddedEnvelope = (latestEnvelope: TEditorEnvelope, save: () => void) => {
+    const signersMissingSignatureFields =
+      latestEnvelope.type === EnvelopeType.TEMPLATE
+        ? getRecipientsWithMissingFields(
+            latestEnvelope.recipients.map((recipient, index) => ({
+              ...recipient,
+              index,
+            })),
+            latestEnvelope.fields,
+          )
+        : [];
+
+    if (signersMissingSignatureFields.length > 0) {
+      setPendingEmbeddedSave({
+        signers: signersMissingSignatureFields,
+        save,
+      });
+      return;
+    }
+
+    save();
+  };
+
   const handleCreateEmbeddedEnvelope = async () => {
     const latestEnvelope = await flushAutosave();
 
-    embedded?.onCreate?.(latestEnvelope);
+    saveEmbeddedEnvelope(latestEnvelope, () => embedded?.onCreate?.(latestEnvelope));
   };
 
   const handleUpdateEmbeddedEnvelope = async () => {
     const latestEnvelope = await flushAutosave();
 
-    embedded?.onUpdate?.(latestEnvelope);
+    saveEmbeddedEnvelope(latestEnvelope, () => embedded?.onUpdate?.(latestEnvelope));
   };
 
   return (
@@ -81,19 +169,22 @@ export default function EnvelopeEditorHeader() {
           <Separator orientation="vertical" className="h-6 shrink-0" />
 
           <div className="flex min-w-0 items-center space-x-2">
-            <EnvelopeItemTitleInput
-              dataTestId="envelope-title-input"
-              disabled={!envelopeItemPermissions.canTitleBeChanged || !allowConfigureEnvelopeTitle}
-              value={envelope.title}
-              onChange={(title) => {
-                updateEnvelope({
-                  data: {
-                    title,
-                  },
-                });
-              }}
-              placeholder={t`Envelope Title`}
-            />
+            <EnvelopeItemMatchTitlePopover prompt={matchTitlePrompt} onClose={() => setMatchTitlePrompt(null)}>
+              <EnvelopeItemTitleInput
+                dataTestId="envelope-title-input"
+                disabled={!envelopeItemPermissions.canTitleBeChanged || !allowConfigureEnvelopeTitle}
+                value={envelope.title}
+                onChange={(title) => {
+                  updateEnvelope({
+                    data: {
+                      title,
+                    },
+                  });
+                }}
+                onCommit={onEnvelopeTitleCommit}
+                placeholder={t`Envelope Title`}
+              />
+            </EnvelopeItemMatchTitlePopover>
 
             {envelope.type === EnvelopeType.TEMPLATE && (
               <>
@@ -222,7 +313,6 @@ export default function EnvelopeEditorHeader() {
             .with({ isEmbedded: false, isTemplate: true, allowDistributing: true }, () => (
               <TemplateUseDialog
                 envelopeId={envelope.id}
-                templateId={mapSecondaryIdToTemplateId(envelope.secondaryId)}
                 templateSigningOrder={envelope.documentMeta?.signingOrder}
                 recipients={envelope.recipients}
                 documentRootPath={relativePath.documentRootPath}
@@ -247,6 +337,19 @@ export default function EnvelopeEditorHeader() {
               {isDocument ? <Trans>Update Document</Trans> : <Trans>Update Template</Trans>}
             </Button>
           )}
+
+          <EnvelopeMissingSignatureFieldDialog
+            signers={pendingEmbeddedSave?.signers ?? []}
+            onOpenChange={(open) => {
+              if (!open) {
+                setPendingEmbeddedSave(null);
+              }
+            }}
+            onProceed={() => {
+              pendingEmbeddedSave?.save();
+              setPendingEmbeddedSave(null);
+            }}
+          />
         </div>
       </div>
     </nav>

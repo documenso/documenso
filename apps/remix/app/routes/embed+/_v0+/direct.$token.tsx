@@ -11,12 +11,14 @@ import { assertSenderNotDisabled } from '@documenso/lib/server-only/user/assert-
 import { DocumentAccessAuth } from '@documenso/lib/types/document-auth';
 import { fireAndForget } from '@documenso/lib/universal/fire-and-forget';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
+import { getRecipientsWithMissingFields } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
 import { data } from 'react-router';
 import { match } from 'ts-pattern';
 
 import { EmbedDirectTemplateClientPage } from '~/components/embed/embed-direct-template-client-page';
 import { EmbedSignDocumentV2ClientPage } from '~/components/embed/embed-document-signing-page-v2';
+import type { DirectTemplateInvalidReason } from '~/components/general/direct-template/direct-template-invalid-page';
 import { DocumentSigningAuthProvider } from '~/components/general/document-signing/document-signing-auth-provider';
 import { DocumentSigningProvider } from '~/components/general/document-signing/document-signing-provider';
 import { DocumentSigningRecipientProvider } from '~/components/general/document-signing/document-signing-recipient-provider';
@@ -70,7 +72,7 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
   const isAccessAuthValid = derivedRecipientAccessAuth.every((auth) =>
     match(auth)
       .with(DocumentAccessAuth.ACCOUNT, () => !!user)
-      .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => false) // Not supported for direct links
+      .with(DocumentAccessAuth.TWO_FACTOR_AUTH, DocumentAccessAuth.EXTERNAL_TWO_FACTOR_AUTH, () => false) // Not supported for direct links
       .exhaustive(),
   );
 
@@ -91,6 +93,18 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
 
   if (!recipient) {
     throw new Response('Not found', { status: 404 });
+  }
+
+  if (getRecipientsWithMissingFields(template.recipients, template.fields).length > 0) {
+    throw data(
+      {
+        type: 'embed-direct-template-invalid',
+        reason: 'MISSING_SIGNATURE_FIELD',
+      },
+      {
+        status: 400,
+      },
+    );
   }
 
   const fields = template.fields.filter((field) => field.recipientId === directTemplateRecipientId);
@@ -161,6 +175,24 @@ async function handleV2Loader({ params, request }: Route.LoaderArgs) {
         } as const;
       }
 
+      const invalidReason = match(error.code)
+        .returnType<DirectTemplateInvalidReason | null>()
+        .with(AppErrorCode.MISSING_SIGNATURE_FIELD, () => 'MISSING_SIGNATURE_FIELD')
+        .with('MISSING_CONTENT_IMAGE', () => 'MISSING_CONTENT_IMAGE')
+        .otherwise(() => null);
+
+      if (invalidReason) {
+        throw data(
+          {
+            type: 'embed-direct-template-invalid',
+            reason: invalidReason,
+          },
+          {
+            status: 400,
+          },
+        );
+      }
+
       throw new Response('Not Found', { status: 404 });
     });
 
@@ -202,7 +234,7 @@ async function handleV2Loader({ params, request }: Route.LoaderArgs) {
   const isAccessAuthValid = derivedRecipientAccessAuth.every((accesssAuth) =>
     match(accesssAuth)
       .with(DocumentAccessAuth.ACCOUNT, () => user && user.email === recipient.email)
-      .with(DocumentAccessAuth.TWO_FACTOR_AUTH, () => false) // Not supported for direct links
+      .with(DocumentAccessAuth.TWO_FACTOR_AUTH, DocumentAccessAuth.EXTERNAL_TWO_FACTOR_AUTH, () => false) // Not supported for direct links
       .exhaustive(),
   );
 
@@ -374,6 +406,7 @@ const EmbedDirectTemplatePageV2 = ({ data }: { data: Awaited<ReturnType<typeof h
           version="current"
           envelope={envelope}
           envelopeItems={envelope.envelopeItems}
+          contents={envelope.contents}
           token={recipient.token}
         >
           <EmbedSignDocumentV2ClientPage

@@ -150,7 +150,7 @@ export default function TemplatePage({ params }: Route.ComponentProps) {
       </div>
 
       <div className="min-w-0">
-        <h1 className="mt-4 block font-semibold text-2xl md:text-3xl" title={envelope.title}>
+        <h1 className="mt-4 block font-semibold text-2xl [overflow-wrap:anywhere] md:text-3xl" title={envelope.title}>
           {envelope.title}
         </h1>
 
@@ -176,6 +176,7 @@ export default function TemplatePage({ params }: Route.ComponentProps) {
               envelopeItems={envelope.envelopeItems}
               token={undefined}
               fields={envelope.fields}
+              contents={envelope.contents}
               recipients={envelope.recipients}
               overrideSettings={{
                 showRecipientTooltip: true,
@@ -255,7 +256,6 @@ export default function TemplatePage({ params }: Route.ComponentProps) {
               <div className="mt-4 border-t px-4 pt-4">
                 <TemplateUseDialog
                   envelopeId={envelope.id}
-                  templateId={mapSecondaryIdToTemplateId(envelope.secondaryId)}
                   templateSigningOrder={envelope.documentMeta?.signingOrder}
                   recipients={envelope.recipients}
                   documentRootPath={documentRootPath}

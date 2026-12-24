@@ -64,9 +64,11 @@ export default function EmbedPlaygroundPage() {
     allowConfigureExpirationPeriod: true,
     allowConfigureEmailSender: true,
     allowConfigureEmailReplyTo: true,
+    allowConfigureDocumentRejection: true,
   });
 
   const [actionsFeatures, setActionsFeatures] = useState({
+    allowContents: true,
     allowAttachments: true,
     allowDistributing: false,
     allowDirectLink: false,

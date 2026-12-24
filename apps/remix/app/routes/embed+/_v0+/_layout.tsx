@@ -11,6 +11,7 @@ import { EmbedDocumentWaitingForTurn } from '~/components/embed/embed-document-w
 import { EmbedPaywall } from '~/components/embed/embed-paywall';
 import { EmbedRecipientExpired } from '~/components/embed/embed-recipient-expired';
 import { EmbedSenderDisabled } from '~/components/embed/embed-sender-disabled';
+import { DirectTemplateInvalidPageView } from '~/components/general/direct-template/direct-template-invalid-page';
 
 // Note: CSP (`frame-ancestors *`), `Referrer-Policy`, and
 // `X-Content-Type-Options` are now emitted globally by
@@ -43,6 +44,7 @@ export function ErrorBoundary() {
         'embed-sender-disabled',
         'embed-document-rejected',
         'embed-document-completed',
+        'embed-direct-template-invalid',
       ].includes(error.data?.type);
 
     if (isExpectedEmbedResponse) {
@@ -85,6 +87,10 @@ export function ErrorBoundary() {
     // !: Not used at the moment, may be removed in the future.
     if (error.status === 403 && error.data.type === 'embed-document-completed') {
       return <EmbedDocumentCompleted name={error.data.name} signature={error.data.signature} />;
+    }
+
+    if (error.status === 400 && error.data.type === 'embed-direct-template-invalid') {
+      return <DirectTemplateInvalidPageView reason={error.data.reason} />;
     }
   }
 

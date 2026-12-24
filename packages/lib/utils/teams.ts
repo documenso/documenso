@@ -182,6 +182,7 @@ export const generateDefaultTeamSettings = (): Omit<TeamGlobalSettings, 'id' | '
     documentTimezone: null,
     documentDateFormat: null,
     delegateDocumentOwnership: null,
+    allowDocumentRejection: null,
 
     includeSenderDetails: null,
     includeSigningCertificate: null,
@@ -242,8 +243,4 @@ export const extractDerivedTeamSettings = (
 
 export const isMemberManagerOrAbove = (role: TeamMemberRole) => {
   return role === TeamMemberRole.ADMIN || role === TeamMemberRole.MANAGER;
-};
-
-export const isMemberAdmin = (role: TeamMemberRole) => {
-  return role === TeamMemberRole.ADMIN;
 };

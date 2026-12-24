@@ -57,7 +57,7 @@ const getTransport = (): Transporter => {
     return createTransport(
       MailChannelsTransport.makeTransport({
         apiKey: env('NEXT_PRIVATE_MAILCHANNELS_API_KEY'),
-        endpoint: env('NEXT_PRIVATE_MAILCHANNELS_ENDPOINT'),
+        endpoint: env('NEXT_PRIVATE_MAILCHANNELS_ENDPOINT') || undefined,
       }),
     );
   }
@@ -84,7 +84,7 @@ const getTransport = (): Transporter => {
       port: Number(env('NEXT_PRIVATE_SMTP_PORT')) || 587,
       secure: env('NEXT_PRIVATE_SMTP_SECURE') === 'true',
       auth: {
-        user: env('NEXT_PRIVATE_SMTP_APIKEY_USER') ?? 'apikey',
+        user: env('NEXT_PRIVATE_SMTP_APIKEY_USER') || 'apikey',
         pass: env('NEXT_PRIVATE_SMTP_APIKEY') ?? '',
       },
     });

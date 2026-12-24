@@ -318,13 +318,15 @@ export const findDocuments = async ({
           ),
       )
       .with(ExtendedDocumentStatus.EXPIRED, () =>
-        qb.where((eb) =>
-          eb.and([
-            personalDeletedFilter(eb),
-            hasExpiredRecipient(eb),
-            eb.or([eb('Envelope.userId', '=', user.id), recipientExists(eb, user.email)]),
-          ]),
-        ),
+        qb
+          .where('Envelope.status', '=', sql.lit(ExtendedDocumentStatus.PENDING))
+          .where((eb) =>
+            eb.and([
+              personalDeletedFilter(eb),
+              hasExpiredRecipient(eb),
+              eb.or([eb('Envelope.userId', '=', user.id), recipientExists(eb, user.email)]),
+            ]),
+          ),
       )
       .exhaustive();
   };
@@ -477,7 +479,7 @@ export const findDocuments = async ({
         }),
       )
       .with(ExtendedDocumentStatus.EXPIRED, () =>
-        qb.where((eb) => {
+        qb.where('Envelope.status', '=', sql.lit(ExtendedDocumentStatus.PENDING)).where((eb) => {
           const accessBranches = [eb('Envelope.teamId', '=', teamData.id)];
 
           if (teamEmail) {
@@ -510,7 +512,11 @@ export const findDocuments = async ({
   const offset = Math.max(page - 1, 0) * perPage;
 
   // Data query: paginated, executed directly via Kysely query builder
-  const dataQuery = filteredQuery.orderBy(`Envelope.${orderByColumn}`, orderByDirection).limit(perPage).offset(offset);
+  const dataQuery = filteredQuery
+    .orderBy(`Envelope.${orderByColumn}`, orderByDirection)
+    .orderBy('Envelope.id', orderByDirection)
+    .limit(perPage)
+    .offset(offset);
 
   // Count query: either windowed (fast, capped) or full (exact, for API consumers).
   const baseCountQuery = filteredQuery.clearSelect().select('Envelope.id');

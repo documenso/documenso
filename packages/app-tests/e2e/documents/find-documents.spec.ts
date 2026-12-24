@@ -167,9 +167,12 @@ test.describe('Find Documents UI - Personal Context', () => {
     await expect(page.getByRole('link', { name: 'Annual Budget Plan', exact: true })).not.toBeVisible();
   });
 
-  test('should reset pagination when the search query changes', async ({ page }) => {
+  test('search resets the page and stays active when paginating', async ({ page }) => {
     const { user: owner, team } = await seedUser();
 
+    await seedDraftDocument(owner, team.id, [], {
+      createDocumentOptions: { title: 'Quarterly Report 2023' },
+    });
     await seedDraftDocument(owner, team.id, [], {
       createDocumentOptions: { title: 'Quarterly Report 2024' },
     });
@@ -181,13 +184,19 @@ test.describe('Find Documents UI - Personal Context', () => {
     await apiSignin({
       page,
       email: owner.email,
-      redirectPath: `/t/${team.url}/documents?page=2&perPage=1`,
+      redirectPath: `/t/${team.url}/documents?page=3&perPage=1`,
     });
 
     await page.getByPlaceholder('Search documents...').fill('Quarterly');
     await page.waitForURL((url) => url.searchParams.get('query') === 'Quarterly' && !url.searchParams.has('page'));
 
     await expect(page.getByRole('link', { name: 'Quarterly Report 2024' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Go to next page' }).click();
+    await expect(page).toHaveURL(
+      (url) => url.searchParams.get('page') === '2' && url.searchParams.get('query') === 'Quarterly',
+    );
+    await expect(page.getByRole('link', { name: 'Quarterly Report 2023' })).toBeVisible();
   });
 
   test('should not show deleted documents', async ({ page }) => {
@@ -1245,9 +1254,33 @@ test.describe('Find Documents UI - Rejected and Expired Tabs', () => {
     await expect(page.getByRole('link', { name: 'Active Doc' })).not.toBeVisible();
   });
 
-  test('expired tab excludes signed and CC recipients', async ({ page }) => {
+  test('expired tab excludes signed and CC recipients and rejected documents', async ({ page }) => {
     const { user: owner, team } = await seedUser();
     const { user: recipient } = await seedUser();
+    const { user: rejecter } = await seedUser();
+
+    // One recipient rejected, the other's link expired unsigned — the document is Rejected, not Expired.
+    const rejectedDoc = await seedPendingDocument(owner, team.id, [rejecter, recipient], {
+      createDocumentOptions: { title: 'Expired Rejected Doc' },
+    });
+    await prisma.envelope.update({
+      where: { id: rejectedDoc.id },
+      data: { status: DocumentStatus.REJECTED },
+    });
+    await prisma.recipient.updateMany({
+      where: {
+        envelopeId: rejectedDoc.id,
+        email: rejecter.email,
+      },
+      data: { signingStatus: SigningStatus.REJECTED },
+    });
+    await prisma.recipient.updateMany({
+      where: {
+        envelopeId: rejectedDoc.id,
+        email: recipient.email,
+      },
+      data: { expiresAt: PAST },
+    });
 
     // Expired but already signed — must NOT count as expired.
     const signedDoc = await seedPendingDocument(owner, team.id, [recipient], {
@@ -1286,6 +1319,7 @@ test.describe('Find Documents UI - Rejected and Expired Tabs', () => {
     await expect(page.getByRole('link', { name: 'Expired Valid Doc' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Expired Signed Doc' })).not.toBeVisible();
     await expect(page.getByRole('link', { name: 'Expired CC Doc' })).not.toBeVisible();
+    await expect(page.getByRole('link', { name: 'Expired Rejected Doc' })).not.toBeVisible();
   });
 
   test('rejected and expired tabs show tailored empty states when nothing matches', async ({ page }) => {
@@ -1305,5 +1339,38 @@ test.describe('Find Documents UI - Rejected and Expired Tabs', () => {
     // count === 0 asserts the empty-document-state is visible.
     await checkDocumentTabCount(page, 'Rejected', 0);
     await checkDocumentTabCount(page, 'Expired', 0);
+  });
+
+  test('expired recipients are not offered a sign action in the documents and inbox tables', async ({ page }) => {
+    const { user: owner, team } = await seedUser();
+
+    const expiredDoc = await seedPendingDocument(owner, team.id, [owner], {
+      createDocumentOptions: { title: 'Self Expired Doc' },
+    });
+    await prisma.recipient.updateMany({
+      where: { envelopeId: expiredDoc.id },
+      data: { expiresAt: PAST },
+    });
+
+    await seedPendingDocument(owner, team.id, [owner], {
+      createDocumentOptions: { title: 'Self Active Doc' },
+    });
+
+    await apiSignin({
+      page,
+      email: owner.email,
+      redirectPath: `/t/${team.url}/documents`,
+    });
+
+    for (const path of [`/t/${team.url}/documents`, '/inbox']) {
+      await page.goto(path);
+
+      const expiredRow = page.getByRole('row').filter({ hasText: 'Self Expired Doc' });
+      const activeRow = page.getByRole('row').filter({ hasText: 'Self Active Doc' });
+
+      await expect(expiredRow.getByRole('button', { name: 'Expired' })).toBeDisabled();
+      await expect(expiredRow.getByRole('link', { name: 'Sign', exact: true })).toHaveCount(0);
+      await expect(activeRow.getByRole('link', { name: 'Sign', exact: true })).toBeVisible();
+    }
   });
 });
