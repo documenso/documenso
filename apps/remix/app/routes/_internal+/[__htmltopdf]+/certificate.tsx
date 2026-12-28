@@ -6,7 +6,10 @@ import { decryptSecondaryData } from '@documenso/lib/server-only/crypto/decrypt'
 import { getDocumentCertificateAuditLogs } from '@documenso/lib/server-only/document/get-document-certificate-audit-logs';
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
-import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
+import {
+  CERTIFICATE_AUTH_LEVEL_MESSAGES,
+  resolveCertificateAuthLevel,
+} from '@documenso/lib/utils/certificate-auth-level';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { getTranslations } from '@documenso/lib/utils/i18n';
 import { Card, CardContent } from '@documenso/ui/primitives/card';
@@ -17,8 +20,6 @@ import { Trans } from '@lingui/react/macro';
 import { EnvelopeType, FieldType, SigningStatus } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { redirect } from 'react-router';
-import { prop, sortBy } from 'remeda';
-import { match } from 'ts-pattern';
 import { UAParser } from 'ua-parser-js';
 import { renderSVG } from 'uqr';
 
@@ -133,48 +134,15 @@ export default function SigningCertificate({ loaderData }: Route.ComponentProps)
       return 'Unknown';
     }
 
-    const extractedAuthMethods = extractDocumentAuthMethods({
+    const authLevel = resolveCertificateAuthLevel({
+      recipientId: recipient.id,
       documentAuth: document.authOptions,
       recipientAuth: recipient.authOptions,
+      fieldInsertedLogs: auditLogs.DOCUMENT_FIELD_INSERTED,
+      access2FAValidatedLogs: auditLogs.DOCUMENT_ACCESS_AUTH_2FA_VALIDATED,
     });
 
-    const insertedAuditLogsWithFieldAuth = sortBy(
-      auditLogs.DOCUMENT_FIELD_INSERTED.filter(
-        (log) => log.data.recipientId === recipient.id && log.data.fieldSecurity,
-      ),
-      [prop('createdAt'), 'desc'],
-    );
-
-    const actionAuthMethod = insertedAuditLogsWithFieldAuth.at(0)?.data?.fieldSecurity?.type;
-
-    let authLevel = match(actionAuthMethod)
-      .with('ACCOUNT', () => _(msg`Account Re-Authentication`))
-      .with('TWO_FACTOR_AUTH', () => _(msg`Two-Factor Re-Authentication`))
-      .with('PASSWORD', () => _(msg`Password Re-Authentication`))
-      .with('PASSKEY', () => _(msg`Passkey Re-Authentication`))
-      .with('EXPLICIT_NONE', () => _(msg`Email`))
-      .with(undefined, () => null)
-      .exhaustive();
-
-    if (!authLevel) {
-      // The recipient chooses the 2FA method at completion, so only the audit log knows whether it was external.
-      const usedExternal2FA = auditLogs.DOCUMENT_ACCESS_AUTH_2FA_VALIDATED.some(
-        (log) => log.data.recipientId === recipientId && log.data.method === 'external',
-      );
-
-      const accessAuthMethod = usedExternal2FA
-        ? 'EXTERNAL_TWO_FACTOR_AUTH'
-        : extractedAuthMethods.derivedRecipientAccessAuth.find((method) => method !== 'EXTERNAL_TWO_FACTOR_AUTH');
-
-      authLevel = match(accessAuthMethod)
-        .with('ACCOUNT', () => _(msg`Account Authentication`))
-        .with('TWO_FACTOR_AUTH', () => _(msg`Two-Factor Authentication`))
-        .with('EXTERNAL_TWO_FACTOR_AUTH', () => _(msg`External Two-Factor Authentication`))
-        .with(undefined, () => _(msg`Email`))
-        .exhaustive();
-    }
-
-    return authLevel;
+    return _(CERTIFICATE_AUTH_LEVEL_MESSAGES[authLevel]);
   };
 
   const getRecipientAuditLogs = (recipientId: number) => {

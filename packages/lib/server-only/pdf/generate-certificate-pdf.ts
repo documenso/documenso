@@ -1,14 +1,11 @@
 import { PDF } from '@libpdf/core';
 import { i18n } from '@lingui/core';
-import { msg } from '@lingui/core/macro';
 import type { DocumentMeta, Envelope, Field, Recipient, Signature } from '@prisma/client';
 import { FieldType } from '@prisma/client';
-import { prop, sortBy } from 'remeda';
-import { match } from 'ts-pattern';
 
 import { ZSupportedLanguageCodeSchema } from '../../constants/i18n';
 import type { TDocumentAuditLogBaseSchema } from '../../types/document-audit-logs';
-import { extractDocumentAuthMethods } from '../../utils/document-auth';
+import { CERTIFICATE_AUTH_LEVEL_MESSAGES, resolveCertificateAuthLevel } from '../../utils/certificate-auth-level';
 import { getTranslations } from '../../utils/i18n';
 import { getDocumentCertificateAuditLogs } from '../document/get-document-certificate-audit-logs';
 import { getOrganisationClaimByTeamId } from '../organisation/get-organisation-claims';
@@ -84,46 +81,17 @@ export const generateCertificatePdf = async (options: GenerateCertificatePdfOpti
         'DOCUMENT_RECIPIENT_REJECTED'
       ].find((log) => log.type === 'DOCUMENT_RECIPIENT_REJECTED' && log.data.recipientId === recipientId);
 
-      const extractedAuthMethods = extractDocumentAuthMethods({
-        documentAuth: envelope.authOptions,
-        recipientAuth: recipient.authOptions,
-      });
-
-      const insertedAuditLogsWithFieldAuth = sortBy(
-        auditLogs.DOCUMENT_FIELD_INSERTED.filter(
-          (log) => log.data.recipientId === recipient.id && log.data.fieldSecurity,
-        ),
-        [prop('createdAt'), 'desc'],
+      const authLevel = i18n._(
+        CERTIFICATE_AUTH_LEVEL_MESSAGES[
+          resolveCertificateAuthLevel({
+            recipientId,
+            documentAuth: envelope.authOptions,
+            recipientAuth: recipient.authOptions,
+            fieldInsertedLogs: auditLogs.DOCUMENT_FIELD_INSERTED,
+            access2FAValidatedLogs: auditLogs.DOCUMENT_ACCESS_AUTH_2FA_VALIDATED,
+          })
+        ],
       );
-
-      const actionAuthMethod = insertedAuditLogsWithFieldAuth.at(0)?.data?.fieldSecurity?.type;
-
-      let authLevel = match(actionAuthMethod)
-        .with('ACCOUNT', () => i18n._(msg`Account Re-Authentication`))
-        .with('TWO_FACTOR_AUTH', () => i18n._(msg`Two-Factor Re-Authentication`))
-        .with('PASSWORD', () => i18n._(msg`Password Re-Authentication`))
-        .with('PASSKEY', () => i18n._(msg`Passkey Re-Authentication`))
-        .with('EXPLICIT_NONE', () => i18n._(msg`Email`))
-        .with(undefined, () => null)
-        .exhaustive();
-
-      if (!authLevel) {
-        // The recipient chooses the 2FA method at completion, so only the audit log knows whether it was external.
-        const usedExternal2FA = auditLogs.DOCUMENT_ACCESS_AUTH_2FA_VALIDATED.some(
-          (log) => log.data.recipientId === recipientId && log.data.method === 'external',
-        );
-
-        const accessAuthMethod = usedExternal2FA
-          ? 'EXTERNAL_TWO_FACTOR_AUTH'
-          : extractedAuthMethods.derivedRecipientAccessAuth.find((method) => method !== 'EXTERNAL_TWO_FACTOR_AUTH');
-
-        authLevel = match(accessAuthMethod)
-          .with('ACCOUNT', () => i18n._(msg`Account Authentication`))
-          .with('TWO_FACTOR_AUTH', () => i18n._(msg`Two-Factor Authentication`))
-          .with('EXTERNAL_TWO_FACTOR_AUTH', () => i18n._(msg`External Two-Factor Authentication`))
-          .with(undefined, () => i18n._(msg`Email`))
-          .exhaustive();
-      }
 
       return {
         id: recipient.id,
