@@ -18,6 +18,9 @@
     <a href="https://documen.so/live">Upcoming Releases</a>
     ·
     <a href="https://documen.so/roadmap">Roadmap</a>
+    <br />
+    <br />
+    <a href="README.ja.md">日本語</a>
   </p>
 </p>
 
