@@ -6,7 +6,7 @@ import { z } from 'zod';
 export const ZAddSubjectFormSchema = z.object({
   meta: z.object({
     emailId: z.string().nullable(),
-    emailReplyTo: z.preprocess((val) => (val === '' ? null : val), zEmail().nullable()),
+    emailReplyTo: z.preprocess((val) => (val === '' ? null : val), zEmail().nullable().optional()),
     // emailReplyName: z.string().optional(),
     subject: z.string(),
     message: z.string(),
