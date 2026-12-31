@@ -90,6 +90,27 @@ export const isPrivateUrl = (url: string): boolean => {
       return isPrivateUrl(`http://${ipv4}`);
     }
 
+    // IPv4-translated IPv6, dotted form (e.g. ::ffff:0:127.0.0.1). The
+    // ::ffff:0:0/96 prefix carries one more hextet than the mapped form, so it
+    // needs its own checks - `new URL()` normalizes it to the hex form below.
+    const v4TranslatedDotted = normalizedHost.match(/^::ffff:0:(\d+\.\d+\.\d+\.\d+)$/i);
+
+    if (v4TranslatedDotted) {
+      return isPrivateUrl(`http://${v4TranslatedDotted[1]}`);
+    }
+
+    // IPv4-translated IPv6, hex form (e.g. ::ffff:0:7f00:1 for
+    // ::ffff:0:127.0.0.1). Same embedded-IPv4 decode as the mapped form.
+    const v4TranslatedHex = normalizedHost.match(/^::ffff:0:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+
+    if (v4TranslatedHex) {
+      const high = parseInt(v4TranslatedHex[1], 16);
+      const low = parseInt(v4TranslatedHex[2], 16);
+      const ipv4 = [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.');
+
+      return isPrivateUrl(`http://${ipv4}`);
+    }
+
     // IPv4-compatible IPv6, dotted form (e.g. ::127.0.0.1). RFC 4291 §2.5.5.1
     // defines ::/96 as IPv4-compatible. `new URL()` normalizes it to the hex
     // form below, but check the dotted form as well for completeness.

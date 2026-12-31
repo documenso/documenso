@@ -120,6 +120,25 @@ describe('isPrivateUrl', () => {
       expect(isPrivateUrl('http://[::1.1.1.1]')).toBe(false);
       expect(isPrivateUrl('http://[::808:808]')).toBe(false);
     });
+
+    it('should detect private IPv4-translated IPv6 addresses (::ffff:0:0/96)', () => {
+      // `new URL()` normalizes "::ffff:0:127.0.0.1" to "::ffff:0:7f00:1" -
+      // three hextets after "::ffff:" rather than the two of the mapped form -
+      // so the mapped regexes never see it. The embedded IPv4 must still be
+      // decoded and re-checked or loopback/metadata hosts slip through.
+      expect(isPrivateUrl('http://[::ffff:0:127.0.0.1]')).toBe(true);
+      expect(isPrivateUrl('http://[::ffff:0:169.254.169.254]')).toBe(true);
+      expect(isPrivateUrl('http://[::ffff:0:10.0.0.1]')).toBe(true);
+      expect(isPrivateUrl('http://[::ffff:0:192.168.1.1]')).toBe(true);
+      expect(isPrivateUrl('http://[::ffff:0:7f00:1]')).toBe(true);
+      expect(isPrivateUrl('http://[::ffff:0:a9fe:a9fe]')).toBe(true);
+      expect(isPrivateUrl('http://[::ffff:0:a00:1]')).toBe(true);
+    });
+
+    it('should still allow public IPv4-translated IPv6 addresses', () => {
+      expect(isPrivateUrl('http://[::ffff:0:8.8.8.8]')).toBe(false);
+      expect(isPrivateUrl('http://[::ffff:0:808:808]')).toBe(false);
+    });
   });
 
   describe('public URLs', () => {
