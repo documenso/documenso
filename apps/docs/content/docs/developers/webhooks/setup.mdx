@@ -23,6 +23,14 @@ Common use cases include:
   Webhooks are available for teams only. Personal accounts cannot configure webhooks.
 </Callout>
 
+## Webhooks and Document Visibility
+
+<Callout type="warn">
+  Webhooks run on behalf of the team and are not bound by [document visibility](/docs/users/documents/advanced/document-visibility). They receive every subscribed
+  event for every team document, including "Admins only" documents. Payloads include recipient
+  signing tokens. Only team admins and managers can manage webhooks and view their call logs.
+</Callout>
+
 ## Creating a Webhook Endpoint
 
 Before configuring a webhook in Documenso, you need an endpoint that can receive HTTP POST requests. Here's a minimal example:
