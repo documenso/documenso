@@ -24,6 +24,11 @@ test('[ORGANISATIONS]: manage document preferences', async ({ page }) => {
   await page.getByRole('combobox').filter({ hasText: 'English' }).click();
   await page.getByRole('option', { name: 'German' }).click();
 
+  // The organisation has nothing above it to inherit from, so the language list must not offer it.
+  await page.getByTestId('document-language-trigger').click();
+  await expect(page.getByRole('option', { name: /inherit from organi[sz]ation/i })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
   // Set default timezone
   await page.getByRole('combobox').filter({ hasText: 'Local timezone' }).click();
   await page.getByRole('option', { name: 'Australia/Perth' }).click();
