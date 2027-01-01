@@ -100,7 +100,9 @@ export const resendDocument = async ({ id, userId, recipients, teamId, requestMe
   });
 
   if (!envelope) {
-    throw new Error('Document not found');
+    throw new AppError(AppErrorCode.NOT_FOUND, {
+      message: 'Document not found',
+    });
   }
 
   if (envelope.recipients.length === 0) {

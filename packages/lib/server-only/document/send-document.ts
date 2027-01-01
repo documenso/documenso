@@ -173,7 +173,9 @@ export const sendDocument = async ({
   });
 
   if (!envelope) {
-    throw new Error('Document not found');
+    throw new AppError(AppErrorCode.NOT_FOUND, {
+      message: 'Document not found',
+    });
   }
 
   if (envelope.recipients.length === 0) {
@@ -220,7 +222,9 @@ export const sendDocument = async ({
   }
 
   if (envelope.envelopeItems.length === 0) {
-    throw new Error('Missing envelope items');
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'Missing envelope items',
+    });
   }
 
   if (envelope.formValues && envelope.status === DocumentStatus.DRAFT) {
