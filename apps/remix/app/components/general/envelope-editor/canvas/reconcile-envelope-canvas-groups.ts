@@ -9,7 +9,21 @@ type ReconcileEnvelopeCanvasGroupsOptions<T> = {
 
   items: T[];
   getRenderId: (item: T) => string;
-  render: (item: T) => void;
+  shouldRender?: (item: T, existingGroup: Konva.Group) => boolean;
+  onRemove?: (renderId: string) => void;
+  render: (item: T, existingGroup?: Konva.Group) => void;
+};
+
+export const getEnvelopeCanvasGroupsById = (layer: Konva.Layer, groupName: string) => {
+  const groupsById = new Map<string, Konva.Group>();
+
+  for (const child of layer.getChildren()) {
+    if (child instanceof Konva.Group && child.name() === groupName) {
+      groupsById.set(child.id(), child);
+    }
+  }
+
+  return groupsById;
 };
 
 export const reconcileEnvelopeCanvasGroups = <T>({
@@ -17,19 +31,35 @@ export const reconcileEnvelopeCanvasGroups = <T>({
   groupName,
   items,
   getRenderId,
+  shouldRender,
+  onRemove,
   render,
 }: ReconcileEnvelopeCanvasGroupsOptions<T>) => {
+  const existingGroupsById = getEnvelopeCanvasGroupsById(layer, groupName);
   const renderIds = new Set(items.map(getRenderId));
 
-  layer.find('Group').forEach((group) => {
-    if (group.name() === groupName && !renderIds.has(group.id())) {
+  let hasChanged = false;
+
+  for (const [id, group] of existingGroupsById) {
+    if (!renderIds.has(id)) {
       group.destroy();
+      onRemove?.(id);
+      hasChanged = true;
     }
-  });
+  }
 
   for (const item of items) {
-    render(item);
+    const existingGroup = existingGroupsById.get(getRenderId(item));
+
+    if (existingGroup && shouldRender && !shouldRender(item, existingGroup)) {
+      continue;
+    }
+
+    render(item, existingGroup);
+    hasChanged = true;
   }
+
+  return hasChanged;
 };
 
 export const getLiveEnvelopeCanvasGroups = (groups: Konva.Group[], isOnPage: (renderId: string) => boolean) => {
@@ -73,9 +103,11 @@ export const syncEditorSelectionToCanvas = ({
       return;
     }
 
-    const groupToSelect = layer.findOne(`#${editorFormId}`);
+    const groupToSelect = layer
+      .getChildren()
+      .find((node): node is Konva.Group => node instanceof Konva.Group && node.id() === editorFormId);
 
-    if (groupToSelect instanceof Konva.Group) {
+    if (groupToSelect) {
       select(kind, [groupToSelect]);
     }
 

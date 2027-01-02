@@ -1,5 +1,5 @@
 import { getBoundingClientRect } from '@documenso/lib/client-only/get-bounding-client-rect';
-import { useDocumentElement } from '@documenso/lib/client-only/hooks/use-document-element';
+import { useDocumentElement, usePlacementPreview } from '@documenso/lib/client-only/hooks/use-document-element';
 import { getPdfPagesCount, PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
 import { type TFieldMetaSchema, ZFieldMetaSchema } from '@documenso/lib/types/field-meta';
 import type { TRecipientLite } from '@documenso/lib/types/recipient';
@@ -131,11 +131,6 @@ export const ConfigureFieldsView = ({
     () => recipients.find((r) => r.signingStatus === SigningStatus.NOT_SIGNED) || null,
   );
   const [selectedField, setSelectedField] = useState<FieldType | null>(null);
-  const [isFieldWithinBounds, setIsFieldWithinBounds] = useState(false);
-  const [coords, setCoords] = useState({
-    x: 0,
-    y: 0,
-  });
   const [activeFieldId, setActiveFieldId] = useState<string | null>(null);
   const [lastActiveField, setLastActiveField] = useState<TConfigureFieldsFormSchema['fields'][0] | null>(null);
   const [fieldClipboard, setFieldClipboard] = useState<TConfigureFieldsFormSchema['fields'][0] | null>(null);
@@ -256,24 +251,6 @@ export const ConfigureFieldsView = ({
   useHotkeys(['ctrl+v', 'meta+v'], (evt) => onFieldPaste(evt));
   useHotkeys(['ctrl+d', 'meta+d'], (evt) => onFieldCopy(evt, { duplicate: true }));
 
-  const onMouseMove = useCallback(
-    (event: MouseEvent) => {
-      if (!selectedField) {
-        return;
-      }
-
-      setIsFieldWithinBounds(
-        isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, fieldBounds.current.width, fieldBounds.current.height),
-      );
-
-      setCoords({
-        x: event.clientX - fieldBounds.current.width / 2,
-        y: event.clientY - fieldBounds.current.height / 2,
-      });
-    },
-    [isWithinPageBounds, selectedField],
-  );
-
   const onMouseClick = useCallback(
     (event: MouseEvent) => {
       if (!selectedField || !selectedRecipient) {
@@ -282,10 +259,7 @@ export const ConfigureFieldsView = ({
 
       const $page = getPage(event, PDF_VIEWER_PAGE_SELECTOR);
 
-      if (
-        !$page ||
-        !isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, fieldBounds.current.width, fieldBounds.current.height)
-      ) {
+      if (!$page || !isWithinPageBounds(event, $page, fieldBounds.current.width, fieldBounds.current.height)) {
         return;
       }
 
@@ -330,6 +304,13 @@ export const ConfigureFieldsView = ({
     },
     [append, getPage, isWithinPageBounds, selectedField, selectedRecipient],
   );
+
+  const { previewRef, isWithinBounds: isFieldWithinBounds } = usePlacementPreview({
+    isActive: selectedField !== null,
+    pageSelector: PDF_VIEWER_PAGE_SELECTOR,
+    boundsRef: fieldBounds,
+    onPlace: onMouseClick,
+  });
 
   const onFieldResize = useCallback(
     (node: HTMLElement, index: number) => {
@@ -394,42 +375,6 @@ export const ConfigureFieldsView = ({
     },
     [localFields, update],
   );
-
-  useEffect(() => {
-    if (selectedField) {
-      window.addEventListener('mousemove', onMouseMove);
-      window.addEventListener('mouseup', onMouseClick);
-    }
-
-    return () => {
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseClick);
-    };
-  }, [onMouseClick, onMouseMove, selectedField]);
-
-  useEffect(() => {
-    const observer = new MutationObserver((_mutations) => {
-      const $page = document.querySelector(PDF_VIEWER_PAGE_SELECTOR);
-
-      if (!$page) {
-        return;
-      }
-
-      fieldBounds.current = {
-        height: Math.max(DEFAULT_HEIGHT_PX),
-        width: Math.max(DEFAULT_WIDTH_PX),
-      };
-    });
-
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
 
   // Close drawer when a field is selected on mobile
   useEffect(() => {
@@ -502,23 +447,26 @@ export const ConfigureFieldsView = ({
           <div className="relative">
             {selectedField && (
               <div
-                className={cn(
-                  'pointer-events-none fixed z-50 flex cursor-pointer flex-col items-center justify-center bg-white text-muted-foreground transition duration-200 [container-type:size] dark:text-muted',
-                  selectedRecipientStyles.base,
-                  {
-                    '-rotate-6 scale-90 opacity-50 dark:bg-black/20': !isFieldWithinBounds,
-                    'dark:text-black/60': isFieldWithinBounds,
-                  },
-                  selectedField === 'SIGNATURE' && 'font-signature',
-                )}
+                ref={previewRef}
+                className="pointer-events-none invisible fixed top-0 left-0 z-50 data-[ready=true]:visible"
                 style={{
-                  top: coords.y,
-                  left: coords.x,
                   height: fieldBounds.current.height,
                   width: fieldBounds.current.width,
                 }}
               >
-                <span className="text-[clamp(0.425rem,25cqw,0.825rem)]">{_(FRIENDLY_FIELD_TYPE[selectedField])}</span>
+                <div
+                  className={cn(
+                    'flex h-full w-full cursor-pointer flex-col items-center justify-center bg-white text-muted-foreground transition duration-200 [container-type:size] dark:text-muted',
+                    selectedRecipientStyles.base,
+                    {
+                      '-rotate-6 scale-90 opacity-50 dark:bg-black/20': !isFieldWithinBounds,
+                      'dark:text-black/60': isFieldWithinBounds,
+                    },
+                    selectedField === 'SIGNATURE' && 'font-signature',
+                  )}
+                >
+                  <span className="text-[clamp(0.425rem,25cqw,0.825rem)]">{_(FRIENDLY_FIELD_TYPE[selectedField])}</span>
+                </div>
               </div>
             )}
 

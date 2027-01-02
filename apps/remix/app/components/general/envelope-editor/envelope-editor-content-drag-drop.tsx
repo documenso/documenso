@@ -1,7 +1,7 @@
 import { getBoundingClientRect } from '@documenso/lib/client-only/get-bounding-client-rect';
-import { useDocumentElement } from '@documenso/lib/client-only/hooks/use-document-element';
-import { useLatestRef } from '@documenso/lib/client-only/hooks/use-latest-ref';
+import { useDocumentElement, usePlacementPreview } from '@documenso/lib/client-only/hooks/use-document-element';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
+import { useCurrentEnvelopeRender } from '@documenso/lib/client-only/providers/envelope-render-provider';
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
 import {
@@ -27,7 +27,7 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { DocumentStatus } from '@prisma/client';
 import type { LucideIcon } from 'lucide-react';
 import { HighlighterIcon, ImageIcon, ScanLineIcon, SquareIcon, TextIcon } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { match } from 'ts-pattern';
 
 const MIN_HEIGHT_PX = 12;
@@ -84,14 +84,19 @@ type EnvelopeEditorContentDragDropProps = {
 
 export const EnvelopeEditorContentDragDrop = ({ selectedEnvelopeItemId }: EnvelopeEditorContentDragDropProps) => {
   const { envelope, editorContents, setIsPlacingItem } = useCurrentEnvelopeEditor();
+  const { viewerControls } = useCurrentEnvelopeRender();
 
   const organisation = useCurrentOrganisation();
 
   const { t } = useLingui();
 
-  const contentLimits = resolveEnvelopeContentLimits(
-    editorContents.localContents.map((content) => content.contentMeta.type),
-    organisation.organisationClaim,
+  const contentLimits = useMemo(
+    () =>
+      resolveEnvelopeContentLimits(
+        editorContents.localContents.map((content) => content.contentMeta.type),
+        organisation.organisationClaim,
+      ),
+    [editorContents.localContents, organisation.organisationClaim],
   );
 
   const [selectedContent, setSelectedContent] = useState<ContentDragDropItem | null>(null);
@@ -107,30 +112,24 @@ export const EnvelopeEditorContentDragDrop = ({ selectedEnvelopeItemId }: Envelo
 
   const { isWithinPageBounds, getPage } = useDocumentElement();
 
-  const [isContentWithinBounds, setIsContentWithinBounds] = useState(false);
-  const [coords, setCoords] = useState({
-    x: 0,
-    y: 0,
+  const [dragBounds, setDragBounds] = useState({
+    width: DEFAULT_WIDTH_PX,
+    height: DEFAULT_HEIGHT_PX,
   });
 
-  const contentBounds = useRef({
-    height: 0,
-    width: 0,
-  });
+  const contentBounds = useRef(dragBounds);
+  contentBounds.current = dragBounds;
 
-  const onMouseMove = useCallback(
-    (event: MouseEvent) => {
-      setIsContentWithinBounds(
-        isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, contentBounds.current.width, contentBounds.current.height),
-      );
+  useEffect(() => {
+    const $page = document.querySelector(PDF_VIEWER_PAGE_SELECTOR);
 
-      setCoords({
-        x: event.clientX - contentBounds.current.width / 2,
-        y: event.clientY - contentBounds.current.height / 2,
-      });
-    },
-    [isWithinPageBounds],
-  );
+    const nextBounds = $page
+      ? resolveDragBounds(selectedContent, $page)
+      : { width: DEFAULT_WIDTH_PX, height: DEFAULT_HEIGHT_PX };
+
+    contentBounds.current = nextBounds;
+    setDragBounds(nextBounds);
+  }, [selectedContent, viewerControls.zoom, selectedEnvelopeItemId]);
 
   const onMouseClick = useCallback(
     (event: MouseEvent) => {
@@ -140,10 +139,7 @@ export const EnvelopeEditorContentDragDrop = ({ selectedEnvelopeItemId }: Envelo
 
       const $page = getPage(event, PDF_VIEWER_PAGE_SELECTOR);
 
-      if (
-        !$page ||
-        !isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, contentBounds.current.width, contentBounds.current.height)
-      ) {
+      if (!$page || !isWithinPageBounds(event, $page, contentBounds.current.width, contentBounds.current.height)) {
         setSelectedContent(null);
         return;
       }
@@ -173,52 +169,17 @@ export const EnvelopeEditorContentDragDrop = ({ selectedEnvelopeItemId }: Envelo
         }),
       });
 
-      setIsContentWithinBounds(false);
       setSelectedContent(null);
     },
-    [isWithinPageBounds, selectedContent, selectedEnvelopeItemId, getPage, editorContents],
+    [getPage, isWithinPageBounds, selectedContent, selectedEnvelopeItemId, editorContents],
   );
 
-  const selectedContentRef = useLatestRef(selectedContent);
-
-  useEffect(() => {
-    const observer = new MutationObserver((_mutations) => {
-      const $page = document.querySelector(PDF_VIEWER_PAGE_SELECTOR);
-
-      if (!$page) {
-        return;
-      }
-
-      contentBounds.current = resolveDragBounds(selectedContentRef.current, $page);
-    });
-
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (selectedContent) {
-      const $page = document.querySelector(PDF_VIEWER_PAGE_SELECTOR);
-
-      if ($page) {
-        contentBounds.current = resolveDragBounds(selectedContent, $page);
-      }
-
-      window.addEventListener('mousemove', onMouseMove);
-      window.addEventListener('mouseup', onMouseClick);
-    }
-
-    return () => {
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseClick);
-    };
-  }, [onMouseClick, onMouseMove, selectedContent]);
+  const { previewRef, isWithinBounds: isContentWithinBounds } = usePlacementPreview({
+    isActive: selectedContent !== null,
+    pageSelector: PDF_VIEWER_PAGE_SELECTOR,
+    boundsRef: contentBounds,
+    onPlace: onMouseClick,
+  });
 
   if (!canContentBeChanged(envelope)) {
     return (
@@ -285,22 +246,25 @@ export const EnvelopeEditorContentDragDrop = ({ selectedEnvelopeItemId }: Envelo
 
       {selectedContent && (
         <div
-          className={cn(
-            'pointer-events-none fixed z-50 flex cursor-pointer flex-col items-center justify-center rounded-[2px] bg-white font-noto text-muted-foreground ring-2 transition duration-200 [container-type:size] dark:text-muted',
-            getRecipientColorStyles('green').base,
-            {
-              '-rotate-6 scale-90 opacity-50 dark:bg-black/20': !isContentWithinBounds,
-              'dark:text-black/60': isContentWithinBounds,
-            },
-          )}
+          ref={previewRef}
+          className="pointer-events-none invisible fixed top-0 left-0 z-50 data-[ready=true]:visible"
           style={{
-            top: coords.y,
-            left: coords.x,
-            height: contentBounds.current.height,
-            width: contentBounds.current.width,
+            height: dragBounds.height,
+            width: dragBounds.width,
           }}
         >
-          <span className="text-[clamp(0.425rem,25cqw,0.825rem)]">{t(selectedContent.name)}</span>
+          <div
+            className={cn(
+              'flex h-full w-full cursor-pointer flex-col items-center justify-center rounded-[2px] bg-white font-noto text-muted-foreground ring-2 transition duration-200 [container-type:size] dark:text-muted',
+              getRecipientColorStyles('green').base,
+              {
+                '-rotate-6 scale-90 opacity-50 dark:bg-black/20': !isContentWithinBounds,
+                'dark:text-black/60': isContentWithinBounds,
+              },
+            )}
+          >
+            <span className="text-[clamp(0.425rem,25cqw,0.825rem)]">{t(selectedContent.name)}</span>
+          </div>
         </div>
       )}
     </>

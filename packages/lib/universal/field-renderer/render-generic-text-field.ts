@@ -24,7 +24,7 @@ import { calculateFieldPosition } from './field-renderer';
 const DEFAULT_TEXT_X_PADDING = 6;
 
 const upsertFieldText = (field: FieldToRender, options: RenderFieldElementOptions) => {
-  const { pageWidth, pageHeight, mode = 'edit', pageLayer, translations } = options;
+  const { pageWidth, pageHeight, mode = 'edit', translations } = options;
 
   const { fieldX, fieldY, fieldWidth, fieldHeight } = calculateFieldPosition(field, pageWidth, pageHeight);
 
@@ -33,13 +33,11 @@ const upsertFieldText = (field: FieldToRender, options: RenderFieldElementOption
 
   const fieldTypeName = translations?.[field.type] || field.type;
 
-  const fieldText: Konva.Text =
-    pageLayer.findOne(`#${field.renderId}-text`) ||
-    new Konva.Text({
-      id: `${field.renderId}-text`,
-      name: 'field-text',
-      listening: false,
-    });
+  const fieldText = new Konva.Text({
+    id: `${field.renderId}-text`,
+    name: 'field-text',
+    listening: false,
+  });
 
   // Calculate text positioning based on alignment
   const textX = 0;
@@ -164,10 +162,8 @@ export const renderGenericTextFieldElement = (field: FieldToRender, options: Ren
   const { pageWidth, pageHeight } = options;
   const fieldMeta = field.fieldMeta as GenericTextFieldTypeMetas | undefined;
 
-  const isFirstRender = !pageLayer.findOne(`#${field.renderId}`);
-
   // Clear previous children and listeners to re-render fresh.
-  const fieldGroup = upsertFieldGroup(field, options);
+  const { fieldGroup, isFirstRender } = upsertFieldGroup(field, options);
   fieldGroup.removeChildren();
   fieldGroup.off('transform');
 

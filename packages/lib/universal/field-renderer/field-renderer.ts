@@ -43,6 +43,7 @@ export type RenderFieldElementOptions = {
   color?: TRecipientColor;
   fieldCanvasStyle?: FieldCanvasStyle;
   translations: Record<FieldType, string> | null;
+  existingFieldGroup?: Konva.Group;
 };
 
 export type FieldCanvasStyle = {

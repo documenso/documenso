@@ -221,9 +221,7 @@ const createFieldSignature = (field: FieldToRender, options: RenderFieldElementO
 export const renderSignatureFieldElement = (field: FieldToRender, options: RenderFieldElementOptions) => {
   const { mode = 'edit', pageLayer, pageWidth, pageHeight, color } = options;
 
-  const isFirstRender = !pageLayer.findOne(`#${field.renderId}`);
-
-  const fieldGroup = upsertFieldGroup(field, options);
+  const { fieldGroup, isFirstRender } = upsertFieldGroup(field, options);
 
   // Clear previous children and listeners to re-render fresh.
   fieldGroup.removeChildren();

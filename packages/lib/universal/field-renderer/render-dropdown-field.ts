@@ -55,10 +55,8 @@ export const renderDropdownFieldElement = (field: FieldToRender, options: Render
 
   let selectedValue = translations?.[FieldType.DROPDOWN] || 'Select Option';
 
-  const isFirstRender = !pageLayer.findOne(`#${field.renderId}`);
-
   // Clear previous children to re-render fresh.
-  const fieldGroup = upsertFieldGroup(field, options);
+  const { fieldGroup, isFirstRender } = upsertFieldGroup(field, options);
   fieldGroup.removeChildren();
   fieldGroup.off('transform');
 

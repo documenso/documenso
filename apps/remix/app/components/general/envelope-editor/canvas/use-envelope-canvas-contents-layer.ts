@@ -24,7 +24,7 @@ import { getClientSideContentTranslations } from '@documenso/lib/utils/envelope-
 import type { PercentageBox } from '@documenso/lib/utils/geometry';
 import { getRecipientColorStyles } from '@documenso/ui/lib/recipient-colors';
 import { useLingui } from '@lingui/react/macro';
-import Konva from 'konva';
+import type Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { useEffect, useMemo } from 'react';
 
@@ -32,6 +32,7 @@ import type { ContentDragDropItem } from '../envelope-editor-content-drag-drop';
 import type { EnvelopeCanvas, EnvelopeCanvasBox } from './envelope-canvas-types';
 import { ENVELOPE_CANVAS_GROUP_NAMES } from './envelope-canvas-types';
 import {
+  getEnvelopeCanvasGroupsById,
   getLiveEnvelopeCanvasGroups,
   reconcileEnvelopeCanvasGroups,
   syncEditorSelectionToCanvas,
@@ -204,10 +205,12 @@ export const useEnvelopeCanvasContentsLayer = ({
       return;
     }
 
-    const groups = localPageContents.flatMap((content) => {
-      const group = layer.findOne(`#${content.formId}`);
+    const groupsById = getEnvelopeCanvasGroupsById(layer, ENVELOPE_CANVAS_GROUP_NAMES.content);
 
-      return group instanceof Konva.Group ? [group] : [];
+    const groups = localPageContents.flatMap((content) => {
+      const group = groupsById.get(content.formId);
+
+      return group ? [group] : [];
     });
 
     if (selectedEditorTab === 'contents') {

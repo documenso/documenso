@@ -27,6 +27,7 @@ type RenderFieldOptions = {
   scale: number;
   editable?: boolean;
   fieldCanvasStyleCache?: FieldCanvasStyleCache;
+  existingFieldGroup?: Konva.Group;
 };
 
 export const renderField = ({
@@ -40,6 +41,7 @@ export const renderField = ({
   editable,
   color,
   fieldCanvasStyleCache,
+  existingFieldGroup,
 }: RenderFieldOptions) => {
   const options = {
     pageLayer,
@@ -51,6 +53,7 @@ export const renderField = ({
     editable,
     scale,
     fieldCanvasStyle: resolveFieldCanvasStyle(field, mode, fieldCanvasStyleCache),
+    existingFieldGroup,
   };
 
   // If the generic text field element array changes, update the `GenericTextFieldTypeMetas` type

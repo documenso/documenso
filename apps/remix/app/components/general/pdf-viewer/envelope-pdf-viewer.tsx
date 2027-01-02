@@ -59,7 +59,7 @@ export const EnvelopePdfViewer = ({
   return (
     <>
       <PDFViewerLazy
-        key={`${currentEnvelopeItem.envelopeId}-${currentEnvelopeItem.id}`}
+        key={currentEnvelopeItem.envelopeId}
         {...props}
         className={cn('h-full w-full', className)}
         data={currentEnvelopeItem.data}
