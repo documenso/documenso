@@ -67,6 +67,12 @@ The `document owner` (the user who created the document) always has access to th
 
 The `recipient` (the user who receives the document for signature, approval, etc.) also has access to the document, regardless of the document's visibility settings. This means that even if a document is set to "Admins only", the recipient can still view and sign the document.
 
+<Callout type="warning">
+  Document visibility does not apply to [team webhooks](/docs/developers/webhooks/setup#webhooks-and-document-visibility). Webhooks receive
+  events for every team document, including "Admins only" documents. Team admins and managers can
+  manage webhooks and view their call logs.
+</Callout>
+
 ## Examples
 
 Each example uses the same team: **Alice** (Admin), **Mark** (Manager), and three Members: **Mia**, **Sam**, and **Leo**. Select a visibility option to see who can access the document.
@@ -114,7 +120,7 @@ Mia creates a document and adds Leo as a recipient. The team's default visibilit
 </Tabs>
 
 <Callout type="tip">
-  **Need to send a private document?** Set document visibility to **Admins only**. Only you, assigned recipients, and team admins can access it.
+  **Need to send a private document?** Set document visibility to **Admins only**. Only you, assigned recipients, and team admins can access it in Documenso. Team webhooks still receive its events.
 </Callout>
 
 ## See Also
