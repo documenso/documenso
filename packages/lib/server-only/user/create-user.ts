@@ -1,6 +1,7 @@
 import { prisma } from '@documenso/prisma';
 import { hash } from '@node-rs/bcrypt';
 import type { User } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 
 import { SALT_ROUNDS } from '../../constants/auth';
 import { AppError, AppErrorCode } from '../../errors/app-error';
@@ -23,17 +24,32 @@ export const createUser = async ({ name, email, password, signature }: CreateUse
   });
 
   if (userExists) {
-    throw new AppError(AppErrorCode.ALREADY_EXISTS);
+    throw new AppError(AppErrorCode.ALREADY_EXISTS, {
+      statusCode: 400,
+    });
   }
 
-  const user = await prisma.user.create({
-    data: {
-      name,
-      email: email.toLowerCase(),
-      password: hashedPassword, // Todo: (RR7) Drop password.
-      signature,
-    },
-  });
+  const user = await prisma.user
+    .create({
+      data: {
+        name,
+        email: email.toLowerCase(),
+        password: hashedPassword, // Todo: (RR7) Drop password.
+        signature,
+      },
+    })
+    .catch((err) => {
+      // The pre-check above is not atomic: a concurrent signup can insert the
+      // same email between the check and the insert. The unique constraint is
+      // the source of truth, so surface its violation as the same error.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new AppError(AppErrorCode.ALREADY_EXISTS, {
+          statusCode: 400,
+        });
+      }
+
+      throw err;
+    });
 
   await onCreateUserHook(user).catch((err) => {
     // Todo: (RR7) Add logging.
