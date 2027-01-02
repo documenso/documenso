@@ -154,8 +154,10 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmai
     }
   }
 
+  const envelopeItemsToAttach = emailSettings.attachDocument ? envelope.envelopeItems : [];
+
   const completedDocumentEmailAttachments = await Promise.all(
-    envelope.envelopeItems.map(async (envelopeItem) => {
+    envelopeItemsToAttach.map(async (envelopeItem) => {
       const file = await getFileServerSide(envelopeItem.documentData);
 
       // Use the envelope title for version 1, and the envelope item title for version 2.
