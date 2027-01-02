@@ -1,4 +1,5 @@
-import { defineConfig, devices } from '@playwright/test';
+import fs from 'node:fs';
+import { defineConfig, devices, type ReporterDescription } from '@playwright/test';
 import dotenv from 'dotenv';
 import os from 'os';
 import path from 'path';
@@ -24,6 +25,24 @@ ENV_FILES.forEach((file) => {
   });
 });
 
+const timingsFile = path.join(__dirname, 'timings.json');
+const shouldUseFlakinessReporter = Boolean(process.env.CI) || process.argv.some((arg) => arg.startsWith('--shard'));
+
+const flakinessReporter: ReporterDescription = [
+  '@flakiness/playwright',
+  {
+    disableUpload: true,
+    outputFolder: path.join(__dirname, 'flakiness-report'),
+    ...(fs.existsSync(timingsFile)
+      ? {
+          shardBalancing: {
+            timingsFile,
+          },
+        }
+      : {}),
+  },
+];
+
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
@@ -37,7 +56,7 @@ export default defineConfig({
   /* Retry on CI only */
   retries: process.env.CI ? 4 : 1,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
-  reporter: [['html'], ['list']],
+  reporter: [['html'], ['list'], ...(shouldUseFlakinessReporter ? [flakinessReporter] : [])],
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */
