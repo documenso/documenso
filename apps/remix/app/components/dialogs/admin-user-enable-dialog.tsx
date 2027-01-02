@@ -65,7 +65,9 @@ export const AdminUserEnableDialog = ({ className, userToEnable }: AdminUserEnab
     <div className={className}>
       <Alert className="flex flex-col items-center justify-between gap-4 p-6 md:flex-row" variant="neutral">
         <div>
-          <AlertTitle>Enable Account</AlertTitle>
+          <AlertTitle>
+            <Trans>Enable Account</Trans>
+          </AlertTitle>
           <AlertDescription className="mr-2">
             <Trans>
               Enabling the account results in the user being able to use the account again, and all the related features
