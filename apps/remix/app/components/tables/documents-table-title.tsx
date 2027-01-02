@@ -8,7 +8,7 @@ import { match } from 'ts-pattern';
 import { useCurrentTeam } from '~/providers/team';
 
 export type DataTableTitleProps = {
-  row: TDocumentRow;
+  row: TDocumentRow & { qrToken?: string | null };
   teamUrl: string;
 };
 
@@ -44,7 +44,7 @@ export const DataTableTitle = ({ row, teamUrl }: DataTableTitleProps) => {
     ))
     .with({ isRecipient: true }, () => (
       <Link
-        to={`/sign/${recipient?.token}`}
+        to={row.qrToken ? `/share/${row.qrToken}` : `/sign/${recipient?.token}`}
         title={row.title}
         className="block max-w-[10rem] truncate font-medium hover:underline md:max-w-[20rem]"
       >
