@@ -12,6 +12,8 @@ export const konvaTextFill = 'black';
 export const FIELD_SPINNER_NAME = 'loading-spinner-group';
 export const FIELD_GROUP_HIGHLIGHT_NAME = 'group-highlight';
 
+const FIELD_REQUIRED_MARKER_NAME = 'required-marker';
+
 const FIELD_GROUP_HIGHLIGHT_FADE_SECONDS = 0.3;
 const FIELD_GROUP_HIGHLIGHT_TWEEN_ATTR = 'groupHighlightTween';
 
@@ -155,6 +157,43 @@ export const syncFieldSpinner = (fieldGroup: Konva.Group, isSigning: boolean) =>
       fieldHeight: fieldRect ? fieldRect.height() : fieldGroup.height(),
     }),
   );
+};
+
+/**
+ * Shows or hides the red asterisk which marks a field the recipient must still fill in.
+ */
+export const syncFieldRequiredMarker = (fieldGroup: Konva.Group, isRemaining: boolean) => {
+  const existingMarker = fieldGroup.findOne(`.${FIELD_REQUIRED_MARKER_NAME}`);
+
+  if (!isRemaining) {
+    existingMarker?.destroy();
+    return;
+  }
+
+  const fieldRect = fieldGroup.findOne('.field-rect');
+
+  if (existingMarker || !fieldRect) {
+    return;
+  }
+
+  // Centred on the top right corner, so it stays clear of option labels and the dropdown arrow.
+  // Sized in screen pixels like the field border, so it stays readable on a scaled down page.
+  const screenPixelScale = 1 / fieldGroup.getAbsoluteScale().x;
+
+  const marker = new Konva.Path({
+    name: FIELD_REQUIRED_MARKER_NAME,
+    data: 'M0 -4.5L0 4.5M-3.9 -2.25L3.9 2.25M-3.9 2.25L3.9 -2.25',
+    x: fieldRect.width(),
+    y: 0,
+    scaleX: screenPixelScale,
+    scaleY: screenPixelScale,
+    stroke: '#dc2626',
+    strokeWidth: 1.75,
+    lineCap: 'round',
+    listening: false,
+  });
+
+  fieldGroup.add(marker);
 };
 
 /**
