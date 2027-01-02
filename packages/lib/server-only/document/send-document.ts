@@ -60,6 +60,7 @@ import {
 } from '../envelope-content/insert-contents-into-envelope-item';
 import { External2FA } from '../external-2fa/external-2fa';
 import { insertFormValuesInPdf } from '../pdf/insert-form-values-in-pdf';
+import { assertAssistantSigningOrder } from '../recipient/assert-assistant-signing-order';
 import { assertUserNotDisabled } from '../user/assert-user-not-disabled';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 
@@ -213,6 +214,14 @@ export const sendDocument = async ({
     });
 
     envelope.documentMeta.signingOrder = DocumentSigningOrder.SEQUENTIAL;
+  }
+
+  // Allow resends for documents sent with a parallel assistant before this rule existed.
+  if (envelope.status === DocumentStatus.DRAFT) {
+    assertAssistantSigningOrder({
+      signingOrder: envelope.documentMeta.signingOrder,
+      recipients: envelope.recipients,
+    });
   }
 
   if (envelope.envelopeItems.length === 0) {

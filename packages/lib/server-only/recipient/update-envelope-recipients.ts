@@ -17,6 +17,7 @@ import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { lockEnvelope } from '../envelope/lock-envelope';
 import { assertCompatibleRecipientGrouping } from '../signature-level/assert-compatible-recipient-grouping';
 import { assertCompatibleRecipientRole } from '../signature-level/assert-compatible-recipient-role';
+import { assertAssistantSigningOrder } from './assert-assistant-signing-order';
 
 export interface UpdateEnvelopeRecipientsOptions {
   userId: number;
@@ -111,6 +112,11 @@ export const updateEnvelopeRecipients = async ({
       include: {
         recipients: true,
         fields: true,
+        documentMeta: {
+          select: {
+            signingOrder: true,
+          },
+        },
       },
     });
 
@@ -154,6 +160,14 @@ export const updateEnvelopeRecipients = async ({
       if (!canRecipientBeModified(originalRecipient, lockedEnvelope.fields)) {
         throw new AppError(AppErrorCode.INVALID_REQUEST, {
           message: 'Cannot modify a recipient who has already interacted with the document',
+        });
+      }
+
+      // Assistants saved before this rule can still be edited without changing their role.
+      if (recipient.role !== undefined && recipient.role !== originalRecipient.role) {
+        assertAssistantSigningOrder({
+          signingOrder: lockedEnvelope.documentMeta.signingOrder,
+          recipients: [recipient],
         });
       }
 
