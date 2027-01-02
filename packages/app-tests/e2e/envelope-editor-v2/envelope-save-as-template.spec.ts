@@ -60,6 +60,7 @@ const createDocumentWithRecipientAndField = async () => {
   const payload = {
     type: EnvelopeType.DOCUMENT,
     title: `E2E Save as Template ${Date.now()}`,
+    attachments: [{ type: 'link', label: 'Terms', data: 'https://example.com/terms' }],
   } satisfies TCreateEnvelopePayload;
 
   const formData = new FormData();
@@ -83,7 +84,7 @@ const createDocumentWithRecipientAndField = async () => {
         email: recipientEmail,
         name: 'Template Test Signer',
         role: RecipientRole.SIGNER,
-        accessAuth: [],
+        accessAuth: ['ACCOUNT'],
         actionAuth: [],
       },
     ],
@@ -376,6 +377,7 @@ test.describe('documents table', () => {
             fields: true,
           },
         },
+        envelopeAttachments: true,
       },
     });
 
@@ -389,6 +391,14 @@ test.describe('documents table', () => {
     // Verify recipients and fields were included (defaults are both checked).
     expect(createdTemplate!.recipients.length).toBe(1);
     expect(createdTemplate!.recipients[0].fields.length).toBe(1);
+
+    // Verify the recipient auth and attachments were included.
+    expect(createdTemplate!.recipients[0].authOptions).toEqual({ accessAuth: ['ACCOUNT'], actionAuth: [] });
+    expect(createdTemplate!.envelopeAttachments).toHaveLength(1);
+    expect(createdTemplate!.envelopeAttachments[0]).toMatchObject({
+      label: 'Terms',
+      data: 'https://example.com/terms',
+    });
   });
 });
 
