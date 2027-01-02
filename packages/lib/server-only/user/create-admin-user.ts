@@ -28,16 +28,28 @@ export const createAdminUser = async ({ name, email }: CreateAdminUserOptions) =
     });
   }
 
-  const user = await prisma.user.create({
-    data: {
-      name,
-      email: email.toLowerCase(),
-      password: null,
-      // Verifying the email here instead of the password reset flow to reduce the
-      // attack surface. This route is only called by admins.
-      emailVerified: new Date(),
-    },
-  });
+  const user = await prisma.user
+    .create({
+      data: {
+        name,
+        email: email.toLowerCase(),
+        password: null,
+        // Verifying the email here instead of the password reset flow to reduce the
+        // attack surface. This route is only called by admins.
+        emailVerified: new Date(),
+      },
+    })
+    .catch((err) => {
+      // The check above is a race with any other request creating the same email, so the
+      // unique constraint can still reject this insert. Surface it as a duplicate user.
+      if (err.code === 'P2002') {
+        throw new AppError(AppErrorCode.ALREADY_EXISTS, {
+          message: 'User with this email already exists',
+        });
+      }
+
+      throw err;
+    });
 
   return user;
 };
