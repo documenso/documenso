@@ -20,11 +20,16 @@ import { z } from 'zod';
 
 export type SignFieldNumberDialogProps = {
   fieldMeta: TNumberFieldMeta;
+  insertedNumber?: string;
 };
 
-export const SignFieldNumberDialog = createCallable<SignFieldNumberDialogProps, string | null>(
-  ({ call, fieldMeta }) => {
+export type SignFieldNumberDialogResult = { action: 'save'; number: string } | { action: 'remove' };
+
+export const SignFieldNumberDialog = createCallable<SignFieldNumberDialogProps, SignFieldNumberDialogResult | null>(
+  ({ call, fieldMeta, insertedNumber }) => {
     const { t } = useLingui();
+
+    const isInserted = insertedNumber !== undefined;
 
     // Needs to be inside dialog for translation purposes. Matches on the validator's English
     // error text to pick a translated message, so keep the two in sync.
@@ -87,16 +92,27 @@ export const SignFieldNumberDialog = createCallable<SignFieldNumberDialogProps, 
       });
     };
 
+    const numberSchema = createNumberFieldSchema(fieldMeta);
+
     const ZSignFieldNumberFormSchema = z.object({
-      number: createNumberFieldSchema(fieldMeta),
+      number: isInserted ? numberSchema.or(z.literal('')) : numberSchema,
     });
 
     const form = useForm<z.infer<typeof ZSignFieldNumberFormSchema>>({
       resolver: zodResolver(ZSignFieldNumberFormSchema),
       defaultValues: {
-        number: undefined,
+        number: insertedNumber,
       },
     });
+
+    const onFormSubmit = ({ number }: z.infer<typeof ZSignFieldNumberFormSchema>) => {
+      if (number === '') {
+        call.end({ action: 'remove' });
+        return;
+      }
+
+      call.end({ action: 'save', number: number.trim() });
+    };
 
     return (
       <Dialog open={true} onOpenChange={(value) => (!value ? call.end(null) : null)}>
@@ -110,7 +126,7 @@ export const SignFieldNumberDialog = createCallable<SignFieldNumberDialogProps, 
           </DialogHeader>
 
           <Form {...form}>
-            <form onSubmit={form.handleSubmit((data) => call.end(data.number.trim()))}>
+            <form onSubmit={form.handleSubmit(onFormSubmit)}>
               <fieldset className="flex h-full flex-col space-y-4" disabled={form.formState.isSubmitting}>
                 <FormField
                   control={form.control}
@@ -127,7 +143,23 @@ export const SignFieldNumberDialog = createCallable<SignFieldNumberDialogProps, 
                           {...field}
                         />
                       </FormControl>
-                      <FormMessage />
+
+                      {(fieldState.error !== undefined || isInserted) && (
+                        <div className="flex items-center gap-x-4 text-sm">
+                          <FormMessage className="text-sm" />
+
+                          {isInserted && (
+                            <Button
+                              type="button"
+                              variant="link"
+                              className="ml-auto h-auto p-0 text-destructive"
+                              onClick={() => call.end({ action: 'remove' })}
+                            >
+                              <Trans>Remove</Trans>
+                            </Button>
+                          )}
+                        </div>
+                      )}
                     </FormItem>
                   )}
                 />
@@ -137,9 +169,7 @@ export const SignFieldNumberDialog = createCallable<SignFieldNumberDialogProps, 
                     <Trans>Cancel</Trans>
                   </Button>
 
-                  <Button type="submit">
-                    <Trans>Enter</Trans>
-                  </Button>
+                  <Button type="submit">{isInserted ? <Trans>Save</Trans> : <Trans>Enter</Trans>}</Button>
                 </DialogFooter>
               </fieldset>
             </form>
