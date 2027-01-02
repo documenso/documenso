@@ -235,9 +235,11 @@ export const DocumentPreferencesForm = ({ settings, onFormSubmit, canInherit }: 
                         </SelectItem>
                       ))}
 
-                      <SelectItem value={'-1'}>
-                        <Trans>Inherit from organisation</Trans>
-                      </SelectItem>
+                      {canInherit && (
+                        <SelectItem value={'-1'}>
+                          <Trans>Inherit from organisation</Trans>
+                        </SelectItem>
+                      )}
                     </SelectContent>
                   </Select>
                 </FormControl>
