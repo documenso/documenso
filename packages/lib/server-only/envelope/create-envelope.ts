@@ -1,7 +1,8 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
-import type { PlaceholderInfo } from '@documenso/lib/server-only/pdf/auto-place-fields';
-import { convertPlaceholdersToFieldInputs } from '@documenso/lib/server-only/pdf/auto-place-fields';
-import { findRecipientByPlaceholder } from '@documenso/lib/server-only/pdf/helpers';
+import {
+  convertPlaceholdersToFieldInputs,
+  type PlaceholderInfo,
+} from '@documenso/lib/server-only/pdf/auto-place-fields';
 import { normalizePdf as makeNormalizedPdf } from '@documenso/lib/server-only/pdf/normalize-pdf';
 import { findUserByProvidedEmail } from '@documenso/lib/server-only/user/find-user-by-provided-email';
 import { ZDefaultRecipientsSchema } from '@documenso/lib/types/default-recipients';
@@ -475,8 +476,8 @@ export const createEnvelope = async ({
 
     const firstEnvelopeItem = envelope.envelopeItems[0];
 
-    await Promise.all(
-      recipientsToCreate.map(async (recipient) => {
+    const createdRecipients = await Promise.all(
+      recipientsToCreate.map((recipient) => {
         const recipientAuthOptions = createRecipientAuthOptions({
           accessAuth: recipient.accessAuth ?? [],
           actionAuth: recipient.actionAuth ?? [],
@@ -516,7 +517,7 @@ export const createEnvelope = async ({
           };
         });
 
-        await tx.recipient.create({
+        return tx.recipient.create({
           data: {
             envelopeId: envelope.id,
             name: recipient.name,
@@ -532,6 +533,10 @@ export const createEnvelope = async ({
                 data: recipientFieldsToCreate,
               },
             },
+          },
+          select: {
+            id: true,
+            email: true,
           },
         });
       }),
@@ -563,113 +568,67 @@ export const createEnvelope = async ({
       });
     }
 
-    // Create fields from PDF placeholders (extracted at upload time).
-    const itemsWithPlaceholders = envelopeItems.filter((item) => item.placeholders && item.placeholders.length > 0);
+    const placeholders = envelopeItems.flatMap((item) => item.placeholders ?? []);
 
-    if (itemsWithPlaceholders.length > 0) {
-      // Collect all unique recipient placeholder references (e.g. "r1", "r2").
-      const allPlaceholders = itemsWithPlaceholders.flatMap((item) => item.placeholders ?? []);
-      const uniqueRecipientRefs = new Map<number, string>();
+    if (placeholders.length > 0) {
+      // On creation, r1 refers to the first supplied recipient, before team defaults are appended.
+      const recipientIds = new Map(data.recipients?.map((_, index) => [index + 1, createdRecipients[index].id]));
 
-      for (const p of allPlaceholders) {
-        const match = p.recipient.match(/^r(\d+)$/i);
+      if (recipientIds.size === 0) {
+        const existingIds = new Map(createdRecipients.map(({ email, id }) => [email, id]));
+        const indexes = new Set(placeholders.map(({ recipientIndex }) => recipientIndex));
+        const recipients = [];
 
-        if (match) {
-          const index = Number(match[1]);
+        for (const index of indexes) {
+          const email = `recipient.${index}@documenso.com`;
+          const existingId = existingIds.get(email);
 
-          if (!uniqueRecipientRefs.has(index)) {
-            uniqueRecipientRefs.set(index, `Recipient ${index}`);
+          if (existingId !== undefined) {
+            recipientIds.set(index, existingId);
+            continue;
+          }
+
+          recipients.push({
+            envelopeId: envelope.id,
+            email,
+            name: `Recipient ${index}`,
+            role: RecipientRole.SIGNER,
+            signingOrder: index,
+            token: nanoid(),
+            sendStatus: SendStatus.NOT_SENT,
+            signingStatus: SigningStatus.NOT_SIGNED,
+          });
+        }
+
+        if (recipients.length > 0) {
+          const inserted = await tx.recipient.createManyAndReturn({
+            data: recipients,
+            select: {
+              id: true,
+              signingOrder: true,
+            },
+          });
+
+          // A PDF may use r2 without r1, so the array position is unreliable.
+          for (const { id, signingOrder } of inserted) {
+            if (signingOrder !== null) {
+              recipientIds.set(signingOrder, id);
+            }
           }
         }
       }
 
-      // Fetch existing recipients (may have been created above from data.recipients or defaults).
-      let availableRecipients = await tx.recipient.findMany({
-        where: { envelopeId: envelope.id },
-        select: { id: true, email: true },
+      const fields = envelopeItems.flatMap((item) => {
+        const envelopeItem = envelope.envelopeItems.find((created) => created.documentDataId === item.documentDataId);
+
+        return envelopeItem && item.placeholders
+          ? convertPlaceholdersToFieldInputs(item.placeholders, envelopeItem, recipientIds)
+          : [];
       });
 
-      const shouldCreatePlaceholderRecipients =
-        (!data.recipients || data.recipients.length === 0) && uniqueRecipientRefs.size > 0;
-
-      // If recipients were not provided, create placeholder recipients even when defaults exist.
-      if (shouldCreatePlaceholderRecipients) {
-        const existingRecipientEmails = new Set(availableRecipients.map((recipient) => recipient.email.toLowerCase()));
-
-        const placeholderRecipients = Array.from(uniqueRecipientRefs.entries(), ([recipientIndex, name]) => ({
-          envelopeId: envelope.id,
-          email: `recipient.${recipientIndex}@documenso.com`,
-          name,
-          role: RecipientRole.SIGNER,
-          signingOrder: recipientIndex,
-          token: nanoid(),
-          sendStatus: SendStatus.NOT_SENT,
-          signingStatus: SigningStatus.NOT_SIGNED,
-        })).filter((recipient) => !existingRecipientEmails.has(recipient.email.toLowerCase()));
-
-        if (placeholderRecipients.length > 0) {
-          await tx.recipient.createMany({
-            data: placeholderRecipients,
-          });
-
-          // eslint-disable-next-line require-atomic-updates
-          availableRecipients = await tx.recipient.findMany({
-            where: { envelopeId: envelope.id },
-            select: { id: true, email: true },
-          });
-        }
-      }
-
-      for (const item of itemsWithPlaceholders) {
-        const envelopeItem = envelope.envelopeItems.find((ei) => ei.documentDataId === item.documentDataId);
-
-        if (!envelopeItem) {
-          continue;
-        }
-
-        const fieldsToCreate = convertPlaceholdersToFieldInputs(
-          item.placeholders ?? [],
-          (recipientPlaceholder, placeholder) =>
-            findRecipientByPlaceholder(
-              recipientPlaceholder,
-              placeholder,
-              data.recipients && data.recipients.length > 0
-                ? data.recipients.map((r) => {
-                    const found = availableRecipients.find((cr) => cr.email === r.email.toLowerCase());
-
-                    if (!found) {
-                      throw new AppError(AppErrorCode.NOT_FOUND, {
-                        message: `Recipient not found for email: ${r.email}`,
-                      });
-                    }
-
-                    return found;
-                  })
-                : undefined,
-              availableRecipients,
-            ),
-          envelopeItem.id,
-        );
-
-        if (fieldsToCreate.length > 0) {
-          await tx.field.createMany({
-            data: fieldsToCreate.map((field) => ({
-              envelopeId: envelope.id,
-              envelopeItemId: envelopeItem.id,
-              recipientId: field.recipientId,
-              type: field.type,
-              page: field.page,
-              positionX: field.positionX,
-              positionY: field.positionY,
-              width: field.width,
-              height: field.height,
-              customText: '',
-              inserted: false,
-              fieldMeta: field.fieldMeta || undefined,
-            })),
-          });
-        }
-      }
+      await tx.field.createMany({
+        data: fields,
+      });
     }
 
     const createdEnvelope = await tx.envelope.findFirst({

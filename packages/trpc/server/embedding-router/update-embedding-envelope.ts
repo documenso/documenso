@@ -274,7 +274,7 @@ export const updateEmbeddingEnvelopeRoute = procedure
 
     // Create new envelope items.
     if (envelopeItemsToCreate.length > 0) {
-      const createdEnvelopeItems = await UNSAFE_createEnvelopeItems({
+      const { items: createdEnvelopeItems } = await UNSAFE_createEnvelopeItems({
         files: envelopeItemsToCreate.map((item) => ({
           clientId: item.embeddedEnvelopeItemId,
           file: item.file,

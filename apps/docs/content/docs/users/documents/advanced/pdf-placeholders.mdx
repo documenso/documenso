@@ -120,6 +120,38 @@ You can customize fields by adding options after the recipient identifier:
   sans-serif.
 </Callout>
 
+### Selection Field Options
+
+Use `options` to list the choices in a checkbox, radio, or dropdown field. Separate choices with a pipe (`|`).
+Use the exact option text when setting a default. These fields ignore `label` and `placeholder`.
+
+| Option             | Applies To                | Values                         | Description                              |
+| ------------------ | ------------------------- | ------------------------------ | ---------------------------------------- |
+| `options`          | Checkbox, Radio, Dropdown | `Option 1\|Option 2`           | Selectable choices                       |
+| `checked`          | Checkbox                  | `Option 1\|Option 2`           | Pre-checked choices                      |
+| `selected`         | Radio, Dropdown           | One option value               | Pre-selected/default choice              |
+| `default`          | Radio, Dropdown           | One option value               | Alias for `selected`                     |
+| `defaultValue`     | Radio, Dropdown           | One option value               | Alias for `selected`                     |
+| `direction`        | Checkbox, Radio           | `vertical`, `horizontal`       | Option layout                            |
+| `validationRule`   | Checkbox                  | `atLeast`, `exactly`, `atMost` | Checkbox selection validation rule       |
+| `validationLength` | Checkbox                  | Positive integer               | Number of options to check               |
+| `required`         | Checkbox, Radio, Dropdown | `true`, `false`                | Whether the field must be completed      |
+| `readOnly`         | Checkbox, Radio, Dropdown | `true`, `false`                | Whether the pre-selected value is locked |
+| `fontSize`         | Checkbox, Radio, Dropdown | Number, 8 to 96 (e.g., `12`)   | Field text size                          |
+
+Always set `validationRule` and `validationLength` together. `validationLength` cannot be higher than the number of choices in `options`.
+For example, `validationRule=exactly, validationLength=2` requires two selections once the signer starts
+filling the field. Add `required=true` to prevent the signer from leaving it blank.
+
+Pre-checked choices must satisfy the rule. A read-only selection field needs a preselected value and cannot be required.
+Documenso skips invalid selection placeholders and leaves their text visible. Other valid placeholders still create fields.
+
+Escape literal pipes, commas, equals signs, and backslashes with a backslash.
+
+```
+{{dropdown, r1, options=Sales\|Ops|Legal\, Compliance|A\=B}}
+```
+
 ### Examples with Options
 
 ```
@@ -128,6 +160,11 @@ You can customize fields by adding options after the recipient identifier:
 {{name, r1, fontSize=14}}
 {{initials, r1, fontFamily=handwriting}}
 {{text, r2, readOnly=true, text=Contract #12345}}
+{{checkbox, r1, options=Email|SMS|Phone, checked=Email|Phone, validationRule=atLeast, validationLength=1}}
+{{checkbox, r1, options=A|B, validationRule=exactly, validationLength=2, required=true}}
+{{radio, r1, options=Card|Bank transfer|Check, selected=Check}}
+{{dropdown, r1, options=United States|Canada|United Kingdom}}
+{{dropdown, r2, options=Sales|Legal|Finance, defaultValue=Legal}}
 ```
 
 <Callout type="info">
@@ -163,7 +200,7 @@ When uploaded, this creates:
 
 2. **Don't split placeholders** - Ensure the entire placeholder text `{{...}}` is on a single line and not broken across text boxes.
 
-3. **Size matters** - The field will be sized to match the placeholder text width. Use spaces or longer placeholder text if you need wider fields.
+3. **Allow room for the field** - The field uses the width of the placeholder text. Vertical checkbox and radio fields expand downward to fit all options, so leave blank lines below them to avoid overlapping text, or use `direction=horizontal` to keep them on one line.
 
 4. **Test with a draft** - Upload your document as a draft first to verify fields are detected correctly before sending.
 
@@ -188,8 +225,9 @@ When uploaded, this creates:
 </Accordion>
 
   <Accordion title="Placeholder Text Still Visible">
-    - Placeholder text is covered with a white rectangle after field creation
-    - If you see the text, try re-uploading the document
+    - When Documenso converts a placeholder into a field, it hides the original placeholder text behind a white rectangle.
+    - If the placeholder text is still visible, Documenso skipped it because the format or options were invalid.
+    - Check the field type, recipient, options, defaults, and validation rules, then upload the corrected PDF.
   </Accordion>
 </Accordions>
 

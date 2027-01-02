@@ -1,3 +1,4 @@
+import { ZEnvelopeFieldSchema } from '@documenso/lib/types/field';
 import EnvelopeItemSchema from '@documenso/prisma/generated/zod/modelSchema/EnvelopeItemSchema';
 import { z } from 'zod';
 import { zfd } from 'zod-form-data';
@@ -34,6 +35,7 @@ export const ZCreateEnvelopeItemsResponseSchema = z.object({
     order: true,
     documentDataId: true,
   }).array(),
+  fields: ZEnvelopeFieldSchema.array().optional(),
 });
 
 export type TCreateEnvelopeItemsPayload = z.infer<typeof ZCreateEnvelopeItemsPayloadSchema>;

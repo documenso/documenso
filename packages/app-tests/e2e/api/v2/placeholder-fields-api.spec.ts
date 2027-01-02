@@ -421,7 +421,8 @@ test.describe('Placeholder-based field creation', () => {
       },
     ]);
 
-    await createEnvelopeItemsWithPdf(request, envelope.id, 'project-proposal-single-recipient.pdf');
+    const upload = await createEnvelopeItemsWithPdf(request, envelope.id, 'project-proposal-single-recipient.pdf');
+    expect(upload).not.toHaveProperty('fields');
 
     const recipients = await prisma.recipient.findMany({
       where: { envelopeId: envelope.id },
