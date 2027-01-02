@@ -34,7 +34,7 @@ export const DocumentSigningMobileWidget = () => {
   return (
     <div className="pointer-events-none fixed right-0 bottom-0 left-0 z-50 flex justify-center px-2 pb-2 sm:px-4 sm:pb-6">
       <div className="pointer-events-auto w-full max-w-[760px]" {...{ [SIGNING_VIEWPORT_OVERLAY_ATTRIBUTE]: '' }}>
-        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
+        <div className="flex max-h-[calc(100svh-32px)] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
           {/* Main Header Bar */}
           <div className="flex items-center justify-between gap-4 p-4">
             <div className="flex-1">
@@ -107,7 +107,7 @@ export const DocumentSigningMobileWidget = () => {
 
           {/* Expandable Content */}
           {isExpanded && (
-            <div className="slide-in-from-bottom-2 animate-in border-border border-t p-4 duration-200">
+            <div className="slide-in-from-bottom-2 min-h-0 animate-in overflow-y-auto overscroll-contain border-border border-t p-4 duration-200">
               <EnvelopeSignerForm />
 
               {!hidePoweredBy && (
