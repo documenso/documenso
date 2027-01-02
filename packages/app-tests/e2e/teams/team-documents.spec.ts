@@ -264,9 +264,9 @@ test('[TEAMS]: delete pending team document', async ({ page }) => {
   });
   await openDropdownMenu(page, actionBtn);
   await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
-  await page.getByRole('menuitem', { name: 'Delete' }).click({ force: true });
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
   await page.getByPlaceholder("Type 'delete' to confirm").fill('delete');
-  await page.getByRole('button', { name: 'Delete' }).click({ force: true });
+  await page.getByRole('button', { name: 'Delete' }).click();
 
   await checkDocumentTabCount(page, 'Pending', 1);
 
@@ -303,9 +303,9 @@ test('[TEAMS]: delete completed team document', async ({ page }) => {
   });
   await openDropdownMenu(page, actionBtn);
   await expect(page.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
-  await page.getByRole('menuitem', { name: 'Delete' }).click({ force: true });
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
   await page.getByPlaceholder("Type 'delete' to confirm").fill('delete');
-  await page.getByRole('button', { name: 'Delete' }).click({ force: true });
+  await page.getByRole('button', { name: 'Delete' }).click();
 
   await checkDocumentTabCount(page, 'Completed', 0);
 
