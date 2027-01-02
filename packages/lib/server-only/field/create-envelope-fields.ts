@@ -9,6 +9,7 @@ import { PDF } from '@libpdf/core';
 import { EnvelopeType } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
+import { isDocumentCompleted } from '../../utils/document';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { assertFieldGroupAllowedForType, assertFieldGroupsValid } from '../../utils/field-groups';
 import { mapFieldToLegacyField } from '../../utils/fields';
@@ -101,7 +102,7 @@ export const createEnvelopeFields = async ({
 
   assertEnvelopeMutable(envelope);
 
-  if (envelope.type === EnvelopeType.DOCUMENT && envelope.completedAt) {
+  if (envelope.type === EnvelopeType.DOCUMENT && isDocumentCompleted(envelope)) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, {
       message: 'Envelope already complete',
     });
@@ -283,7 +284,7 @@ export const createEnvelopeFields = async ({
 
     await assertEnvelopeMutable(lockedEnvelope);
 
-    if (lockedEnvelope.type === EnvelopeType.DOCUMENT && lockedEnvelope.completedAt) {
+    if (lockedEnvelope.type === EnvelopeType.DOCUMENT && isDocumentCompleted(lockedEnvelope)) {
       throw new AppError(AppErrorCode.INVALID_REQUEST, {
         message: 'Envelope already complete',
       });

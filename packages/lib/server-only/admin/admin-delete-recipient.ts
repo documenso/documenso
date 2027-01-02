@@ -13,10 +13,12 @@ import { jobs } from '../../jobs/client';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import { isTspEnvelope } from '../../types/signature-level';
 import type { ApiRequestMetadata } from '../../universal/extract-request-metadata';
+import { isDocumentCompleted } from '../../utils/document';
 import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { getRecipientsInActiveSigningStep, isRecipientTurnBySigningOrder } from '../../utils/recipient-groups';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
+import { lockEnvelope } from '../envelope/lock-envelope';
 
 export type AdminDeleteRecipientOptions = {
   recipientId: number;
@@ -42,7 +44,6 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
           type: true,
           status: true,
           signatureLevel: true,
-          completedAt: true,
           userId: true,
           documentMeta: {
             select: {
@@ -68,7 +69,7 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
     });
   }
 
-  if (envelope.completedAt) {
+  if (isDocumentCompleted(envelope)) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, {
       message: 'Document already complete',
     });
@@ -83,8 +84,16 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
   // The TSP (AES/QES) lock protects WYSIWYS and is not bypassed for admins.
   await assertEnvelopeMutable(envelope);
 
-  const deletedRecipient = await prisma.$transaction(async (tx) => {
-    await assertEnvelopeMutable(envelope, tx);
+  const { deletedRecipient, envelopeStatus } = await prisma.$transaction(async (tx) => {
+    const lockedEnvelope = await lockEnvelope(tx, envelope.id);
+
+    await assertEnvelopeMutable(lockedEnvelope);
+
+    if (isDocumentCompleted(lockedEnvelope)) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: 'Document already complete',
+      });
+    }
 
     await tx.documentAuditLog.create({
       data: createDocumentAuditLogData({
@@ -102,11 +111,16 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
       }),
     });
 
-    return await tx.recipient.delete({
+    const deletedRecipient = await tx.recipient.delete({
       where: {
         id: recipientId,
       },
     });
+
+    return {
+      deletedRecipient,
+      envelopeStatus: lockedEnvelope.status,
+    };
   });
 
   const shouldNotifyRecipient = recipient.sendStatus === SendStatus.SENT && recipient.role !== RecipientRole.CC;
@@ -123,7 +137,7 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
 
   // The removed recipient may have been the only thing blocking completion or
   // the next sequential step, so seal or advance as the signing flow would.
-  if (envelope.status !== DocumentStatus.PENDING) {
+  if (envelopeStatus !== DocumentStatus.PENDING) {
     return deletedRecipient;
   }
 
